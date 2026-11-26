@@ -204,6 +204,8 @@ Optional OS-level nudge: one browser notification per day summarizing overdue it
 
 ## 9. UI
 
+**Foundational visual design (owner decision, 2026-11-25):** `docs/design/ref-1-command-center.png`, `ref-2-focus-board.png`, `ref-3-life-hub.png`. Left sidebar navigation, deep-navy surfaces, violet accent, icon tiles per panel and item, status pills, donut/progress rings. New pages and panels follow these references; panels appear only when real data backs them (no placeholder/fake data). The palette below was superseded by the violet theme in `assets/theme.css`.
+
 Dark-only; tokens (colors, glow strength, radii, fonts) in one `theme.css`. Teal/cyan accent on near-black, crisp sans (e.g., Inter) + mono for numbers/countdowns. Cards with subtle borders and soft glow, per the reference images.
 
 **Dashboard (home) — single screen, no scrolling for urgent content:**
