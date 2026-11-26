@@ -111,3 +111,13 @@ async fn unknown_and_traversal_ids_404() {
     assert_eq!(post_form(&st, "/recurring/nope/snooze", "until=2026-12-01").await.status(), StatusCode::NOT_FOUND);
     assert_eq!(post_form(&st, "/recurring/nope/undo", "prev=").await.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn check_button_ignores_double_clicks() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let body = body_string(get(&st, "/").await).await;
+    assert!(body.contains("hx-sync=\"this:drop\""), "check button must drop repeat clicks while a request is in flight");
+    assert!(body.contains("hx-disabled-elt=\"this\""));
+}

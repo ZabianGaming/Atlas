@@ -43,3 +43,33 @@
     });
   });
 })();
+
+// Failed actions must never look like they worked: show the error.
+(function () {
+  "use strict";
+  function errorToast(message) {
+    const box = document.getElementById("toasts");
+    if (!box) return;
+    const t = document.createElement("div");
+    t.className = "toast error";
+    const icon = document.createElement("span");
+    icon.className = "bad";
+    icon.textContent = "!";
+    const text = document.createElement("span");
+    text.textContent = message;
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "Dismiss";
+    close.addEventListener("click", function () { t.remove(); });
+    t.append(icon, text, close);
+    box.appendChild(t);
+  }
+  document.addEventListener("htmx:responseError", function (evt) {
+    const xhr = evt.detail.xhr;
+    const detail = (xhr && xhr.responseText ? xhr.responseText : "").slice(0, 300);
+    errorToast("That didn't save (" + (xhr ? xhr.status : "?") + ")" + (detail ? ": " + detail : "") + ". Nothing was changed.");
+  });
+  document.addEventListener("htmx:sendError", function () {
+    errorToast("Atlas isn't responding. Is it still running?");
+  });
+})();

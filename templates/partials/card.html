@@ -19,7 +19,7 @@
       </div>
     </details>
     {% endif %}
-    <button class="check" title="Mark done" aria-label="Mark {{ c.title }} done" hx-post="/recurring/{{ c.id }}/complete" hx-target="#toasts" hx-swap="beforeend">✓</button>
+    <button class="check" title="Mark done" aria-label="Mark {{ c.title }} done" hx-post="/recurring/{{ c.id }}/complete" hx-target="#toasts" hx-swap="beforeend" hx-sync="this:drop" hx-disabled-elt="this">✓</button>
   </div>
   <div class="meta">
     <span>{{ c.dates_line }}</span><span class="cat">{{ c.category }}</span>
