@@ -111,8 +111,9 @@ pub fn list_card(list: &List, position: usize, today: NaiveDate, limit: usize) -
 
 /// Pinned lists for the dashboard (all lists if none are pinned).
 pub fn dashboard_lists(lists: &[List], today: NaiveDate) -> Vec<ListCardVm> {
-    let pinned: Vec<&List> = lists.iter().filter(|l| l.pinned).collect();
-    let chosen: Vec<&List> = if pinned.is_empty() { lists.iter().collect() } else { pinned };
+    // Pinned lists, plus any list with an overdue item so it can't be buried.
+    let shown: Vec<&List> = lists.iter().filter(|l| l.pinned || l.overdue(today) > 0).collect();
+    let chosen: Vec<&List> = if shown.is_empty() { lists.iter().collect() } else { shown };
     chosen.iter().enumerate().map(|(i, l)| list_card(l, i, today, 6)).collect()
 }
 
@@ -145,6 +146,15 @@ mod tests {
         assert_eq!((list_icon(&ai), list_color(&ai, 0)), ("cpu", "amber"));
         let x = parse_list("x", "---\ntitle: Misc\ncolor: plaid\n---\n").unwrap();
         assert_eq!((list_icon(&x), list_color(&x, 1)), ("list-checks", "blue"));
+    }
+
+    #[test]
+    fn dashboard_includes_unpinned_lists_with_overdue_items() {
+        let a = parse_list("a", "---\ntitle: A\npinned: true\n---\n").unwrap();
+        let b = parse_list("b", "---\ntitle: B\n---\n- [ ] late (due 2026-01-01)\n").unwrap();
+        let c = parse_list("c", "---\ntitle: C\n---\n- [ ] fine\n").unwrap();
+        let ids: Vec<_> = dashboard_lists(&[a, b, c], d(2026, 2, 1)).into_iter().map(|l| l.id).collect();
+        assert_eq!(ids, ["a", "b"]);
     }
 
     #[test]

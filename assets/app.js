@@ -86,29 +86,40 @@ document.addEventListener("keydown", function (evt) {
   }
 });
 
-// Keep typing focus across live refreshes: an input marked data-keep-focus
-// gets focus back after its panel is re-rendered, and a refresh never wipes
-// text you are in the middle of typing (it waits until you leave the field).
+// Live refreshes never wait and never lose what you're typing: before a panel
+// is re-rendered, the text, cursor and focus of every [data-keep-focus] input
+// are saved, and restored on the new input with the same key afterwards.
 (function () {
   "use strict";
-  let refocus = null;
-  document.addEventListener("htmx:beforeSwap", function () {
-    const a = document.activeElement;
-    refocus = a && a.dataset ? a.dataset.keepFocus || null : null;
+  let saved = null;
+  document.addEventListener("htmx:beforeSwap", function (evt) {
+    const target = evt.detail.target;
+    if (!target) return;
+    const active = document.activeElement;
+    saved = [];
+    target.querySelectorAll("[data-keep-focus]").forEach(function (el) {
+      if (el.value || el === active) {
+        saved.push({
+          key: el.dataset.keepFocus,
+          value: el.value,
+          focused: el === active,
+          start: el.selectionStart,
+          end: el.selectionEnd,
+        });
+      }
+    });
   });
   document.addEventListener("htmx:afterSwap", function () {
-    if (!refocus) return;
-    const el = document.querySelector('[data-keep-focus="' + refocus + '"]');
-    if (el) el.focus();
-    refocus = null;
-  });
-  document.addEventListener("htmx:confirm", function (evt) {
-    const a = document.activeElement;
-    const target = evt.detail.target;
-    const typing = a && a.tagName === "INPUT" && a.value && target && target.contains(a) && evt.detail.verb === "get";
-    if (typing) {
-      evt.preventDefault();
-      a.addEventListener("blur", function () { htmx.trigger(document.body, "atlas:changed"); }, { once: true });
-    }
+    if (!saved) return;
+    saved.forEach(function (s) {
+      const el = document.querySelector('[data-keep-focus="' + s.key + '"]');
+      if (!el) return;
+      el.value = s.value;
+      if (s.focused) {
+        el.focus();
+        try { el.setSelectionRange(s.start, s.end); } catch (e) { /* not a text input */ }
+      }
+    });
+    saved = null;
   });
 })();

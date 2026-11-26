@@ -104,6 +104,8 @@ pub fn header_date(d: NaiveDate) -> String {
 
 /// Data the page layout (sidebar + top bar) needs on every page.
 pub struct Shell {
+    /// Rendered as an out-of-band refresh fragment.
+    pub oob: bool,
     pub nav: &'static str,
     pub date_label: String,
     pub overdue: usize,
@@ -113,13 +115,9 @@ pub struct Shell {
 
 impl Shell {
     pub fn new(nav: &'static str, snap: &Snapshot, today: NaiveDate) -> Shell {
-        let overdue = snap
-            .recurring
-            .iter()
-            .filter(|i| evaluate_item(i, today).status == Status::Overdue)
-            .count();
+        let overdue = super::panels::overdue_total(snap, today);
         let lists_open = snap.lists.iter().map(|l| l.open().count()).sum();
-        Shell { nav, date_label: header_date(today), overdue, recurring: snap.recurring.len(), lists_open }
+        Shell { oob: false, nav, date_label: header_date(today), overdue, recurring: snap.recurring.len(), lists_open }
     }
 }
 

@@ -91,3 +91,27 @@ async fn lists_show_on_dashboard_and_lists_page() {
     st.notify_changed();
     assert!(read(t.path(), "INDEX.md").contains("- lists/paternity-leave.md — Paternity Leave: 1 open, 1 done"));
 }
+
+#[tokio::test]
+async fn toggle_with_desired_state_is_idempotent() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    assert_eq!(post_form(&st, "/lists/paternity-leave/items/1/toggle", "text=Car+seat&done=false").await.status(), StatusCode::NO_CONTENT);
+    assert!(read(t.path(), "lists/paternity-leave.md").contains("- [ ] Car seat\n"));
+    assert_eq!(post_form(&st, "/lists/paternity-leave/items/1/toggle", "text=Car+seat&done=false").await.status(), StatusCode::NO_CONTENT);
+    assert!(read(t.path(), "lists/paternity-leave.md").contains("- [ ] Car seat\n"), "second stale click must not re-check");
+}
+
+#[tokio::test]
+async fn shell_fragment_refreshes_counts_out_of_band() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let body = body_string(get(&st, "/fragments/shell?nav=lists").await).await;
+    assert!(body.contains("hx-swap-oob"));
+    assert!(body.contains("Wed, Nov 25, 2026"));
+    assert!(body.contains("href=\"/lists\" class=\"active\""), "{body}");
+    let page = body_string(get(&st, "/lists").await).await;
+    assert!(page.contains("/fragments/shell?nav=lists"));
+}

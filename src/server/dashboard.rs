@@ -97,6 +97,30 @@ pub async fn calendar_fragment(State(state): State<AppState>, axum::extract::Que
     render(&CalendarFragment { cal: calendar(&state.store.load_all(), today, year, month) })
 }
 
+#[derive(Template)]
+#[template(path = "partials/shell.html")]
+struct ShellFragment {
+    shell: Shell,
+}
+
+#[derive(Deserialize)]
+pub struct NavQuery {
+    #[serde(default)]
+    nav: String,
+}
+
+/// `GET /fragments/shell?nav=…` — sidebar counts and header, swapped out of band.
+pub async fn shell_fragment(State(state): State<AppState>, axum::extract::Query(q): axum::extract::Query<NavQuery>) -> Response {
+    let nav = match q.nav.as_str() {
+        "lists" => "lists",
+        "recurring" => "recurring",
+        _ => "dashboard",
+    };
+    let mut shell = Shell::new(nav, &state.store.load_all(), state.clock.today());
+    shell.oob = true;
+    render(&ShellFragment { shell })
+}
+
 pub async fn complete(State(state): State<AppState>, Path(id): Path<String>) -> Response {
     let prev = match state.store.complete(&id, state.clock.today()) {
         Ok(prev) => prev,

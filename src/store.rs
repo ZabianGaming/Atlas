@@ -162,8 +162,15 @@ impl Store {
         self.edit_list(id, |t| Ok(crate::lists::add_item(t, item)))
     }
 
-    pub fn toggle_list_item(&self, id: &str, index: usize, expected: &str, today: NaiveDate) -> Result<(), StoreError> {
-        self.edit_list(id, |t| crate::lists::toggle_item(t, index, expected, today).map_err(|_| StoreError::Conflict))
+    /// Toggle (`want` = None) or set (`want` = Some(done)) a list item.
+    pub fn toggle_list_item(&self, id: &str, index: usize, expected: &str, want: Option<bool>, today: NaiveDate) -> Result<(), StoreError> {
+        self.edit_list(id, |t| {
+            let r = match want {
+                Some(done) => crate::lists::set_item(t, index, expected, done, today),
+                None => crate::lists::toggle_item(t, index, expected, today),
+            };
+            r.map_err(|_| StoreError::Conflict)
+        })
     }
 
     pub fn archive_list(&self, id: &str) -> Result<(), StoreError> {
@@ -796,7 +803,7 @@ mod list_tests {
         assert_eq!(s.create_list("Paternity Leave").unwrap(), "paternity-leave-2");
         s.add_to_list(&id, "Assemble crib").unwrap();
         s.add_to_list(&id, "Freezer meals (due 2026-12-15)").unwrap();
-        s.toggle_list_item(&id, 0, "Assemble crib", d(2026, 12, 1)).unwrap();
+        s.toggle_list_item(&id, 0, "Assemble crib", None, d(2026, 12, 1)).unwrap();
         let l = s.load_all().lists.into_iter().find(|l| l.id == id).unwrap();
         assert_eq!((l.items[0].done, l.items[1].due), (true, Some(d(2026, 12, 15))));
         s.archive_list(&id).unwrap();
@@ -812,7 +819,7 @@ mod list_tests {
         let id = s.create_list("A").unwrap();
         assert!(matches!(s.add_to_list(&id, "  "), Err(StoreError::Invalid(_))));
         s.add_to_list(&id, "one").unwrap();
-        assert!(matches!(s.toggle_list_item(&id, 0, "two", d(2026, 1, 1)), Err(StoreError::Conflict)));
+        assert!(matches!(s.toggle_list_item(&id, 0, "two", None, d(2026, 1, 1)), Err(StoreError::Conflict)));
         assert!(matches!(s.create_list(" "), Err(StoreError::Invalid(_))));
     }
 

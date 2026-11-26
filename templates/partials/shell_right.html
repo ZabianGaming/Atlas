@@ -1,0 +1,5 @@
+{% import "macros.html" as m %}
+      <div class="right" id="shell-right"{% if shell.oob %} hx-swap-oob="true"{% endif %}>
+        <span class="date">{{ shell.date_label }}</span>
+        <a class="bell" href="/" title="{{ shell.overdue }} overdue">{% call m::ic("bell", "") %}{% if shell.overdue > 0 %}<span class="dot">{{ shell.overdue }}</span>{% endif %}</a>
+      </div>

@@ -173,7 +173,7 @@ body.is-active .item.st-overdue { animation: item-in var(--slow) var(--ease), pu
 button, .btn {
   font: inherit; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer;
   background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 11px;
-  padding: 8px 14px; display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 14px; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
   transition: border-color var(--fast) var(--ease), background var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
 }
 button:hover, .btn:hover { border-color: var(--accent); text-decoration: none; background: var(--surface-3); }

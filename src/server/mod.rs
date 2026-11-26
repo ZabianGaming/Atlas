@@ -77,6 +77,7 @@ pub fn router(state: AppState) -> Router {
         .route("/", get(dashboard::index))
         .route("/fragments/dashboard", get(dashboard::fragment))
         .route("/fragments/calendar", get(dashboard::calendar_fragment))
+        .route("/fragments/shell", get(dashboard::shell_fragment))
         .route("/recurring/{id}/complete", post(dashboard::complete))
         .route("/recurring/{id}/undo", post(dashboard::undo))
         .route("/recurring/{id}/snooze", post(dashboard::snooze))

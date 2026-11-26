@@ -357,11 +357,18 @@ pub struct GlanceRow {
     pub tone: &'static str,
 }
 
+/// Overdue recurring items plus overdue (open, past-due) list items.
+pub fn overdue_total(snap: &Snapshot, today: NaiveDate) -> usize {
+    let recurring = snap.recurring.iter().filter(|i| evaluate_item(i, today).status == Status::Overdue).count();
+    let lists: usize = snap.lists.iter().map(|l| l.overdue(today)).sum();
+    recurring + lists
+}
+
 pub fn glance(snap: &Snapshot, today: NaiveDate) -> Vec<GlanceRow> {
     let statuses: Vec<Status> = snap.recurring.iter().map(|i| evaluate_item(i, today).status).collect();
     let count = |f: &dyn Fn(Status) -> bool| statuses.iter().filter(|s| f(**s)).count();
     vec![
-        GlanceRow { label: "Overdue", value: count(&|s| s == Status::Overdue), icon: "triangle-alert", tone: "red" },
+        GlanceRow { label: "Overdue", value: overdue_total(snap, today), icon: "triangle-alert", tone: "red" },
         GlanceRow { label: "Due within 7 days", value: count(&|s| matches!(s, Status::Today | Status::Soon | Status::Late)), icon: "alarm-clock", tone: "amber" },
         GlanceRow { label: "Done this cycle", value: count(&|s| s == Status::Done), icon: "circle-check-big", tone: "green" },
         GlanceRow { label: "Recurring items", value: statuses.len(), icon: "repeat", tone: "violet" },
@@ -486,6 +493,15 @@ mod tests {
             ("Pay HOA", "Every year", "pill-violet"),
         ]);
         assert_eq!(rows[1].next, "Next: Mar 1, 2027");
+    }
+
+    #[test]
+    fn overdue_counts_include_list_items() {
+        let (_t, mut s) = snap();
+        s.lists.push(crate::lists::parse_list("l", "- [ ] late (due 2026-11-01)\n- [ ] ok\n").unwrap());
+        let g = glance(&s, d(2026, 11, 25));
+        assert_eq!((g[0].label, g[0].value), ("Overdue", 2));
+        assert_eq!(overdue_total(&s, d(2026, 11, 25)), 2);
     }
 
     #[test]

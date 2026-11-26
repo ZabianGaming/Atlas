@@ -17,11 +17,7 @@
       <span class="brand-mark">{% call m::ic("mountain-snow", "lg") %}</span>
       <span><div class="brand-name">Atlas</div><div class="brand-sub">Life · Home · Finances</div></span>
     </a>
-    <nav class="nav">
-      <a href="/" {% if shell.nav == "dashboard" %}class="active"{% endif %}>{% call m::ic("layout-dashboard", "") %}Dashboard{% if shell.overdue > 0 %}<span class="count alert">{{ shell.overdue }}</span>{% endif %}</a>
-      <a href="/lists" {% if shell.nav == "lists" %}class="active"{% endif %}>{% call m::ic("square-check", "") %}Lists<span class="count">{{ shell.lists_open }}</span></a>
-      <a href="/recurring" {% if shell.nav == "recurring" %}class="active"{% endif %}>{% call m::ic("repeat", "") %}Recurring<span class="count">{{ shell.recurring }}</span></a>
-    </nav>
+    {% include "partials/shell_nav.html" %}
     <div class="sidebar-foot">Data lives in plain files in <span class="mono">data/</span></div>
   </aside>
   <main class="main">
@@ -30,14 +26,12 @@
         <h1>{% block heading %}Atlas{% endblock %}</h1>
         <div class="sub">{% block subheading %}{% endblock %}</div>
       </div>
-      <div class="right">
-        <span class="date">{{ shell.date_label }}</span>
-        <a class="bell" href="/" title="{{ shell.overdue }} overdue">{% call m::ic("bell", "") %}{% if shell.overdue > 0 %}<span class="dot">{{ shell.overdue }}</span>{% endif %}</a>
-      </div>
+      {% include "partials/shell_right.html" %}
     </header>
     {% block content %}{% endblock %}
   </main>
 </div>
 <div id="toasts" aria-live="polite"></div>
+<div hx-get="/fragments/shell?nav={{ shell.nav }}" hx-trigger="atlas:changed from:body" hx-swap="none" hidden></div>
 </body>
 </html>

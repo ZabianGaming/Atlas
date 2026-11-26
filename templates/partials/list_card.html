@@ -10,6 +10,7 @@
     <div class="litem{% if it.done %} done{% endif %}">
       <form class="ltoggle" hx-post="/lists/{{ l.id }}/items/{{ it.index }}/toggle" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button">
         <input type="hidden" name="text" value="{{ it.text }}">
+        <input type="hidden" name="done" value="{% if it.done %}false{% else %}true{% endif %}">
         <button class="box{% if it.done %} on{% endif %} live" type="submit" title="{% if it.done %}Uncheck{% else %}Check off{% endif %}" aria-label="{% if it.done %}Uncheck{% else %}Check off{% endif %} {{ it.text }}">{% call m::ic("check", "sm") %}</button>
       </form>
       <span class="ltext">{{ it.text }}</span>

@@ -36,6 +36,15 @@ pub struct TextForm {
 }
 
 #[derive(Deserialize)]
+pub struct ToggleForm {
+    #[serde(default)]
+    text: String,
+    /// "true"/"false": the state the page wants; absent = toggle.
+    #[serde(default)]
+    done: Option<String>,
+}
+
+#[derive(Deserialize)]
 pub struct TitleForm {
     #[serde(default)]
     title: String,
@@ -78,9 +87,15 @@ pub async fn add(State(state): State<AppState>, Path(id): Path<String>, Form(for
 pub async fn toggle(
     State(state): State<AppState>,
     Path((id, index)): Path<(String, usize)>,
-    Form(form): Form<TextForm>,
+    Form(form): Form<ToggleForm>,
 ) -> Response {
-    if let Err(e) = state.store.toggle_list_item(&id, index, &form.text, state.clock.today()) {
+    let want = match form.done.as_deref().map(str::trim) {
+        None | Some("") => None,
+        Some("true") => Some(true),
+        Some("false") => Some(false),
+        Some(_) => return unprocessable("done must be true or false"),
+    };
+    if let Err(e) = state.store.toggle_list_item(&id, index, &form.text, want, state.clock.today()) {
         return store_error(e);
     }
     state.notify_changed();

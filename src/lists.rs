@@ -84,6 +84,12 @@ pub(crate) fn is_done_heading(line: &str) -> bool {
     line.trim().eq_ignore_ascii_case("## done")
 }
 
+/// `# Title` or `## Section` (levels 1-2) end a `## Done` archive section.
+fn is_section_heading(line: &str) -> bool {
+    let t = line.trim_start();
+    t.starts_with("# ") || t.starts_with("## ")
+}
+
 /// Split trailing `(due …)` / `(done …)` annotations off an item's text.
 pub(crate) fn split_annotations(text: &str) -> (String, Option<NaiveDate>, Option<NaiveDate>) {
     let mut text = text.trim_end().to_string();
@@ -104,7 +110,7 @@ pub(crate) fn split_annotations(text: &str) -> (String, Option<NaiveDate>, Optio
         }
         text.truncate(open);
     }
-    (text.trim_end().to_string(), due, done)
+    (text.trim().to_string(), due, done)
 }
 
 pub fn parse_list(id: &str, text: &str) -> Result<List, String> {
@@ -120,9 +126,13 @@ pub fn parse_list(id: &str, text: &str) -> Result<List, String> {
             archived = true;
             continue;
         }
+        if is_section_heading(line) {
+            archived = false;
+        }
         if let Some((done, rest)) = checklist_line(line) {
             let (text, due, done_on) = split_annotations(rest);
-            items.push(ListItem { index: items.len(), text, done, due, done_on, archived });
+            // Only checked items are archived; an unchecked one under Done is still open.
+            items.push(ListItem { index: items.len(), text, done, due, done_on, archived: archived && done });
         }
     }
     Ok(List {
@@ -163,7 +173,8 @@ fn ensure_eol(line: &str, nl: &str) -> String {
 pub fn add_item(text: &str, item: &str) -> String {
     let nl = eol(text);
     let (prefix, lines) = split_body(text);
-    let new_line = format!("- [ ] {}{nl}", item.trim());
+    let flat = item.replace("\r\n", " ").replace(['\r', '\n'], " ");
+    let new_line = format!("- [ ] {}{nl}", flat.trim());
     let heading = lines.iter().position(|l| is_done_heading(l));
     let last_open = lines[..heading.unwrap_or(lines.len())]
         .iter()
@@ -187,6 +198,16 @@ pub fn add_item(text: &str, item: &str) -> String {
 
 /// Check or uncheck the item at `index`, which must have text `expected`.
 pub fn toggle_item(text: &str, index: usize, expected: &str, today: NaiveDate) -> Result<String, ListEditError> {
+    edit_item(text, index, expected, None, today)
+}
+
+/// Set the item at `index` (text `expected`) to checked/unchecked. Asking for
+/// the state it already has changes nothing, so a stale page can't flip it back.
+pub fn set_item(text: &str, index: usize, expected: &str, done: bool, today: NaiveDate) -> Result<String, ListEditError> {
+    edit_item(text, index, expected, Some(done), today)
+}
+
+fn edit_item(text: &str, index: usize, expected: &str, want: Option<bool>, today: NaiveDate) -> Result<String, ListEditError> {
     let (prefix, lines) = split_body(text);
     let mut seen = 0;
     let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
@@ -199,6 +220,9 @@ pub fn toggle_item(text: &str, index: usize, expected: &str, today: NaiveDate) -
         let (item_text, due, _) = split_annotations(rest);
         if item_text != expected.trim() {
             return Err(ListEditError::Conflict);
+        }
+        if want == Some(done) {
+            return Ok(text.to_string());
         }
         let bracket = line.find('[').ok_or(ListEditError::Conflict)?;
         let lead = &line[..bracket];
@@ -423,6 +447,45 @@ mod tests {
             let q = route_quick(s, &ls);
             assert_eq!((q.list_id, q.text.as_str()), (None, s.trim()), "{s}");
         }
+    }
+
+    #[test]
+    fn done_section_ends_at_next_heading_and_unchecked_items_stay_open() {
+        let l = parse_list("x", "- [ ] a\n## Done\n- [x] old\n- [ ] reopened\n## Later\n- [ ] research strollers\n# Top\n- [x] checked later\n").unwrap();
+        let got: Vec<_> = l.items.iter().map(|i| (i.text.as_str(), i.done, i.archived)).collect();
+        assert_eq!(got, [
+            ("a", false, false),
+            ("old", true, true),
+            ("reopened", false, false),
+            ("research strollers", false, false),
+            ("checked later", true, false),
+        ]);
+        assert_eq!(l.open().count(), 3);
+    }
+
+    #[test]
+    fn extra_spaces_in_item_text_are_trimmed_and_toggle_works() {
+        let text = "- [ ]  Call vet  \n";
+        let l = parse_list("x", text).unwrap();
+        assert_eq!(l.items[0].text, "Call vet");
+        assert!(toggle_item(text, 0, "Call vet", d(2026, 12, 1)).is_ok());
+    }
+
+    #[test]
+    fn set_item_is_idempotent_for_stale_pages() {
+        let today = d(2026, 12, 1);
+        // Page showed "Install car seat" as checked; user clicks Uncheck (wants done=false).
+        let out = set_item(PAT, 2, "Install car seat", false, today).unwrap();
+        assert!(out.contains("- [ ] Install car seat\n"));
+        // Clicking again from the same stale page must not re-check it.
+        assert_eq!(set_item(&out, 2, "Install car seat", false, today).unwrap(), out);
+        // Asking for the state it already has is a no-op.
+        assert_eq!(set_item(PAT, 0, "Assemble crib", false, today).unwrap(), PAT);
+    }
+
+    #[test]
+    fn add_item_flattens_newlines() {
+        assert_eq!(add_item("", "a\n## Done\r\nb"), "- [ ] a ## Done b\n");
     }
 
     #[test]
