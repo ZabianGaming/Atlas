@@ -4,6 +4,7 @@ pub mod assets;
 pub mod dashboard;
 pub mod events;
 pub mod guard;
+pub mod panels;
 pub mod recurring;
 pub mod views;
 pub mod watch;

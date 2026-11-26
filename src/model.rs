@@ -42,6 +42,8 @@ pub struct RecurringItem {
     pub snooze_until: Option<NaiveDate>,
     pub amount: Option<f64>,
     pub link: Option<String>,
+    /// Optional icon name from the built-in set (see data/README.md).
+    pub icon: Option<String>,
     pub body: String,
 }
 

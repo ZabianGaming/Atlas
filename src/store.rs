@@ -39,6 +39,7 @@ struct RawRecurring {
     snooze_until: Option<NaiveDate>,
     amount: Option<f64>,
     link: Option<String>,
+    icon: Option<String>,
 }
 
 pub struct Store {
@@ -344,6 +345,7 @@ fn load_recurring(path: &Path) -> Result<RecurringItem, String> {
         snooze_until: raw.snooze_until,
         amount: raw.amount,
         link: raw.link.filter(|l| !l.trim().is_empty()),
+        icon: raw.icon.filter(|i| !i.trim().is_empty()),
         body: body.to_string(),
         id,
     })
