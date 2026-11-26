@@ -1,13 +1,14 @@
 //! HTTP server: state, routes, and background tasks.
 
 pub mod assets;
+pub mod dashboard;
 pub mod events;
 pub mod views;
 pub mod watch;
 
 use std::sync::Arc;
 
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Router;
 use chrono::NaiveDate;
 use tokio::sync::broadcast;
@@ -68,6 +69,11 @@ impl AppState {
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        .route("/", get(dashboard::index))
+        .route("/fragments/dashboard", get(dashboard::fragment))
+        .route("/recurring/{id}/complete", post(dashboard::complete))
+        .route("/recurring/{id}/undo", post(dashboard::undo))
+        .route("/recurring/{id}/snooze", post(dashboard::snooze))
         .route("/health", get(|| async { "atlas" }))
         .route("/assets/{*path}", get(assets::serve))
         .route("/events", get(events::sse))

@@ -1,0 +1,28 @@
+<article class="card {{ c.status_class }}" id="card-{{ c.id }}">
+  <div class="title">
+    {% if let Some(link) = c.link %}<a href="{{ link }}" target="_blank" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}
+    {% if c.is_verify %}<span class="tag">verify</span>{% endif %}
+  </div>
+  <div class="side">
+    <span class="badge">{{ c.badge }}</span>
+    {% if c.escalated() %}
+    <details class="snooze">
+      <summary title="Snooze until a date">Snooze</summary>
+      <div class="menu">
+        <div class="presets">
+          {% for p in vm.snooze_presets %}<button type="button" hx-post="/recurring/{{ c.id }}/snooze" hx-vals='{"until": "{{ p.date }}"}' hx-swap="none">{{ p.label }}</button>{% endfor %}
+        </div>
+        <form class="pick" hx-post="/recurring/{{ c.id }}/snooze" hx-swap="none">
+          <input type="date" name="until" min="{{ vm.snooze_min }}" required>
+          <button type="submit">Set</button>
+        </form>
+      </div>
+    </details>
+    {% endif %}
+    <button class="check" title="Mark done" aria-label="Mark {{ c.title }} done" hx-post="/recurring/{{ c.id }}/complete" hx-target="#toasts" hx-swap="beforeend">✓</button>
+  </div>
+  <div class="meta">
+    <span>{{ c.dates_line }}</span><span class="cat">{{ c.category }}</span>
+    {% if let Some(a) = c.amount %}<span class="amount">{{ a }}</span>{% endif %}
+  </div>
+</article>

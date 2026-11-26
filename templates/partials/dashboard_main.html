@@ -1,0 +1,39 @@
+{% import "macros.html" as m %}
+{% if !vm.errors.is_empty() %}
+<section class="panel error" style="margin-bottom: 18px">
+  <h2 class="panel-head">Couldn't read {{ vm.errors.len() }} file(s) <span class="spacer"></span><span class="muted" style="text-transform:none;letter-spacing:0">fix the file and it reloads automatically</span></h2>
+  <ul>{% for e in vm.errors %}<li>{{ e.rel_path }} — {{ e.message }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="stats">
+  {% for r in vm.rings %}
+  <div class="stat">
+    {% call m::ring(r) %}
+    <div><div class="label">{{ r.label }}</div><div class="sub">done this cycle</div></div>
+  </div>
+  {% endfor %}
+  <div class="stat {% if vm.overdue_count > 0 %}alert{% else %}calm{% endif %}">
+    <div><div class="label">Overdue</div><div class="value">{{ vm.overdue_count }}</div><div class="sub">{% if vm.overdue_count == 0 %}nothing late{% else %}needs action{% endif %}</div></div>
+  </div>
+  <div class="stat next">
+    <div><div class="label">Next up</div><div class="value">{% if let Some(n) = vm.next_up %}{{ n }}{% else %}Nothing scheduled{% endif %}</div><div class="sub">{{ vm.today_label }}</div></div>
+  </div>
+</section>
+<div class="grid-main">
+  <section class="panel">
+    <h2 class="panel-head">Needs attention <span class="count">{{ vm.attention.len() }}</span></h2>
+    {% if vm.attention.is_empty() %}
+    <div class="empty">All clear.</div>
+    {% else %}
+    <div class="cards">{% for c in vm.attention %}{% include "partials/card.html" %}{% endfor %}</div>
+    {% endif %}
+  </section>
+  <section class="panel">
+    <h2 class="panel-head">Upcoming 30 days <span class="count">{{ vm.upcoming.len() }}</span><span class="spacer"></span><a href="/recurring" style="text-transform:none;letter-spacing:0">All recurring →</a></h2>
+    {% if vm.upcoming.is_empty() %}
+    <div class="empty">Nothing else in the next 30 days.</div>
+    {% else %}
+    <div class="cards">{% for c in vm.upcoming %}{% include "partials/card.html" %}{% endfor %}</div>
+    {% endif %}
+  </section>
+</div>

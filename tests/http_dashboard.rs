@@ -1,0 +1,108 @@
+mod common;
+
+use axum::http::StatusCode;
+use common::*;
+
+fn seed(dir: &std::path::Path) {
+    put(dir, "recurring/statements.md", "---\ntitle: Download bank & credit card statements\ncategory: Finance\nschedule: every 6 months from 2026-06-01\nlead: 14\nlast_done: 2025-12-01\n---\n");
+    put(dir, "recurring/mortgage.md", "---\ntitle: Mortgage\ncategory: Bills\nschedule: monthly 1\nlast_done: 2026-11-01\n---\n");
+    put(dir, "recurring/electric.md", "---\ntitle: Electric\ncategory: Bills\nschedule: monthly 10\ntarget: 9\nlast_done: 2026-11-01\n---\nnotes\n");
+}
+
+#[tokio::test]
+async fn dashboard_renders_cards() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let resp = get(&st, "/").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_string(resp).await;
+    for needle in ["Needs attention", "OVERDUE 177d", "st-overdue", "hx-trigger=\"atlas:changed from:body\"", "Electric", "Wed Nov 25"] {
+        assert!(body.contains(needle), "missing {needle}");
+    }
+}
+
+#[tokio::test]
+async fn fragment_renders_without_layout() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let body = body_string(get(&st, "/fragments/dashboard").await).await;
+    assert!(body.contains("Needs attention"));
+    assert!(!body.contains("<html"));
+}
+
+#[tokio::test]
+async fn empty_state_says_all_clear() {
+    let t = tempfile::tempdir().unwrap();
+    let body = body_string(get(&state(t.path()), "/").await).await;
+    assert!(body.contains("All clear."));
+}
+
+#[tokio::test]
+async fn bad_file_shown_not_fatal() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    put(t.path(), "recurring/broken.md", "---\nschedule: fortnightly\n---\n");
+    let resp = get(&st, "/").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = body_string(resp).await;
+    assert!(body.contains("recurring/broken.md"));
+    assert!(body.contains("Electric"));
+}
+
+#[tokio::test]
+async fn complete_then_undo_roundtrip() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let resp = post_form(&st, "/recurring/electric/complete", "").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()["hx-trigger"], "atlas:changed");
+    let body = body_string(resp).await;
+    assert!(body.contains("value=\"2026-11-01\""), "{body}");
+    assert!(body.contains("Electric"));
+    assert!(read(t.path(), "recurring/electric.md").contains("last_done: 2026-11-25"));
+    assert!(read(t.path(), "INDEX.md").contains("## Done this cycle (1)"));
+
+    let resp = post_form(&st, "/recurring/electric/undo", "prev=2026-11-01").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(resp.headers()["hx-trigger"], "atlas:changed");
+    assert!(read(t.path(), "recurring/electric.md").contains("last_done: 2026-11-01"));
+}
+
+#[tokio::test]
+async fn undo_with_empty_prev_removes_last_done() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    put(t.path(), "recurring/fresh.md", "---\nschedule: monthly 1\n---\n");
+    let body = body_string(post_form(&st, "/recurring/fresh/complete", "").await).await;
+    assert!(body.contains("name=\"prev\" value=\"\""), "{body}");
+    post_form(&st, "/recurring/fresh/undo", "prev=").await;
+    assert!(!read(t.path(), "recurring/fresh.md").contains("last_done"));
+}
+
+#[tokio::test]
+async fn snooze_validates() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    assert_eq!(post_form(&st, "/recurring/electric/snooze", "until=2026-11-25").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(post_form(&st, "/recurring/electric/snooze", "until=soon").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let resp = post_form(&st, "/recurring/electric/snooze", "until=2026-12-01").await;
+    assert_eq!(resp.status(), StatusCode::NO_CONTENT);
+    assert_eq!(resp.headers()["hx-trigger"], "atlas:changed");
+    assert!(read(t.path(), "recurring/electric.md").contains("snooze_until: 2026-12-01"));
+}
+
+#[tokio::test]
+async fn unknown_and_traversal_ids_404() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    put(t.path(), "README.md", "x");
+    assert_eq!(post_form(&st, "/recurring/nope/complete", "").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(post_form(&st, "/recurring/..%2FREADME/complete", "").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(post_form(&st, "/recurring/nope/snooze", "until=2026-12-01").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(post_form(&st, "/recurring/nope/undo", "prev=").await.status(), StatusCode::NOT_FOUND);
+}

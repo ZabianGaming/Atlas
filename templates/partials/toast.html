@@ -1,0 +1,8 @@
+<div class="toast">
+  <span class="ok">✓</span>
+  <span><strong>{{ title }}</strong> done</span>
+  <form hx-post="/recurring/{{ id }}/undo" hx-target="closest .toast" hx-swap="outerHTML">
+    <input type="hidden" name="prev" value="{{ prev }}">
+    <button type="submit">Undo</button>
+  </form>
+</div>

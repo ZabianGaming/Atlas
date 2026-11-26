@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Atlas{% endblock %}
+{% block content %}
+<main id="dash" hx-get="/fragments/dashboard" hx-trigger="atlas:changed from:body" hx-swap="innerHTML">
+{% include "partials/dashboard_main.html" %}
+</main>
+{% endblock %}
