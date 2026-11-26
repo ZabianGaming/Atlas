@@ -1,0 +1,88 @@
+//! Application configuration loaded from `atlas.toml`.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::Context;
+use serde::Deserialize;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Config {
+    pub data_dir: PathBuf,
+    pub port: u16,
+    pub open_window: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawConfig {
+    data_dir: Option<PathBuf>,
+    port: Option<u16>,
+    open_window: Option<bool>,
+}
+
+impl Config {
+    /// Load config from `path`. A missing file yields defaults. A relative
+    /// `data_dir` is resolved against the config file's directory.
+    pub fn load(path: &Path) -> anyhow::Result<Config> {
+        let base = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let raw = match std::fs::read_to_string(path) {
+            Ok(text) => toml::from_str::<RawConfig>(&text)
+                .with_context(|| format!("invalid config file {}", path.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => RawConfig::default(),
+            Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+        };
+        let data_dir = match raw.data_dir {
+            Some(p) if p.is_absolute() || p.has_root() => p,
+            Some(p) => base.join(p),
+            None => base.join("data"),
+        };
+        Ok(Config {
+            data_dir,
+            port: raw.port.unwrap_or(7878),
+            open_window: raw.open_window.unwrap_or(true),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Config::load(&dir.path().join("atlas.toml")).unwrap();
+        assert_eq!(c.data_dir, dir.path().join("data"));
+        assert_eq!(c.port, 7878);
+        assert!(c.open_window);
+    }
+
+    #[test]
+    fn relative_data_dir_resolves_against_config_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("atlas.toml"),
+            "data_dir = \"mydata\"\nport = 9000\nopen_window = false\n",
+        )
+        .unwrap();
+        let c = Config::load(&dir.path().join("atlas.toml")).unwrap();
+        assert_eq!(c.data_dir, dir.path().join("mydata"));
+        assert_eq!(c.port, 9000);
+        assert!(!c.open_window);
+    }
+
+    #[test]
+    fn absolute_data_dir_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("atlas.toml"), "data_dir = \"C:/elsewhere/data\"\n").unwrap();
+        let c = Config::load(&dir.path().join("atlas.toml")).unwrap();
+        assert_eq!(c.data_dir, std::path::PathBuf::from("C:/elsewhere/data"));
+    }
+
+    #[test]
+    fn invalid_toml_is_error() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("atlas.toml"), "port = \"abc\"\n").unwrap();
+        assert!(Config::load(&dir.path().join("atlas.toml")).is_err());
+    }
+}

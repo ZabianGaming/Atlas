@@ -1,0 +1,3 @@
+data_dir = "data"
+port = 7878
+open_window = true
