@@ -73,3 +73,42 @@
     errorToast("Atlas isn't responding. Is it still running?");
   });
 })();
+
+// Quick add: Ctrl+K (or Cmd+K) focuses the input from anywhere on the dashboard.
+document.addEventListener("keydown", function (evt) {
+  if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "k") {
+    const q = document.getElementById("quick-input");
+    if (q) {
+      evt.preventDefault();
+      q.focus();
+      q.select();
+    }
+  }
+});
+
+// Keep typing focus across live refreshes: an input marked data-keep-focus
+// gets focus back after its panel is re-rendered, and a refresh never wipes
+// text you are in the middle of typing (it waits until you leave the field).
+(function () {
+  "use strict";
+  let refocus = null;
+  document.addEventListener("htmx:beforeSwap", function () {
+    const a = document.activeElement;
+    refocus = a && a.dataset ? a.dataset.keepFocus || null : null;
+  });
+  document.addEventListener("htmx:afterSwap", function () {
+    if (!refocus) return;
+    const el = document.querySelector('[data-keep-focus="' + refocus + '"]');
+    if (el) el.focus();
+    refocus = null;
+  });
+  document.addEventListener("htmx:confirm", function (evt) {
+    const a = document.activeElement;
+    const target = evt.detail.target;
+    const typing = a && a.tagName === "INPUT" && a.value && target && target.contains(a) && evt.detail.verb === "get";
+    if (typing) {
+      evt.preventDefault();
+      a.addEventListener("blur", function () { htmx.trigger(document.body, "atlas:changed"); }, { once: true });
+    }
+  });
+})();

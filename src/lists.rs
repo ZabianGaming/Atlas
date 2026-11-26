@@ -267,6 +267,40 @@ pub fn new_list_file(title: &str) -> String {
     format!("---\ntitle: {}\npinned: true\n---\n", frontmatter::yaml_str(title.trim()))
 }
 
+// ---------- Quick add ----------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuickAdd {
+    /// The list to add to; `None` means the inbox.
+    pub list_id: Option<String>,
+    pub text: String,
+}
+
+fn prefix_matches(list: &List, p: &str) -> (bool, bool) {
+    let title = list.title.to_lowercase();
+    let exact = list.id == crate::store::slugify(p) || title == p;
+    let partial = title.starts_with(p) || title.split_whitespace().any(|w| w.starts_with(p));
+    (exact, partial)
+}
+
+/// `"paternity: buy diapers"` → the Paternity Leave list, text "buy diapers".
+/// Anything without a recognizable list prefix stays whole and goes to the inbox.
+pub fn route_quick(input: &str, lists: &[List]) -> QuickAdd {
+    let whole = QuickAdd { list_id: None, text: input.trim().to_string() };
+    let Some((prefix, rest)) = input.split_once(':') else { return whole };
+    let p = prefix.trim().to_lowercase();
+    let rest = rest.trim();
+    if p.chars().count() < 2 || rest.is_empty() {
+        return whole;
+    }
+    let exact = lists.iter().find(|l| prefix_matches(l, &p).0);
+    let partial = || lists.iter().find(|l| prefix_matches(l, &p).1);
+    match exact.or_else(partial) {
+        Some(l) => QuickAdd { list_id: Some(l.id.clone()), text: rest.to_string() },
+        None => whole,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -362,6 +396,37 @@ mod tests {
     fn new_list_file_roundtrips() {
         let l = parse_list("x", &new_list_file("AI: \"ideas\"")).unwrap();
         assert_eq!((l.title.as_str(), l.pinned, l.items.len()), ("AI: \"ideas\"", true, 0));
+    }
+
+    fn sample_lists() -> Vec<List> {
+        vec![
+            parse_list("paternity-leave", "---\ntitle: Paternity Leave\n---\n").unwrap(),
+            parse_list("ai-project-ideas", "---\ntitle: AI Project Ideas\n---\n").unwrap(),
+            parse_list("inbox", "---\ntitle: Inbox\n---\n").unwrap(),
+        ]
+    }
+
+    #[test]
+    fn quick_add_routes_by_prefix() {
+        let ls = sample_lists();
+        let r = |s: &str| {
+            let q = route_quick(s, &ls);
+            (q.list_id, q.text)
+        };
+        assert_eq!(r("paternity: buy diapers"), (Some("paternity-leave".into()), "buy diapers".into()));
+        assert_eq!(r("AI: try local llm"), (Some("ai-project-ideas".into()), "try local llm".into()));
+        assert_eq!(r("ai project ideas: x"), (Some("ai-project-ideas".into()), "x".into()));
+        assert_eq!(r("  Paternity Leave :  crib  "), (Some("paternity-leave".into()), "crib".into()));
+        assert_eq!(r("inbox: later"), (Some("inbox".into()), "later".into()));
+    }
+
+    #[test]
+    fn quick_add_without_matching_prefix_keeps_full_text() {
+        let ls = sample_lists();
+        for s in ["call dr: 3pm", "just a thought", "p: x", "paternity:", "  spaced  "] {
+            let q = route_quick(s, &ls);
+            assert_eq!((q.list_id, q.text.as_str()), (None, s.trim()), "{s}");
+        }
     }
 
     #[test]

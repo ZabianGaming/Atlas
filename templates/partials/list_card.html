@@ -1,0 +1,26 @@
+{% import "macros.html" as m %}
+<div class="lcard c-{{ l.color }}">
+  <div class="lhead">
+    <span class="tile sm {{ l.color }}">{% call m::ic(l.icon, "sm") %}</span>
+    <span class="ltitle">{{ l.title }}</span>
+    <span class="lcount">{{ l.total - l.open_count }} / {{ l.total }}</span>
+  </div>
+  <div class="litems">
+    {% for it in l.items %}
+    <div class="litem{% if it.done %} done{% endif %}">
+      <form class="ltoggle" hx-post="/lists/{{ l.id }}/items/{{ it.index }}/toggle" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button">
+        <input type="hidden" name="text" value="{{ it.text }}">
+        <button class="box{% if it.done %} on{% endif %} live" type="submit" title="{% if it.done %}Uncheck{% else %}Check off{% endif %}" aria-label="{% if it.done %}Uncheck{% else %}Check off{% endif %} {{ it.text }}">{% call m::ic("check", "sm") %}</button>
+      </form>
+      <span class="ltext">{{ it.text }}</span>
+      {% if let Some(due) = it.due_label %}<span class="due {{ it.due_class }}">{{ due }}</span>{% endif %}
+    </div>
+    {% endfor %}
+    {% if l.items.is_empty() %}<div class="muted lempty">Nothing here yet.</div>{% endif %}
+    {% if l.more > 0 %}<a class="lmore" href="/lists">+{{ l.more }} more</a>{% endif %}
+  </div>
+  <form class="ladd" hx-post="/lists/{{ l.id }}/items" hx-swap="none" hx-on::after-request="if (event.detail.successful) this.reset()">
+    <input name="text" placeholder="Add an item…" autocomplete="off" data-keep-focus="add-{{ l.id }}" aria-label="Add to {{ l.title }}">
+  </form>
+  <div class="lbar"><span style="width: {{ l.pct }}%"></span></div>
+</div>

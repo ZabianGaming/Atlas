@@ -89,6 +89,7 @@ pub struct DashboardVm {
     pub calendar: super::panels::CalendarVm,
     pub seasonal: Vec<super::panels::SeasonalRow>,
     pub glance: Vec<super::panels::GlanceRow>,
+    pub lists: Vec<super::listviews::ListCardVm>,
 }
 
 /// `Dec 1`
@@ -107,6 +108,7 @@ pub struct Shell {
     pub date_label: String,
     pub overdue: usize,
     pub recurring: usize,
+    pub lists_open: usize,
 }
 
 impl Shell {
@@ -116,7 +118,8 @@ impl Shell {
             .iter()
             .filter(|i| evaluate_item(i, today).status == Status::Overdue)
             .count();
-        Shell { nav, date_label: header_date(today), overdue, recurring: snap.recurring.len() }
+        let lists_open = snap.lists.iter().map(|l| l.open().count()).sum();
+        Shell { nav, date_label: header_date(today), overdue, recurring: snap.recurring.len(), lists_open }
     }
 }
 
@@ -267,6 +270,7 @@ pub fn build_dashboard(snap: &Snapshot, today: NaiveDate) -> DashboardVm {
         calendar: super::panels::calendar(snap, today, today.year(), today.month()),
         seasonal: super::panels::seasonal(snap, today),
         glance: super::panels::glance(snap, today),
+        lists: super::listviews::dashboard_lists(&snap.lists, today),
     }
 }
 

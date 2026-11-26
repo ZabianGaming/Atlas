@@ -34,7 +34,7 @@
 - `pub fn parse_list(id: &str, text: &str) -> Result<List, String>`; tests: open/done/archived/due/done_on extraction, CRLF, BOM, title default = id.
 
 ### Task 2: line-preserving list edits + store
-- `pub fn add_item(text: &str, item: &str) -> String`, `pub fn toggle_item(text: &str, index: usize, expected: &str, today: NaiveDate) -> Result<String, ListEditError>`, `pub fn archive_done(text: &str) -> String`, `pub fn new_list_file(title: &str) -> String`.
+- `pub fn add_item(text: &str, item: &str) -> String` (appends after the last non-archived checklist line, keeping the file chronological), `pub fn toggle_item(text: &str, index: usize, expected: &str, today: NaiveDate) -> Result<String, ListEditError>`, `pub fn archive_done(text: &str) -> String`, `pub fn new_list_file(title: &str) -> String`.
 - Store: `load_lists() -> (Vec<List>, Vec<LoadError>)` (problems for non-.md/subfolders/invalid ids, like recurring), `create_list`, `add_to_list`, `toggle_list_item`, `archive_list`, `ensure_inbox`.
 - `Snapshot` gains `lists: Vec<List>`; `load_all` loads both.
 

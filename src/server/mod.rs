@@ -1,9 +1,11 @@
 //! HTTP server: state, routes, and background tasks.
 
 pub mod assets;
+pub mod checklists;
 pub mod dashboard;
 pub mod events;
 pub mod guard;
+pub mod listviews;
 pub mod panels;
 pub mod recurring;
 pub mod views;
@@ -83,6 +85,11 @@ pub fn router(state: AppState) -> Router {
         .route("/recurring/{id}/edit", get(recurring::edit_form))
         .route("/recurring/{id}", post(recurring::update))
         .route("/recurring/{id}/delete", post(recurring::delete))
+        .route("/lists", get(checklists::page).post(checklists::create))
+        .route("/lists/{id}/items", post(checklists::add))
+        .route("/lists/{id}/items/{index}/toggle", post(checklists::toggle))
+        .route("/lists/{id}/archive", post(checklists::archive))
+        .route("/quick", post(checklists::quick))
         .route("/health", get(|| async { "atlas" }))
         .route("/assets/{*path}", get(assets::serve))
         .route("/events", get(events::sse))

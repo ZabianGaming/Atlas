@@ -90,6 +90,12 @@ pub fn render_index(snap: &Snapshot, today: NaiveDate) -> String {
         &|e| format!("target {}", opt(e.target_date)), false);
     section(&mut out, "Done this cycle", &|e| e.status == Status::Done,
         &|e| format!("next target {}", opt(e.target_date)), false);
+    let _ = writeln!(out, "## Lists ({})", snap.lists.len());
+    for l in &snap.lists {
+        let overdue = l.overdue(today);
+        let extra = if overdue > 0 { format!(", {overdue} overdue") } else { String::new() };
+        let _ = writeln!(out, "- lists/{}.md — {}: {} open, {} done{extra}", l.id, l.title, l.open().count(), l.done_count());
+    }
     let problems = all_problems(snap, today);
     let _ = writeln!(out, "## Load errors ({})", problems.len());
     for err in &problems {
@@ -152,6 +158,7 @@ Schema and file formats: data/README.md
 ## Upcoming 30 days (1)
 - recurring/car-payment-verify.md — Verify car payment went through (target 2026-12-15)
 ## Done this cycle (0)
+## Lists (0)
 ## Load errors (0)
 ";
 
@@ -193,6 +200,14 @@ Schema and file formats: data/README.md
         assert!(warnings[0].message.contains("last_done 2027-11-01 is in the future"), "{}", warnings[0].message);
         let out = render_index(&snap, d(2026, 12, 11));
         assert!(out.contains("## Load errors (1)\n- recurring/electric.md — last_done 2027-11-01 is in the future"), "{out}");
+    }
+
+    #[test]
+    fn lists_section() {
+        let (_t, mut snap) = fixture();
+        snap.lists.push(crate::lists::parse_list("pat", "---\ntitle: Paternity\n---\n- [ ] a (due 2026-11-01)\n- [ ] b\n- [x] c\n").unwrap());
+        let out = render_index(&snap, d(2026, 11, 25));
+        assert!(out.contains("## Lists (1)\n- lists/pat.md — Paternity: 2 open, 1 done, 1 overdue\n"), "{out}");
     }
 
     #[test]

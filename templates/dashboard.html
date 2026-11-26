@@ -5,6 +5,13 @@
 {% block content %}
 <section class="quickbar">
   <span class="label">{% call m::ic("zap", "") %}Quick Add</span>
+  <form class="quick" hx-post="/quick" hx-target="#toasts" hx-swap="beforeend" hx-on::after-request="if (event.detail.successful) this.reset()">
+    {% call m::ic("sparkles", "") %}
+    <input id="quick-input" name="text" autocomplete="off" placeholder="e.g. &quot;paternity: buy diapers&quot;, &quot;ai: try a local LLM&quot;, or anything for the Inbox" aria-label="Quick add">
+    <kbd>Ctrl K</kbd>
+    <button class="icon" type="submit" aria-label="Add">{% call m::ic("arrow-right", "") %}</button>
+  </form>
+  <a class="btn outline" href="/lists">{% call m::ic("square-check", "sm") %}New List</a>
   <a class="btn outline" href="/recurring/new">{% call m::ic("repeat", "sm") %}Add Recurring</a>
 </section>
 <div id="dash" hx-get="/fragments/dashboard" hx-trigger="atlas:changed from:body" hx-swap="innerHTML">

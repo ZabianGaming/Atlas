@@ -63,12 +63,30 @@
     </div>
   </section>
 
+  <section class="panel span-8">
+    <h2 class="panel-head">{% call m::ic("square-check", "blue") %}Quick Tasks by Area<span class="spacer"></span><a class="link" href="/lists">All lists {% call m::ic("arrow-right", "sm") %}</a></h2>
+    {% if vm.lists.is_empty() %}
+    <div class="empty">No lists yet. <a href="/lists">Create one</a> (Paternity Leave, AI Project Ideas…) or type into Quick Add above.</div>
+    {% else %}
+    <div class="lrow">{% for l in vm.lists %}{% include "partials/list_card.html" %}{% endfor %}</div>
+    {% endif %}
+  </section>
+
+  <section class="panel span-4">
+    <h2 class="panel-head">{% call m::ic("chart-column", "") %}At a Glance</h2>
+    <div class="glance">
+      {% for g in vm.glance %}
+      <div class="grow {{ g.tone }}">{% call m::ic(g.icon, "") %}<span class="lbl">{{ g.label }}</span><span class="val">{{ g.value }}</span></div>
+      {% endfor %}
+    </div>
+  </section>
+
   <section class="panel span-5">
     <h2 class="panel-head">{% call m::ic("calendar", "blue") %}Calendar &amp; Upcoming</h2>
     <div id="cal">{% let cal = vm.calendar %}{% include "partials/calendar.html" %}</div>
   </section>
 
-  <section class="panel span-4">
+  <section class="panel span-7">
     <h2 class="panel-head">{% call m::ic("wrench", "green") %}Seasonal / Yearly<span class="spacer"></span><a class="link" href="/recurring">View all {% call m::ic("arrow-right", "sm") %}</a></h2>
     {% if vm.seasonal.is_empty() %}
     <div class="empty">Nothing on a yearly or multi-month cycle yet.</div>
@@ -85,12 +103,4 @@
     {% endif %}
   </section>
 
-  <section class="panel span-3">
-    <h2 class="panel-head">{% call m::ic("chart-column", "") %}At a Glance</h2>
-    <div class="glance">
-      {% for g in vm.glance %}
-      <div class="grow {{ g.tone }}">{% call m::ic(g.icon, "") %}<span class="lbl">{{ g.label }}</span><span class="val">{{ g.value }}</span></div>
-      {% endfor %}
-    </div>
-  </section>
 </div>

@@ -13,7 +13,7 @@ upcoming, with the path of every file. Open only the files you need.
 | `INDEX.md` | Status summary + file map | Generated — do not edit |
 | `README.md` | This guide | You |
 | `recurring/*.md` | One recurring obligation per file | You / Atlas UI |
-| `lists/*.md` | Checklists, one category per file (coming soon) | You / Atlas UI |
+| `lists/*.md` | Checklists, one category per file | You / Atlas UI |
 | `notes/**/*.md` | Freeform notes (coming soon) | You / Atlas UI |
 | `calendar/YYYY.md` | Dated events, one per line (coming soon) | You / Atlas UI |
 | `log/YYYY-MM.jsonl` | Append-only completion history | Generated — do not edit |
@@ -82,3 +82,31 @@ A completion counts for an occurrence if `last_done` is on or after that occurre
 its due date. A `last_done` in the future is ignored and reported as an error.
 Example: electric due the 10th with `target: 9` (wanted by the 1st) and `lead: 7` — paying on the
 1st covers the 10th's bill.
+
+## Lists (`lists/*.md`)
+
+One file per category (Paternity Leave, AI Project Ideas, ...). Creating a category = creating a file.
+
+```markdown
+---
+title: Paternity Leave
+color: violet        # optional: violet, blue, green, amber, red, teal
+icon: baby           # optional, from the built-in icon set
+pinned: true         # pinned lists show on the dashboard
+order: 1             # optional sort order
+---
+Any notes you like.
+
+- [ ] Assemble crib
+- [ ] Freezer meals (due 2026-12-15)
+- [x] Install car seat (done 2026-11-20)
+
+## Done
+- [x] Archived items live below this heading
+```
+
+- `(due YYYY-MM-DD)` gives an item a deadline; overdue items are flagged in red.
+- Atlas appends `(done YYYY-MM-DD)` when you check an item off and removes it when you uncheck.
+- "Archive done" moves checked items under `## Done`.
+- Quick Add (`Ctrl+K` on the dashboard): `paternity: buy diapers` goes to the list whose name starts
+  with "paternity"; anything without a matching `name:` prefix goes to `lists/inbox.md`.

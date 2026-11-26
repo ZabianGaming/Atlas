@@ -11,9 +11,10 @@ use crate::urgency::{Evaluation, Status};
 
 /// Icons available in `assets/icons.svg` that items may name with `icon:`.
 pub const ICONS: &[&str] = &[
-    "alarm-clock", "bell", "calendar", "car", "droplet", "fan", "file-text", "flame", "house", "inbox",
-    "landmark", "layers", "leaf", "list-checks", "receipt", "repeat", "shield-check", "smartphone",
-    "square-check", "wallet", "wifi", "wrench", "zap",
+    "alarm-clock", "baby", "bell", "book-open", "briefcase", "calendar", "car", "cpu", "droplet", "dumbbell",
+    "fan", "file-text", "flame", "gift", "graduation-cap", "heart", "house", "inbox", "landmark", "layers",
+    "leaf", "lightbulb", "list-checks", "receipt", "repeat", "shield-check", "shopping-cart", "smartphone",
+    "square-check", "user", "wallet", "wifi", "wrench", "zap",
 ];
 
 /// The icon for an item: explicit `icon:` key, else a keyword in the title,
@@ -364,6 +365,12 @@ pub fn glance(snap: &Snapshot, today: NaiveDate) -> Vec<GlanceRow> {
         GlanceRow { label: "Due within 7 days", value: count(&|s| matches!(s, Status::Today | Status::Soon | Status::Late)), icon: "alarm-clock", tone: "amber" },
         GlanceRow { label: "Done this cycle", value: count(&|s| s == Status::Done), icon: "circle-check-big", tone: "green" },
         GlanceRow { label: "Recurring items", value: statuses.len(), icon: "repeat", tone: "violet" },
+        GlanceRow {
+            label: "Open list items",
+            value: snap.lists.iter().map(|l| l.open().count()).sum(),
+            icon: "list-checks",
+            tone: "blue",
+        },
     ]
 }
 
@@ -486,6 +493,6 @@ mod tests {
         let (_t, s) = snap();
         let g = glance(&s, d(2026, 11, 25));
         let got: Vec<_> = g.iter().map(|r| (r.label, r.value)).collect();
-        assert_eq!(got, [("Overdue", 1), ("Due within 7 days", 2), ("Done this cycle", 1), ("Recurring items", 6)]);
+        assert_eq!(got, [("Overdue", 1), ("Due within 7 days", 2), ("Done this cycle", 1), ("Recurring items", 6), ("Open list items", 0)]);
     }
 }

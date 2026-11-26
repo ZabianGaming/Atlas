@@ -1,0 +1,125 @@
+//! Lists page and list actions (add, toggle, archive, create, quick add).
+
+use askama::Template;
+use axum::extract::{Path, State};
+use axum::http::{header, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::Form;
+use serde::Deserialize;
+
+use super::dashboard::{render, store_error, CHANGED};
+use super::listviews::{list_card, ListCardVm};
+use super::views::Shell;
+use super::AppState;
+use crate::lists::route_quick;
+use crate::model::LoadError;
+
+#[derive(Template)]
+#[template(path = "lists.html")]
+struct ListsPage {
+    shell: Shell,
+    cards: Vec<ListCardVm>,
+    errors: Vec<LoadError>,
+}
+
+#[derive(Template)]
+#[template(path = "partials/quick_toast.html")]
+struct QuickToast {
+    list_title: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+pub struct TextForm {
+    #[serde(default)]
+    text: String,
+}
+
+#[derive(Deserialize)]
+pub struct TitleForm {
+    #[serde(default)]
+    title: String,
+}
+
+fn unprocessable(msg: &str) -> Response {
+    (StatusCode::UNPROCESSABLE_ENTITY, msg.to_string()).into_response()
+}
+
+fn changed_no_content() -> Response {
+    (StatusCode::NO_CONTENT, [CHANGED]).into_response()
+}
+
+pub async fn page(State(state): State<AppState>) -> Response {
+    let today = state.clock.today();
+    let snap = state.store.load_all();
+    let cards = snap.lists.iter().enumerate().map(|(i, l)| list_card(l, i, today, usize::MAX)).collect();
+    let errors = crate::index::all_problems(&snap, today);
+    render(&ListsPage { shell: Shell::new("lists", &snap, today), cards, errors })
+}
+
+pub async fn create(State(state): State<AppState>, Form(form): Form<TitleForm>) -> Response {
+    match state.store.create_list(&form.title) {
+        Ok(_) => {
+            state.notify_changed();
+            (StatusCode::SEE_OTHER, [(header::LOCATION, "/lists")]).into_response()
+        }
+        Err(e) => store_error(e),
+    }
+}
+
+pub async fn add(State(state): State<AppState>, Path(id): Path<String>, Form(form): Form<TextForm>) -> Response {
+    if let Err(e) = state.store.add_to_list(&id, &form.text) {
+        return store_error(e);
+    }
+    state.notify_changed();
+    changed_no_content()
+}
+
+pub async fn toggle(
+    State(state): State<AppState>,
+    Path((id, index)): Path<(String, usize)>,
+    Form(form): Form<TextForm>,
+) -> Response {
+    if let Err(e) = state.store.toggle_list_item(&id, index, &form.text, state.clock.today()) {
+        return store_error(e);
+    }
+    state.notify_changed();
+    changed_no_content()
+}
+
+pub async fn archive(State(state): State<AppState>, Path(id): Path<String>) -> Response {
+    if let Err(e) = state.store.archive_list(&id) {
+        return store_error(e);
+    }
+    state.notify_changed();
+    changed_no_content()
+}
+
+/// `POST /quick` — "list: text" goes to that list, anything else to the inbox.
+pub async fn quick(State(state): State<AppState>, Form(form): Form<TextForm>) -> Response {
+    if form.text.trim().is_empty() {
+        return unprocessable("type something to add");
+    }
+    let snap = state.store.load_all();
+    let routed = route_quick(&form.text, &snap.lists);
+    let list_id = match routed.list_id {
+        Some(id) => id,
+        None => match state.store.ensure_inbox() {
+            Ok(id) => id,
+            Err(e) => return store_error(e),
+        },
+    };
+    if let Err(e) = state.store.add_to_list(&list_id, &routed.text) {
+        return store_error(e);
+    }
+    state.notify_changed();
+    let list_title = state
+        .store
+        .load_all()
+        .lists
+        .into_iter()
+        .find(|l| l.id == list_id)
+        .map(|l| l.title)
+        .unwrap_or(list_id);
+    ([CHANGED], render(&QuickToast { list_title, text: routed.text })).into_response()
+}

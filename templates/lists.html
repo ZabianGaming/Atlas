@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Lists · Atlas{% endblock %}
+{% block heading %}Lists{% endblock %}
+{% block subheading %}Checklists by area. Each list is a Markdown file in data/lists/.{% endblock %}
+{% block content %}
+<div id="rec" hx-get="/lists" hx-trigger="atlas:changed from:body" hx-select="#rec" hx-target="#rec" hx-swap="outerHTML">
+  <section class="quickbar">
+    <span class="label">{% call m::ic("plus", "") %}New list</span>
+    <form method="post" action="/lists" class="inline-form">
+      <input name="title" placeholder="e.g. Paternity Leave, AI Project Ideas, Home Maintenance" required autocomplete="off">
+      <button class="primary" type="submit">Create</button>
+    </form>
+  </section>
+  {% if !errors.is_empty() %}
+  <section class="panel error">
+    <h2 class="panel-head">{% call m::ic("triangle-alert", "red") %}Couldn't read {{ errors.len() }} file(s)</h2>
+    <ul>{% for e in errors %}<li>{{ e.rel_path }} — {{ e.message }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if cards.is_empty() %}
+  <section class="panel"><div class="empty">No lists yet. Create one above, or type <span class="mono">anything</span> into Quick Add on the dashboard and it lands in an Inbox list.</div></section>
+  {% else %}
+  <div class="lgrid">
+    {% for l in cards %}
+    <div class="lwrap">
+      {% include "partials/list_card.html" %}
+      <div class="lactions">
+        <button class="btn" hx-post="/lists/{{ l.id }}/archive" hx-swap="none">{% call m::ic("inbox", "sm") %}Archive done</button>
+        <span class="muted mono" style="font-size:11.5px">data/lists/{{ l.id }}.md</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
