@@ -34,6 +34,7 @@ struct Toast {
     id: String,
     title: String,
     prev: String,
+    prev_through: String,
 }
 
 pub fn render(t: &impl Template) -> Response {
@@ -86,7 +87,8 @@ pub async fn complete(State(state): State<AppState>, Path(id): Path<String>) -> 
         .find(|i| i.id == id)
         .map(|i| i.title)
         .unwrap_or_else(|| id.clone());
-    let toast = Toast { id, title, prev: prev.map(|d| d.to_string()).unwrap_or_default() };
+    let fmt = |d: Option<NaiveDate>| d.map(|d| d.to_string()).unwrap_or_default();
+    let toast = Toast { id, title, prev: fmt(prev.last_done), prev_through: fmt(prev.done_through) };
     ([CHANGED], render(&toast)).into_response()
 }
 
@@ -94,17 +96,22 @@ pub async fn complete(State(state): State<AppState>, Path(id): Path<String>) -> 
 pub struct UndoForm {
     #[serde(default)]
     prev: String,
+    #[serde(default)]
+    prev_through: String,
+}
+
+fn optional_date(s: &str) -> Result<Option<NaiveDate>, ()> {
+    match s.trim() {
+        "" => Ok(None),
+        s => NaiveDate::parse_from_str(s, "%Y-%m-%d").map(Some).map_err(|_| ()),
+    }
 }
 
 pub async fn undo(State(state): State<AppState>, Path(id): Path<String>, Form(form): Form<UndoForm>) -> Response {
-    let prev = match form.prev.trim() {
-        "" => None,
-        s => match NaiveDate::parse_from_str(s, "%Y-%m-%d") {
-            Ok(d) => Some(d),
-            Err(_) => return unprocessable("prev must be YYYY-MM-DD or empty"),
-        },
+    let (Ok(last_done), Ok(done_through)) = (optional_date(&form.prev), optional_date(&form.prev_through)) else {
+        return unprocessable("prev and prev_through must be YYYY-MM-DD or empty");
     };
-    if let Err(e) = state.store.undo_complete(&id, prev) {
+    if let Err(e) = state.store.undo_complete(&id, &crate::store::Undo { last_done, done_through }) {
         return store_error(e);
     }
     state.notify_changed();

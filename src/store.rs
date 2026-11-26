@@ -35,6 +35,7 @@ struct RawRecurring {
     target: Option<i32>,
     lead: Option<u32>,
     last_done: Option<NaiveDate>,
+    done_through: Option<NaiveDate>,
     snooze_until: Option<NaiveDate>,
     amount: Option<f64>,
     link: Option<String>,
@@ -118,12 +119,17 @@ impl Store {
         Ok(())
     }
 
-    /// Mark done on `on`. Returns the previous `last_done` (for undo).
-    pub fn complete(&self, id: &str, on: NaiveDate) -> Result<Option<NaiveDate>, StoreError> {
+    /// Mark done on `on`, for the occurrence currently due. Returns what
+    /// undo needs to restore.
+    pub fn complete(&self, id: &str, on: NaiveDate) -> Result<Undo, StoreError> {
         let p = self.item_path(id)?;
         let item = load_recurring(&p).map_err(StoreError::Invalid)?;
+        let current_due = crate::index::evaluate_item(&item, on).due;
         let text = fs::read_to_string(&p)?;
-        let text = frontmatter::set_field(&text, "last_done", &on.to_string());
+        let mut text = frontmatter::set_field(&text, "last_done", &on.to_string());
+        if let Some(due) = current_due {
+            text = frontmatter::set_field(&text, "done_through", &due.to_string());
+        }
         let text = frontmatter::remove_field(&text, "snooze_until");
         write_atomic(&p, &text)?;
         self.append_log(&serde_json::json!({
@@ -131,9 +137,10 @@ impl Store {
             "id": item.id,
             "title": item.title,
             "kind": item.kind.as_str(),
+            "for_due": current_due.map(|d| d.to_string()),
             "prev_last_done": item.last_done.map(|d| d.to_string()),
         }), on)?;
-        Ok(item.last_done)
+        Ok(Undo { last_done: item.last_done, done_through: item.done_through })
     }
 
     fn append_log(&self, entry: &serde_json::Value, on: NaiveDate) -> io::Result<()> {
@@ -147,11 +154,17 @@ impl Store {
         writeln!(f, "{entry}")
     }
 
-    /// Restore `last_done` to `prev` (or remove it when `None`).
-    pub fn undo_complete(&self, id: &str, prev: Option<NaiveDate>) -> Result<(), StoreError> {
-        self.edit(id, |t| match prev {
-            Some(d) => frontmatter::set_field(&t, "last_done", &d.to_string()),
-            None => frontmatter::remove_field(&t, "last_done"),
+    /// Restore the completion fields saved by [`Store::complete`].
+    pub fn undo_complete(&self, id: &str, prev: &Undo) -> Result<(), StoreError> {
+        self.edit(id, |t| {
+            let t = match prev.last_done {
+                Some(d) => frontmatter::set_field(&t, "last_done", &d.to_string()),
+                None => frontmatter::remove_field(&t, "last_done"),
+            };
+            match prev.done_through {
+                Some(d) => frontmatter::set_field(&t, "done_through", &d.to_string()),
+                None => frontmatter::remove_field(&t, "done_through"),
+            }
         })
     }
 
@@ -227,6 +240,13 @@ impl Store {
         fs::rename(&p, trash.join(format!("{id}-{stamp}.md")))?;
         Ok(())
     }
+}
+
+/// Completion fields before a check-off, for undo.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Undo {
+    pub last_done: Option<NaiveDate>,
+    pub done_through: Option<NaiveDate>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -309,6 +329,7 @@ fn load_recurring(path: &Path) -> Result<RecurringItem, String> {
         schedule,
         schedule_raw: schedule_raw.trim().to_string(),
         last_done: raw.last_done,
+        done_through: raw.done_through,
         snooze_until: raw.snooze_until,
         amount: raw.amount,
         link: raw.link.filter(|l| !l.trim().is_empty()),
@@ -464,9 +485,10 @@ mod tests {
         let (t, s) = setup();
         electric(&t);
         let prev = s.complete("electric", d(2026, 12, 1)).unwrap();
-        assert_eq!(prev, Some(d(2026, 11, 1)));
+        assert_eq!(prev, Undo { last_done: Some(d(2026, 11, 1)), done_through: None });
         let txt = read(&t, "recurring/electric.md");
         assert!(txt.contains("last_done: 2026-12-01"), "{txt}");
+        assert!(txt.contains("done_through: 2026-12-10"), "{txt}");
         assert!(!txt.contains("snooze_until"));
         assert!(txt.ends_with("acct ends 42\n"));
         let log = read(&t, "log/2026-12.jsonl");
@@ -483,17 +505,32 @@ mod tests {
         let (t, s) = setup();
         electric(&t);
         let prev = s.complete("electric", d(2026, 12, 1)).unwrap();
-        s.undo_complete("electric", prev).unwrap();
-        assert_eq!(s.load_all().recurring[0].last_done, Some(d(2026, 11, 1)));
+        s.undo_complete("electric", &prev).unwrap();
+        let it = &s.load_all().recurring[0];
+        assert_eq!((it.last_done, it.done_through), (Some(d(2026, 11, 1)), None));
 
-        put(&t, "recurring/fresh.md", "---\nschedule: monthly 1\n---\n");
+        put(&t, "recurring/fresh.md", "---\nschedule: monthly 1\ndone_through: 2026-11-01\n---\n");
         let prev = s.complete("fresh", d(2026, 12, 1)).unwrap();
-        assert_eq!(prev, None);
+        assert_eq!(prev, Undo { last_done: None, done_through: Some(d(2026, 11, 1)) });
         let log = read(&t, "log/2026-12.jsonl");
         let v: serde_json::Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
         assert!(v["prev_last_done"].is_null());
-        s.undo_complete("fresh", prev).unwrap();
-        assert!(!read(&t, "recurring/fresh.md").contains("last_done"));
+        s.undo_complete("fresh", &prev).unwrap();
+        let txt = read(&t, "recurring/fresh.md");
+        assert!(!txt.contains("last_done"));
+        assert!(txt.contains("done_through: 2026-11-01"));
+    }
+
+    #[test]
+    fn completing_early_counts_for_the_current_occurrence() {
+        let (t, s) = setup();
+        electric(&t);
+        // Nov 20: electric is Upcoming (Dec 10 bill, window opens Nov 24).
+        s.complete("electric", d(2026, 11, 20)).unwrap();
+        assert!(read(&t, "recurring/electric.md").contains("done_through: 2026-12-10"));
+        let item = &s.load_all().recurring[0];
+        let ev = crate::index::evaluate_item(item, d(2026, 11, 21));
+        assert_eq!((ev.status, ev.due), (crate::urgency::Status::Done, Some(d(2027, 1, 10))));
     }
 
     #[test]

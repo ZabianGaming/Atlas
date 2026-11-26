@@ -7,11 +7,12 @@ use std::path::Path;
 use chrono::{Days, NaiveDate};
 
 use crate::model::{RecurringItem, Snapshot};
-use crate::urgency::{evaluate, Evaluation, Rules, Status};
+use crate::urgency::{evaluate_history, Evaluation, History, Rules, Status};
 
 pub fn evaluate_item(item: &RecurringItem, today: NaiveDate) -> Evaluation {
     let rules = Rules { schedule: &item.schedule, target: item.target, lead: item.lead };
-    evaluate(&rules, item.last_done, item.snooze_until, today)
+    let history = History { last_done: item.last_done, done_through: item.done_through, snooze_until: item.snooze_until };
+    evaluate_history(&rules, &history, today)
 }
 
 fn opt(d: Option<NaiveDate>) -> String {
@@ -146,7 +147,10 @@ Schema and file formats: data/README.md
         for it in snap.recurring.iter_mut() {
             match it.id.as_str() {
                 "mortgage" => it.snooze_until = Some(d(2026, 12, 8)),
-                "car-payment-verify" => it.last_done = Some(d(2026, 12, 9)),
+                "car-payment-verify" => {
+                    it.last_done = Some(d(2026, 12, 5));
+                    it.done_through = Some(d(2026, 12, 13));
+                }
                 _ => {}
             }
         }

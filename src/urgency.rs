@@ -72,35 +72,89 @@ fn shift(d: NaiveDate, days: i64) -> NaiveDate {
 }
 
 impl Rules<'_> {
-    fn occ(&self, due: NaiveDate) -> Occ {
+    /// Occurrence due on `due`. Its "soon" window never opens before the day
+    /// after the previous occurrence's due date, so one check-off can never
+    /// cover two occurrences.
+    fn occ(&self, due: NaiveDate, prev_due: Option<NaiveDate>) -> Occ {
         let target = shift(due, -(self.target as i64));
-        Occ { due, target, hard_due: due.max(target), window_open: shift(target, -(self.lead as i64)) }
+        let mut window_open = shift(target, -(self.lead as i64));
+        if let Some(p) = prev_due {
+            window_open = window_open.max(shift(p, 1));
+        }
+        Occ { due, target, hard_due: due.max(target), window_open }
+    }
+
+    /// The last occurrence strictly before `due` (searching ~2 years back).
+    fn prev_due(&self, due: NaiveDate) -> Option<NaiveDate> {
+        let mut cursor = shift(due, -800);
+        let mut found = None;
+        for _ in 0..MAX_STEPS {
+            match self.schedule.next_on_or_after(cursor) {
+                Some(d) if d < due => {
+                    found = Some(d);
+                    cursor = shift(d, 1);
+                }
+                _ => break,
+            }
+        }
+        found
+    }
+
+    /// Walk occurrences from `start`; returns (occurrence before the match, match).
+    fn walk(&self, start: NaiveDate, mut is_match: impl FnMut(&Occ) -> bool) -> (Option<Occ>, Option<Occ>) {
+        let mut prev: Option<Occ> = None;
+        let mut cursor = start;
+        for _ in 0..MAX_STEPS {
+            let Some(d) = self.schedule.next_on_or_after(cursor) else { return (prev, None) };
+            let prev_due = match prev {
+                Some(p) => Some(p.due),
+                None => self.prev_due(d),
+            };
+            let o = self.occ(d, prev_due);
+            if is_match(&o) {
+                return (prev, Some(o));
+            }
+            prev = Some(o);
+            cursor = shift(d, 1);
+        }
+        (prev, None)
     }
 }
 
 const MAX_STEPS: usize = 2000;
 
+/// An item's completion history.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct History {
+    pub last_done: Option<NaiveDate>,
+    /// Due date of the occurrence the last check-off was for (set by the UI),
+    /// so completing early still counts for the occurrence it was meant for.
+    pub done_through: Option<NaiveDate>,
+    pub snooze_until: Option<NaiveDate>,
+}
+
 /// Returns (previous covered occurrence, current occurrence).
-fn locate(rules: &Rules, last_done: Option<NaiveDate>, today: NaiveDate) -> (Option<Occ>, Option<Occ>) {
-    let Some(last) = last_done else {
-        let cur = match rules.schedule {
-            Schedule::Once { date } => Some(*date),
-            s => s.next_on_or_after(today),
-        };
-        return (None, cur.map(|d| rules.occ(d)));
-    };
-    let mut prev = None;
-    let mut cursor = shift(last, -400);
-    for _ in 0..MAX_STEPS {
-        let Some(d) = rules.schedule.next_on_or_after(cursor) else { return (prev, None) };
-        let o = rules.occ(d);
-        if o.window_open > last {
-            return (prev, Some(o));
+fn locate(rules: &Rules, h: &History, today: NaiveDate) -> (Option<Occ>, Option<Occ>) {
+    // A completion date in the future is a typo; never let it hide anything.
+    let last = h.last_done.filter(|d| *d <= today);
+    let through = h.done_through;
+    let anchor = match (last, through) {
+        (None, None) => {
+            // No history: the first occurrence still in progress.
+            if let Schedule::Once { date } = rules.schedule {
+                return (None, Some(rules.occ(*date, None)));
+            }
+            let (_, cur) = rules.walk(shift(today, -61), |o| o.hard_due >= today);
+            return (None, cur);
         }
-        prev = Some(o);
-        cursor = shift(d, 1);
-    }
-    (prev, None)
+        (Some(l), Some(t)) => l.min(t),
+        (Some(l), None) => l,
+        (None, Some(t)) => t,
+    };
+    rules.walk(shift(anchor, -400), |o| {
+        let covered = last.is_some_and(|l| l >= o.window_open) || through.is_some_and(|t| o.due <= t);
+        !covered
+    })
 }
 
 pub fn evaluate(
@@ -109,7 +163,12 @@ pub fn evaluate(
     snooze_until: Option<NaiveDate>,
     today: NaiveDate,
 ) -> Evaluation {
-    let (prev, cur) = locate(rules, last_done, today);
+    evaluate_history(rules, &History { last_done, done_through: None, snooze_until }, today)
+}
+
+pub fn evaluate_history(rules: &Rules, h: &History, today: NaiveDate) -> Evaluation {
+    let snooze_until = h.snooze_until;
+    let (prev, cur) = locate(rules, h, today);
     let Some(c) = cur else {
         return Evaluation {
             status: Status::Done,
@@ -236,6 +295,52 @@ mod tests {
         assert_eq!(evaluate(&r, last, snooze, d(2026, 12, 11)).status, Status::Snoozed);
         assert_eq!(evaluate(&r, last, snooze, d(2026, 12, 20)).status, Status::Overdue);
         assert_eq!(evaluate(&r, last, snooze, d(2026, 11, 20)).status, Status::Upcoming);
+    }
+
+    #[test]
+    fn one_completion_covers_one_daily_cycle() {
+        let sch = s("every 1 days from 2026-01-01");
+        let r = Rules { schedule: &sch, target: 0, lead: 2 };
+        let ev = evaluate(&r, Some(d(2026, 11, 25)), None, d(2026, 11, 26));
+        assert_eq!((ev.status, ev.due), (Status::Today, Some(d(2026, 11, 26))));
+    }
+
+    #[test]
+    fn large_lead_does_not_skip_months() {
+        let sch = s("monthly 1");
+        let r = Rules { schedule: &sch, target: 0, lead: 40 };
+        let ev = evaluate(&r, Some(d(2026, 11, 25)), None, d(2026, 11, 26));
+        assert_eq!((ev.status, ev.due), (Status::Done, Some(d(2027, 1, 1))));
+        // Paid Oct 1 (for Oct 1): Nov 1 is current; its window opens Oct 2, not Sep 22.
+        let ev = evaluate(&r, Some(d(2026, 10, 1)), None, d(2026, 11, 1));
+        assert_eq!((ev.status, ev.due), (Status::Today, Some(d(2026, 11, 1))));
+    }
+
+    #[test]
+    fn done_through_covers_early_completion() {
+        let sch = s("monthly 10");
+        let r = Rules { schedule: &sch, target: 9, lead: 7 };
+        let h = History { last_done: Some(d(2026, 11, 20)), done_through: Some(d(2026, 12, 10)), snooze_until: None };
+        let ev = evaluate_history(&r, &h, d(2026, 11, 21));
+        assert_eq!((ev.status, ev.due), (Status::Done, Some(d(2027, 1, 10))));
+        // Without done_through the early payment doesn't count (window opens Nov 24).
+        assert_eq!(evaluate(&r, Some(d(2026, 11, 20)), None, d(2026, 11, 21)).status, Status::Upcoming);
+    }
+
+    #[test]
+    fn never_done_negative_target_keeps_occurrence_in_progress() {
+        let sch = s("monthly 13");
+        let r = Rules { schedule: &sch, target: -2, lead: 7 };
+        let ev = evaluate(&r, None, None, d(2026, 12, 14));
+        assert_eq!((ev.status, ev.due), (Status::Soon, Some(d(2026, 12, 13))));
+    }
+
+    #[test]
+    fn future_last_done_is_ignored() {
+        let sch = s("monthly 10");
+        let r = Rules { schedule: &sch, target: 9, lead: 7 };
+        let today = d(2026, 12, 11);
+        assert_eq!(evaluate(&r, Some(d(2027, 11, 1)), None, today), evaluate(&r, None, None, today));
     }
 
     #[test]

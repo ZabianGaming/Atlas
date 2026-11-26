@@ -37,6 +37,8 @@ pub struct RecurringItem {
     /// Resolved lead: explicit value or the schedule's default.
     pub lead: u32,
     pub last_done: Option<NaiveDate>,
+    /// Due date of the occurrence the last check-off was for (set by the UI).
+    pub done_through: Option<NaiveDate>,
     pub snooze_until: Option<NaiveDate>,
     pub amount: Option<f64>,
     pub link: Option<String>,

@@ -48,6 +48,7 @@ Free-form notes (account hints, how to pay, etc.).
 | `target` | no | Days *before* the due date you want it done. Negative = days *after* (useful for `verify`) | `0` |
 | `lead` | no | Days before the target date it starts showing as "due soon" | by schedule (below) |
 | `last_done` | no | Date you last completed it (`YYYY-MM-DD`). Atlas sets this when you check it off | none |
+| `done_through` | no | Due date (`YYYY-MM-DD`) of the occurrence the last check-off was for. Atlas sets this so completing early counts for the right bill | none |
 | `snooze_until` | no | Hide escalation until this date (`YYYY-MM-DD`). Cleared on completion | none |
 | `amount` | no | Dollar amount, for display and future charts | none |
 | `link` | no | URL where you do the task | none |
@@ -76,6 +77,8 @@ Statuses, least to most urgent: `upcoming` → `soon` → `today` (target is tod
 before hard due) → `overdue` (past hard due). `snoozed` = escalated but snoozed. `done` = completed for
 the current cycle and its due date hasn't passed yet.
 
-A completion counts for an occurrence if `last_done` is on or after that occurrence's "soon" date.
+A completion counts for an occurrence if `last_done` is on or after that occurrence's "soon" date
+(which never opens before the previous occurrence's due date), or if `done_through` is on or after
+its due date. A `last_done` in the future is ignored and reported as an error.
 Example: electric due the 10th with `target: 9` (wanted by the 1st) and `lead: 7` — paying on the
 1st covers the 10th's bill.

@@ -66,10 +66,15 @@ async fn complete_then_undo_roundtrip() {
     assert!(read(t.path(), "recurring/electric.md").contains("last_done: 2026-11-25"));
     assert!(read(t.path(), "INDEX.md").contains("## Done this cycle (1)"));
 
-    let resp = post_form(&st, "/recurring/electric/undo", "prev=2026-11-01").await;
+    assert!(read(t.path(), "recurring/electric.md").contains("done_through: 2026-12-10"));
+    assert!(body.contains("name=\"prev_through\" value=\"\""), "{body}");
+
+    let resp = post_form(&st, "/recurring/electric/undo", "prev=2026-11-01&prev_through=").await;
     assert_eq!(resp.status(), StatusCode::OK);
     assert_eq!(resp.headers()["hx-trigger"], "atlas:changed");
-    assert!(read(t.path(), "recurring/electric.md").contains("last_done: 2026-11-01"));
+    let txt = read(t.path(), "recurring/electric.md");
+    assert!(txt.contains("last_done: 2026-11-01"));
+    assert!(!txt.contains("done_through"));
 }
 
 #[tokio::test]

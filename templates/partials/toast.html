@@ -3,6 +3,7 @@
   <span><strong>{{ title }}</strong> done</span>
   <form hx-post="/recurring/{{ id }}/undo" hx-target="closest .toast" hx-swap="outerHTML">
     <input type="hidden" name="prev" value="{{ prev }}">
+    <input type="hidden" name="prev_through" value="{{ prev_through }}">
     <button type="submit">Undo</button>
   </form>
 </div>
