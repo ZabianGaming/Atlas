@@ -9,18 +9,18 @@ use atlas::server::{serve, AppState, SystemClock};
 use atlas::store::Store;
 
 struct Args {
-    config: PathBuf,
+    config: Option<PathBuf>,
     no_window: bool,
 }
 
 fn parse_args() -> Args {
-    let mut args = Args { config: PathBuf::from("atlas.toml"), no_window: false };
+    let mut args = Args { config: None, no_window: false };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
             "--config" => {
                 if let Some(p) = it.next() {
-                    args.config = PathBuf::from(p);
+                    args.config = Some(PathBuf::from(p));
                 }
             }
             "--no-window" => args.no_window = true,
@@ -45,7 +45,13 @@ fn init_logging() {
 async fn main() -> anyhow::Result<()> {
     init_logging();
     let args = parse_args();
-    let config = Config::load(&args.config)?;
+    let config_path = args.config.unwrap_or_else(|| {
+        let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from));
+        let cwd = std::env::current_dir().unwrap_or_default();
+        atlas::config::find_config(exe_dir.as_deref(), &cwd)
+    });
+    let config = Config::load(&config_path)?;
+    tracing::info!("config: {}", config_path.display());
     let url = format!("http://127.0.0.1:{}/", config.port);
 
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", config.port)).await {

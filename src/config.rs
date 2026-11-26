@@ -20,6 +20,18 @@ struct RawConfig {
     open_window: Option<bool>,
 }
 
+/// Where to read `atlas.toml` from when `--config` isn't given: the nearest
+/// one in the executable's folder or its parents (so a Startup shortcut works
+/// regardless of its "Start in" folder), else the current directory.
+pub fn find_config(exe_dir: Option<&Path>, cwd: &Path) -> PathBuf {
+    exe_dir
+        .into_iter()
+        .flat_map(Path::ancestors)
+        .map(|dir| dir.join("atlas.toml"))
+        .find(|p| p.is_file())
+        .unwrap_or_else(|| cwd.join("atlas.toml"))
+}
+
 impl Config {
     /// Load config from `path`. A missing file yields defaults. A relative
     /// `data_dir` is resolved against the config file's directory.
@@ -77,6 +89,24 @@ mod tests {
         std::fs::write(dir.path().join("atlas.toml"), "data_dir = \"C:/elsewhere/data\"\n").unwrap();
         let c = Config::load(&dir.path().join("atlas.toml")).unwrap();
         assert_eq!(c.data_dir, std::path::PathBuf::from("C:/elsewhere/data"));
+    }
+
+    #[test]
+    fn find_config_prefers_exe_ancestors() {
+        let root = tempfile::tempdir().unwrap();
+        let exe_dir = root.path().join("target").join("release");
+        std::fs::create_dir_all(&exe_dir).unwrap();
+        std::fs::write(root.path().join("atlas.toml"), "").unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        assert_eq!(find_config(Some(&exe_dir), elsewhere.path()), root.path().join("atlas.toml"));
+    }
+
+    #[test]
+    fn find_config_falls_back_to_cwd() {
+        let exe = tempfile::tempdir().unwrap();
+        let cwd = tempfile::tempdir().unwrap();
+        assert_eq!(find_config(Some(exe.path()), cwd.path()), cwd.path().join("atlas.toml"));
+        assert_eq!(find_config(None, cwd.path()), cwd.path().join("atlas.toml"));
     }
 
     #[test]
