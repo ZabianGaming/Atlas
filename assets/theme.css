@@ -1,4 +1,5 @@
-/* Atlas theme tokens. Change the look here; app.css only uses these variables. */
+/* Atlas theme tokens. Change the look here; app.css only uses these variables.
+   Reference designs: docs/design/ref-*.png (deep navy, violet accent, status tints). */
 
 @font-face {
   font-family: "Inter";
@@ -17,38 +18,44 @@
 :root {
   color-scheme: dark;
 
-  /* Surfaces */
-  --bg: #07090c;
-  --surface: #0d1117;
-  --surface-2: #121821;
-  --surface-3: #18202b;
-  --border: #1c2530;
-  --border-strong: #2a3644;
+  /* Surfaces (deep navy) */
+  --bg: #090b15;
+  --sidebar: #0c0f1d;
+  --surface: #11142a;
+  --surface-2: #161a33;
+  --surface-3: #1d2242;
+  --border: #212646;
+  --border-strong: #2e3560;
 
   /* Text */
-  --text: #e6edf3;
-  --muted: #7d8a99;
-  --faint: #4a5563;
+  --text: #eceefb;
+  --muted: #9097bd;
+  --faint: #5d6389;
 
-  /* Accents and status colors */
-  --accent: #19e3c4;
-  --accent-dim: #0f8f7c;
-  --accent-wash: rgb(25 227 196 / 0.08);
-  --amber: #f5a524;
-  --amber-wash: rgb(245 165 36 / 0.08);
-  --red: #ff4d5e;
-  --red-wash: rgb(255 77 94 / 0.09);
-  --violet: #8b7cf6;
+  /* Accent (violet) and status colors */
+  --accent: #8b7cf6;
+  --accent-strong: #7b61ff;
+  --accent-wash: rgb(139 124 246 / 0.14);
+  --green: #3ddc97;
+  --green-wash: rgb(61 220 151 / 0.12);
+  --amber: #f6b53f;
+  --amber-wash: rgb(246 181 63 / 0.12);
+  --red: #fb5f78;
+  --red-wash: rgb(251 95 120 / 0.12);
+  --blue: #5b9cff;
+  --blue-wash: rgb(91 156 255 / 0.12);
 
   /* Glows */
-  --glow-accent: 0 0 18px rgb(25 227 196 / 0.25);
-  --glow-amber: 0 0 16px rgb(245 165 36 / 0.3);
-  --glow-red: 0 0 18px rgb(255 77 94 / 0.35);
-  --glow-red-strong: 0 0 28px rgb(255 77 94 / 0.55);
+  --glow-accent: 0 0 22px rgb(123 97 255 / 0.28);
+  --glow-green: 0 0 18px rgb(61 220 151 / 0.3);
+  --glow-amber: 0 0 18px rgb(246 181 63 / 0.25);
+  --glow-red: 0 0 20px rgb(251 95 120 / 0.3);
+  --glow-red-strong: 0 0 30px rgb(251 95 120 / 0.55);
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.35);
 
   /* Shape and type */
-  --radius: 12px;
-  --radius-sm: 8px;
+  --radius: 16px;
+  --radius-sm: 10px;
   --font-sans: "Inter", "Segoe UI Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", Consolas, monospace;
 

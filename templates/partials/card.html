@@ -1,14 +1,17 @@
-<article class="card {{ c.status_class }}" id="card-{{ c.id }}">
-  <div class="title">
-    {% if let Some(link) = c.link %}<a href="{{ link }}" target="_blank" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}
-    {% if c.is_verify %}<span class="tag">verify</span>{% endif %}
+{% import "macros.html" as m %}
+<article class="item {{ c.status_class }}" id="card-{{ c.id }}">
+  <span class="tile {{ c.tone() }}">{% call m::ic(c.icon, "") %}</span>
+  <div class="body">
+    <div class="title"><span class="t" title="{{ c.title }}">{% if let Some(link) = c.link %}<a href="{{ link }}" target="_blank" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}</span>{% if c.is_verify %}<span class="tag">verify</span>{% endif %}</div>
+    <div class="sub">{{ c.dates_line }}{% if let Some(a) = c.amount %} · <span class="amount">{{ a }}</span>{% endif %}</div>
   </div>
   <div class="side">
-    <span class="badge">{{ c.badge }}</span>
-    {% if c.escalated() %}
-    <details class="snooze">
-      <summary title="Snooze until a date">Snooze</summary>
+    <span class="pill {{ c.pill_class }}">{{ c.badge }}</span>
+    <details class="menu-wrap">
+      <summary class="btn icon" title="More">{% call m::ic("ellipsis-vertical", "sm") %}</summary>
       <div class="menu">
+        {% if c.escalated() %}
+        <div class="menu-label">Snooze until</div>
         <div class="presets">
           {% for p in vm.snooze_presets %}<button type="button" hx-post="/recurring/{{ c.id }}/snooze" hx-vals='{"until": "{{ p.date }}"}' hx-swap="none">{{ p.label }}</button>{% endfor %}
         </div>
@@ -16,13 +19,10 @@
           <input type="date" name="until" min="{{ vm.snooze_min }}" required>
           <button type="submit">Set</button>
         </form>
+        {% endif %}
+        <a class="menu-item" href="/recurring/{{ c.id }}/edit">{% call m::ic("pencil", "sm") %}Edit</a>
       </div>
     </details>
-    {% endif %}
-    <button class="check" title="Mark done" aria-label="Mark {{ c.title }} done" hx-post="/recurring/{{ c.id }}/complete" hx-target="#toasts" hx-swap="beforeend" hx-sync="this:drop" hx-disabled-elt="this">✓</button>
-  </div>
-  <div class="meta">
-    <span>{{ c.dates_line }}</span><span class="cat">{{ c.category }}</span>
-    {% if let Some(a) = c.amount %}<span class="amount">{{ a }}</span>{% endif %}
+    <button class="check" title="Mark done" aria-label="Mark {{ c.title }} done" hx-post="/recurring/{{ c.id }}/complete" hx-target="#toasts" hx-swap="beforeend" hx-sync="this:drop" hx-disabled-elt="this">{% call m::ic("check", "sm") %}</button>
   </div>
 </article>

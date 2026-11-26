@@ -17,7 +17,7 @@ async fn dashboard_renders_cards() {
     let resp = get(&st, "/").await;
     assert_eq!(resp.status(), StatusCode::OK);
     let body = body_string(resp).await;
-    for needle in ["Needs attention", "OVERDUE 177d", "st-overdue", "hx-trigger=\"atlas:changed from:body\"", "Electric", "Wed Nov 25"] {
+    for needle in ["Due Soon / Critical", "OVERDUE 177d", "st-overdue", "hx-trigger=\"atlas:changed from:body\"", "Electric", "Wed, Nov 25, 2026", "Monthly Bills", "Finance Overview", "Calendar &amp; Upcoming", "Seasonal / Yearly", "At a Glance", "icons.svg#house"] {
         assert!(body.contains(needle), "missing {needle}");
     }
 }
@@ -28,7 +28,7 @@ async fn fragment_renders_without_layout() {
     let st = state(t.path());
     seed(t.path());
     let body = body_string(get(&st, "/fragments/dashboard").await).await;
-    assert!(body.contains("Needs attention"));
+    assert!(body.contains("Due Soon / Critical"));
     assert!(!body.contains("<html"));
 }
 
@@ -120,4 +120,16 @@ async fn check_button_ignores_double_clicks() {
     let body = body_string(get(&st, "/").await).await;
     assert!(body.contains("hx-sync=\"this:drop\""), "check button must drop repeat clicks while a request is in flight");
     assert!(body.contains("hx-disabled-elt=\"this\""));
+}
+
+#[tokio::test]
+async fn calendar_fragment_navigates_months() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let body = body_string(get(&st, "/fragments/calendar?month=2027-01").await).await;
+    assert!(body.contains("January 2027"));
+    assert!(body.contains("month=2026-12") && body.contains("month=2027-02"));
+    let body = body_string(get(&st, "/fragments/calendar?month=garbage").await).await;
+    assert!(body.contains("November 2026"), "bad month falls back to this month");
 }

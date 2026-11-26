@@ -1,9 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{% if is_new %}New{% else %}Edit{% endif %} recurring · Atlas{% endblock %}
+{% block heading %}{% if is_new %}New recurring item{% else %}Edit {{ form.title }}{% endif %}{% endblock %}
+{% block subheading %}Saved as a plain Markdown file in data/recurring/.{% endblock %}
 {% block content %}
-<div class="page-head">
-  <h1>{% if is_new %}New recurring item{% else %}Edit {{ form.title }}{% endif %}</h1>
-</div>
 <section class="panel">
   <form class="form" method="post" action="{{ action }}">
     {% if let Some(e) = errors.general %}<div class="field"><div class="err">{{ e }}</div></div>{% endif %}

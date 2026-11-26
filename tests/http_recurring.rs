@@ -17,7 +17,8 @@ async fn list_groups_by_category() {
     seed(t.path());
     let resp = get(&st, "/recurring").await;
     assert_eq!(resp.status(), StatusCode::OK);
-    let body = body_string(resp).await;
+    let full = body_string(resp).await;
+    let body = &full[full.find("id=\"rec\"").unwrap()..]; // skip the sidebar ("Finances")
     let bills = body.find("Bills").unwrap();
     let finance = body.find("Finance").unwrap();
     assert!(bills < finance);

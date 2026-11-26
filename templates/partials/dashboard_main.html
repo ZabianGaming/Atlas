@@ -1,39 +1,96 @@
 {% import "macros.html" as m %}
 {% if !vm.errors.is_empty() %}
-<section class="panel error" style="margin-bottom: 18px">
-  <h2 class="panel-head">Couldn't read {{ vm.errors.len() }} file(s) <span class="spacer"></span><span class="muted" style="text-transform:none;letter-spacing:0">fix the file and it reloads automatically</span></h2>
+<section class="panel error">
+  <h2 class="panel-head">{% call m::ic("triangle-alert", "red") %}Couldn't read {{ vm.errors.len() }} file(s)<span class="spacer"></span><span class="muted" style="font-size:12.5px;font-weight:500">fix the file and it reloads automatically</span></h2>
   <ul>{% for e in vm.errors %}<li>{{ e.rel_path }} — {{ e.message }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
-<section class="stats">
-  {% for r in vm.rings %}
-  <div class="stat">
-    {% call m::ring(r) %}
-    <div><div class="label">{{ r.label }}</div><div class="sub">done this cycle</div></div>
-  </div>
-  {% endfor %}
-  <div class="stat {% if vm.overdue_count > 0 %}alert{% else %}calm{% endif %}">
-    <div><div class="label">Overdue</div><div class="value">{{ vm.overdue_count }}</div><div class="sub">{% if vm.overdue_count == 0 %}nothing late{% else %}needs action{% endif %}</div></div>
-  </div>
-  <div class="stat next">
-    <div><div class="label">Next up</div><div class="value">{% if let Some(n) = vm.next_up %}{{ n }}{% else %}Nothing scheduled{% endif %}</div><div class="sub">{{ vm.today_label }}</div></div>
-  </div>
-</section>
-<div class="grid-main">
-  <section class="panel">
-    <h2 class="panel-head">Needs attention <span class="count">{{ vm.attention.len() }}</span></h2>
+<div class="grid">
+  <section class="panel span-4">
+    <h2 class="panel-head">{% call m::ic("bell", "red") %}Due Soon / Critical <span class="count">{{ vm.attention.len() }}</span><span class="spacer"></span><a class="link" href="/recurring">View all {% call m::ic("arrow-right", "sm") %}</a></h2>
     {% if vm.attention.is_empty() %}
-    <div class="empty">All clear.</div>
+    <div class="empty">All clear. Nothing needs attention right now.</div>
     {% else %}
-    <div class="cards">{% for c in vm.attention %}{% include "partials/card.html" %}{% endfor %}</div>
+    <div class="items">{% for c in vm.attention %}{% include "partials/card.html" %}{% endfor %}</div>
     {% endif %}
   </section>
-  <section class="panel">
-    <h2 class="panel-head">Upcoming 30 days <span class="count">{{ vm.upcoming.len() }}</span><span class="spacer"></span><a href="/recurring" style="text-transform:none;letter-spacing:0">All recurring →</a></h2>
-    {% if vm.upcoming.is_empty() %}
-    <div class="empty">Nothing else in the next 30 days.</div>
+
+  <section class="panel span-4">
+    <h2 class="panel-head">{% call m::ic("layers", "green") %}Monthly Bills<span class="spacer"></span><span class="pill pill-muted">{{ vm.calendar.label }}</span></h2>
+    {% if vm.bills.is_empty() %}
+    <div class="empty">No items in the <b>Bills</b> category yet. <a href="/recurring/new">Add one</a>.</div>
     {% else %}
-    <div class="cards">{% for c in vm.upcoming %}{% include "partials/card.html" %}{% endfor %}</div>
+    <div class="bills">
+      {% for b in vm.bills %}
+      <div class="bill{% if b.paid %} paid{% endif %}">
+        {% if b.paid %}
+        <span class="box on btn" title="Paid">{% call m::ic("check", "sm") %}</span>
+        {% else %}
+        <button class="box" title="Mark {{ b.title }} paid" aria-label="Mark {{ b.title }} paid" hx-post="/recurring/{{ b.id }}/complete" hx-target="#toasts" hx-swap="beforeend" hx-sync="this:drop" hx-disabled-elt="this">{% call m::ic("check", "sm") %}</button>
+        {% endif %}
+        <div class="text"><span class="name">{{ b.title }}</span>{% if let Some(a) = b.amount %} <span class="amount">– {{ a }}</span>{% endif %} <span class="note">({{ b.note }})</span></div>
+        <span class="pill {{ b.pill_class }}">{{ b.pill }}</span>
+      </div>
+      {% endfor %}
+    </div>
     {% endif %}
+  </section>
+
+  <section class="panel span-4">
+    <h2 class="panel-head">{% call m::ic("wallet", "amber") %}Finance Overview<span class="spacer"></span><span class="pill pill-muted">This cycle</span></h2>
+    <div class="finance">
+      <div class="donut">
+        <svg viewBox="0 0 130 130" role="img" aria-label="{{ vm.finance.paid_count }} of {{ vm.finance.total_count }} bills paid">
+          <circle class="track" cx="65" cy="65" r="52" fill="none" stroke-width="12"></circle>
+          {% if vm.finance.paid_count > 0 %}<circle class="arc" cx="65" cy="65" r="52" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="{{ "{:.2}"|format(vm.finance.big_dash) }} {{ "{:.2}"|format(vm.finance.big_circ) }}" transform="rotate(-90 65 65)"></circle>{% endif %}
+        </svg>
+        <div class="center"><div class="pct">{{ vm.finance.pct }}%</div><div class="cap">Bills paid<br>{{ vm.finance.paid_count }} of {{ vm.finance.total_count }}</div></div>
+      </div>
+      <div class="fin-body">
+        <div class="label">Monthly obligations</div>
+        {% if vm.finance.has_amounts %}
+        <div class="big">{{ vm.finance.paid_amount }} <span class="of">of {{ vm.finance.total_amount }}</span></div>
+        <div class="bar"><span style="width: {{ vm.finance.bar_pct }}%"></span></div>
+        <div class="legend">
+          <div><span class="sw" style="background: var(--green)"></span>Paid<span class="v">{{ vm.finance.paid_amount }}</span></div>
+          <div><span class="sw" style="background: var(--blue)"></span>Remaining<span class="v">{{ vm.finance.remaining_amount }}</span></div>
+          <div><span class="sw" style="background: var(--faint)"></span>Total<span class="v">{{ vm.finance.total_amount }}</span></div>
+        </div>
+        {% else %}
+        <div class="muted" style="margin-top:6px">Add <span class="mono">amount:</span> to your bills to see dollar totals here.</div>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="panel span-5">
+    <h2 class="panel-head">{% call m::ic("calendar", "blue") %}Calendar &amp; Upcoming</h2>
+    <div id="cal">{% let cal = vm.calendar %}{% include "partials/calendar.html" %}</div>
+  </section>
+
+  <section class="panel span-4">
+    <h2 class="panel-head">{% call m::ic("wrench", "green") %}Seasonal / Yearly<span class="spacer"></span><a class="link" href="/recurring">View all {% call m::ic("arrow-right", "sm") %}</a></h2>
+    {% if vm.seasonal.is_empty() %}
+    <div class="empty">Nothing on a yearly or multi-month cycle yet.</div>
+    {% else %}
+    <div class="rows">
+      {% for s in vm.seasonal %}
+      <div class="srow">
+        <span class="tile sm violet">{% call m::ic(s.icon, "sm") %}</span>
+        <div class="body"><div class="title">{{ s.title }}</div><div class="sub">{{ s.cadence }} · {{ s.next }}</div></div>
+        <span class="pill {{ s.pill_class }}">{{ s.pill }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="panel span-3">
+    <h2 class="panel-head">{% call m::ic("chart-column", "") %}At a Glance</h2>
+    <div class="glance">
+      {% for g in vm.glance %}
+      <div class="grow {{ g.tone }}">{% call m::ic(g.icon, "") %}<span class="lbl">{{ g.label }}</span><span class="val">{{ g.value }}</span></div>
+      {% endfor %}
+    </div>
   </section>
 </div>

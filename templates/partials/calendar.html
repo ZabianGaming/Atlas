@@ -1,0 +1,28 @@
+{% import "macros.html" as m %}
+<div class="cal">
+  <div>
+    <div class="cal-nav">
+      <button class="btn" hx-get="/fragments/calendar?month={{ cal.prev }}" hx-target="#cal" aria-label="Previous month">{% call m::ic("chevron-left", "sm") %}</button>
+      <span>{{ cal.label }}</span>
+      <button class="btn" hx-get="/fragments/calendar?month={{ cal.next }}" hx-target="#cal" aria-label="Next month">{% call m::ic("chevron-right", "sm") %}</button>
+    </div>
+    <div class="cal-grid">
+      <div class="dow">S</div><div class="dow">M</div><div class="dow">T</div><div class="dow">W</div><div class="dow">T</div><div class="dow">F</div><div class="dow">S</div>
+      {% for week in cal.weeks %}{% for c in week %}
+      <div class="day{% if !c.in_month %} out{% endif %}{% if c.is_today %} today{% endif %}">{{ c.day }}{% if c.dots > 0 %}<span class="dots{% if c.overdue %} overdue{% endif %}">{% for _ in 0..c.dots %}<i></i>{% endfor %}</span>{% endif %}</div>
+      {% endfor %}{% endfor %}
+    </div>
+  </div>
+  <div>
+    <div class="up-title">Upcoming (next 7 days)</div>
+    {% if cal.upcoming.is_empty() %}
+    <div class="muted">Nothing due in the next week.</div>
+    {% else %}
+    <div class="uplist">
+      {% for u in cal.upcoming %}
+      <div class="up {{ u.status_class }}"><span class="tile sm amber">{% call m::ic(u.icon, "sm") %}</span><div><div class="when">{{ u.date_label }}</div><div class="what">{{ u.title }}</div></div></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>

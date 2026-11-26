@@ -26,7 +26,7 @@ impl Ring {
 
 use std::collections::BTreeMap;
 
-use chrono::{Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
 
 use crate::index::evaluate_item;
 use crate::model::{Kind, LoadError, RecurringItem, Snapshot};
@@ -46,11 +46,23 @@ pub struct CardVm {
     pub is_verify: bool,
     pub amount: Option<String>,
     pub link: Option<String>,
+    pub icon: &'static str,
+    pub pill_class: &'static str,
     target: Option<NaiveDate>,
     days_overdue: i64,
 }
 
 impl CardVm {
+    /// Icon tile color.
+    pub fn tone(&self) -> &'static str {
+        match self.pill_class {
+            "pill-red" => "red",
+            "pill-amber" => "amber",
+            "pill-green" => "green",
+            _ => "violet",
+        }
+    }
+
     /// Escalated items (and snoozed ones) can be snoozed.
     pub fn escalated(&self) -> bool {
         matches!(self.status, Status::Overdue | Status::Late | Status::Today | Status::Soon | Status::Snoozed)
@@ -72,6 +84,11 @@ pub struct DashboardVm {
     pub errors: Vec<LoadError>,
     pub snooze_presets: Vec<SnoozePreset>,
     pub snooze_min: String,
+    pub bills: Vec<super::panels::BillRow>,
+    pub finance: super::panels::FinanceVm,
+    pub calendar: super::panels::CalendarVm,
+    pub seasonal: Vec<super::panels::SeasonalRow>,
+    pub glance: Vec<super::panels::GlanceRow>,
 }
 
 /// `Dec 1`
@@ -79,9 +96,28 @@ pub fn short_date(d: NaiveDate) -> String {
     d.format("%b %-d").to_string()
 }
 
-/// `Wed Nov 25`
+/// `Wed, Nov 25, 2026`
 pub fn header_date(d: NaiveDate) -> String {
-    d.format("%a %b %-d").to_string()
+    d.format("%a, %b %-d, %Y").to_string()
+}
+
+/// Data the page layout (sidebar + top bar) needs on every page.
+pub struct Shell {
+    pub nav: &'static str,
+    pub date_label: String,
+    pub overdue: usize,
+    pub recurring: usize,
+}
+
+impl Shell {
+    pub fn new(nav: &'static str, snap: &Snapshot, today: NaiveDate) -> Shell {
+        let overdue = snap
+            .recurring
+            .iter()
+            .filter(|i| evaluate_item(i, today).status == Status::Overdue)
+            .count();
+        Shell { nav, date_label: header_date(today), overdue, recurring: snap.recurring.len() }
+    }
 }
 
 /// `$1,850.00`
@@ -112,7 +148,7 @@ pub fn card_for(item: &RecurringItem, e: &Evaluation, today: NaiveDate) -> CardV
             format!("PAST TARGET · due in {n}d")
         }
         Status::Today => "TODAY".into(),
-        Status::Soon => format!("{days_to_target}d"),
+        Status::Soon => format!("Due in {days_to_target}d"),
         Status::Snoozed => format!("SNOOZED → {}", item.snooze_until.map(short_date).unwrap_or_default()),
         Status::Upcoming => format!("in {days_to_target}d"),
         Status::Done => "DONE".into(),
@@ -147,6 +183,14 @@ pub fn card_for(item: &RecurringItem, e: &Evaluation, today: NaiveDate) -> CardV
         is_verify: item.kind == Kind::Verify,
         amount: item.amount.map(money),
         link: item.link.clone(),
+        icon: super::panels::item_icon(item),
+        pill_class: match e.status {
+            Status::Overdue | Status::Today => "pill-red",
+            Status::Late | Status::Soon => "pill-amber",
+            Status::Snoozed => "pill-violet",
+            Status::Upcoming => "pill-muted",
+            Status::Done => "pill-green",
+        },
         target: e.target_date,
         days_overdue: e.days_overdue.unwrap_or(0),
     }
@@ -218,6 +262,11 @@ pub fn build_dashboard(snap: &Snapshot, today: NaiveDate) -> DashboardVm {
             .map(|(label, n)| SnoozePreset { label, date: add_days(today, n).to_string() })
             .collect(),
         snooze_min: add_days(today, 1).to_string(),
+        bills: super::panels::bills_checklist(snap, today),
+        finance: super::panels::finance(snap, today),
+        calendar: super::panels::calendar(snap, today, today.year(), today.month()),
+        seasonal: super::panels::seasonal(snap, today),
+        glance: super::panels::glance(snap, today),
     }
 }
 
@@ -258,7 +307,7 @@ mod tests {
         assert_eq!(ids, ["statements", "electric", "mortgage"]);
         assert_eq!(vm.attention[0].badge, "OVERDUE 177d");
         assert_eq!(vm.attention[0].status_class, "st-overdue");
-        assert_eq!(vm.attention[1].badge, "6d");
+        assert_eq!(vm.attention[1].badge, "Due in 6d");
         assert_eq!(vm.attention[1].dates_line, "target Dec 1 · due Dec 10");
         assert_eq!(vm.attention[2].dates_line, "target Dec 1");
         assert_eq!(vm.attention[2].amount.as_deref(), Some("$1,850.00"));

@@ -8,7 +8,8 @@ use axum::Form;
 use chrono::NaiveDate;
 use serde::Deserialize;
 
-use super::views::{build_dashboard, header_date, DashboardVm};
+use super::panels::{calendar, CalendarVm};
+use super::views::{build_dashboard, DashboardVm, Shell};
 use super::AppState;
 use crate::store::StoreError;
 
@@ -17,8 +18,7 @@ pub const CHANGED: (&str, &str) = ("HX-Trigger", "atlas:changed");
 #[derive(Template)]
 #[template(path = "dashboard.html")]
 struct DashboardPage {
-    nav: &'static str,
-    header_date: String,
+    shell: Shell,
     vm: DashboardVm,
 }
 
@@ -64,13 +64,36 @@ fn unprocessable(msg: &str) -> Response {
 
 pub async fn index(State(state): State<AppState>) -> Response {
     let today = state.clock.today();
-    let vm = build_dashboard(&state.store.load_all(), today);
-    render(&DashboardPage { nav: "dashboard", header_date: header_date(today), vm })
+    let snap = state.store.load_all();
+    let vm = build_dashboard(&snap, today);
+    render(&DashboardPage { shell: Shell::new("dashboard", &snap, today), vm })
 }
 
 pub async fn fragment(State(state): State<AppState>) -> Response {
     let vm = build_dashboard(&state.store.load_all(), state.clock.today());
     render(&DashboardFragment { vm })
+}
+
+#[derive(Template)]
+#[template(path = "partials/calendar.html")]
+struct CalendarFragment {
+    cal: CalendarVm,
+}
+
+#[derive(Deserialize)]
+pub struct MonthQuery {
+    #[serde(default)]
+    month: String,
+}
+
+/// `GET /fragments/calendar?month=YYYY-MM` (defaults to this month).
+pub async fn calendar_fragment(State(state): State<AppState>, axum::extract::Query(q): axum::extract::Query<MonthQuery>) -> Response {
+    use chrono::Datelike;
+    let today = state.clock.today();
+    let (year, month) = NaiveDate::parse_from_str(&format!("{}-01", q.month.trim()), "%Y-%m-%d")
+        .map(|d| (d.year(), d.month()))
+        .unwrap_or((today.year(), today.month()));
+    render(&CalendarFragment { cal: calendar(&state.store.load_all(), today, year, month) })
 }
 
 pub async fn complete(State(state): State<AppState>, Path(id): Path<String>) -> Response {

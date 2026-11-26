@@ -143,6 +143,9 @@ pub struct FinanceVm {
     pub bar_pct: u32,
     pub ring: Ring,
     pub has_amounts: bool,
+    /// Big donut (radius 52) geometry.
+    pub big_dash: f64,
+    pub big_circ: f64,
 }
 
 pub fn finance(snap: &Snapshot, today: NaiveDate) -> FinanceVm {
@@ -172,6 +175,8 @@ pub fn finance(snap: &Snapshot, today: NaiveDate) -> FinanceVm {
         bar_pct: if total > 0.0 { (paid / total * 100.0).round() as u32 } else { 0 },
         ring: Ring::new("Bills paid", paid_count, total_count),
         has_amounts,
+        big_circ: 2.0 * std::f64::consts::PI * 52.0,
+        big_dash: if total_count == 0 { 0.0 } else { 2.0 * std::f64::consts::PI * 52.0 * paid_count as f64 / total_count as f64 },
     }
 }
 
@@ -323,7 +328,10 @@ pub fn seasonal(snap: &Snapshot, today: NaiveDate) -> Vec<SeasonalRow> {
                 Status::Upcoming => ("Upcoming", "pill-violet"),
                 Status::Done => ("Done", "pill-green"),
             };
-            let next = e.target_date.map(|t| format!("Next: {}", t.format("%b %-d, %Y"))).unwrap_or_default();
+            let next = e.target_date.map(|t| {
+                let verb = if e.status == Status::Overdue { "Was due" } else { "Next" };
+                format!("{verb}: {}", t.format("%b %-d, %Y"))
+            }).unwrap_or_default();
             Some((e.status, e.target_date, SeasonalRow {
                 id: item.id.clone(),
                 title: item.title.clone(),

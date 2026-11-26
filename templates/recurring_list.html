@@ -1,15 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Recurring · Atlas{% endblock %}
+{% block heading %}Recurring{% endblock %}
+{% block subheading %}Every bill, check and seasonal task that comes back around.{% endblock %}
 {% block content %}
-<main id="rec" hx-get="/recurring" hx-trigger="atlas:changed from:body" hx-select="#rec" hx-target="#rec" hx-swap="outerHTML">
+<div id="rec" hx-get="/recurring" hx-trigger="atlas:changed from:body" hx-select="#rec" hx-target="#rec" hx-swap="outerHTML">
   <div class="page-head">
-    <h1>Recurring</h1>
     <span class="spacer"></span>
-    <a class="btn primary" href="/recurring/new">+ New</a>
+    <a class="btn primary" href="/recurring/new">{% call m::ic("plus", "sm") %}New recurring item</a>
   </div>
   {% if !errors.is_empty() %}
-  <section class="panel error" style="margin-bottom: 18px">
-    <h2 class="panel-head">Couldn't read {{ errors.len() }} file(s)</h2>
+  <section class="panel error">
+    <h2 class="panel-head">{% call m::ic("triangle-alert", "red") %}Couldn't read {{ errors.len() }} file(s)</h2>
     <ul>{% for e in errors %}<li>{{ e.rel_path }} — {{ e.message }}</li>{% endfor %}</ul>
   </section>
   {% endif %}
@@ -18,25 +19,26 @@
   {% endif %}
   {% for (cat, cards) in groups %}
   <section class="panel group">
-    <h2 class="panel-head">{{ cat }} <span class="count">{{ cards.len() }}</span></h2>
-    <div class="rows">
+    <h2 class="panel-head">{% call m::ic("layers", "") %}{{ cat }} <span class="count">{{ cards.len() }}</span></h2>
+    <div class="rrows">
       {% for c in cards %}
-      <div class="row {{ c.status_class }}">
+      <div class="rrow {{ c.status_class }}">
         <div class="title">
+          <span class="tile sm {{ c.tone() }}">{% call m::ic(c.icon, "sm") %}</span>
           {% if let Some(link) = c.link %}<a href="{{ link }}" target="_blank" rel="noopener">{{ c.title }}</a>{% else %}{{ c.title }}{% endif %}
           {% if c.is_verify %}<span class="tag">verify</span>{% endif %}
         </div>
         <div class="sched">{{ c.schedule }}</div>
-        <div class="dates muted">{{ c.dates_line }}{% if let Some(a) = c.amount %} · <span class="mono" style="color: var(--text)">{{ a }}</span>{% endif %}</div>
-        <span class="badge">{{ c.badge }}</span>
+        <div class="dates muted">{{ c.dates_line }}{% if let Some(a) = c.amount %} · <span style="color: var(--text); font-variant-numeric: tabular-nums">{{ a }}</span>{% endif %}</div>
+        <span class="pill {{ c.pill_class }}">{{ c.badge }}</span>
         <div class="actions">
-          <a class="btn" href="/recurring/{{ c.id }}/edit">Edit</a>
-          <button class="danger" hx-post="/recurring/{{ c.id }}/delete" hx-confirm="Delete {{ c.title }}? It moves to data/.trash.">Delete</button>
+          <a class="btn icon" title="Edit" href="/recurring/{{ c.id }}/edit">{% call m::ic("pencil", "sm") %}</a>
+          <button class="icon danger" title="Delete" hx-post="/recurring/{{ c.id }}/delete" hx-confirm="Delete {{ c.title }}? It moves to data/.trash.">{% call m::ic("trash-2", "sm") %}</button>
         </div>
       </div>
       {% endfor %}
     </div>
   </section>
   {% endfor %}
-</main>
+</div>
 {% endblock %}

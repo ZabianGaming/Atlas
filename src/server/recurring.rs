@@ -10,7 +10,7 @@ use axum::Form;
 use serde::Deserialize;
 
 use super::dashboard::{render, store_error};
-use super::views::{card_for, header_date, sort_cards, CardVm};
+use super::views::{card_for, sort_cards, CardVm, Shell};
 use super::AppState;
 use crate::index::evaluate_item;
 use crate::model::{Kind, LoadError, NewRecurring, RecurringItem};
@@ -19,8 +19,7 @@ use crate::store::StoreError;
 #[derive(Template)]
 #[template(path = "recurring_list.html")]
 struct ListPage {
-    nav: &'static str,
-    header_date: String,
+    shell: Shell,
     groups: Vec<(String, Vec<CardVm>)>,
     errors: Vec<LoadError>,
 }
@@ -64,8 +63,7 @@ impl FieldErrors {
 #[derive(Template)]
 #[template(path = "recurring_form.html")]
 struct FormPage {
-    nav: &'static str,
-    header_date: String,
+    shell: Shell,
     is_new: bool,
     action: String,
     form: FormInput,
@@ -166,8 +164,7 @@ fn categories(state: &AppState) -> Vec<String> {
 
 fn form_page(state: &AppState, is_new: bool, action: String, form: FormInput, errors: FieldErrors) -> FormPage {
     FormPage {
-        nav: "recurring",
-        header_date: header_date(state.clock.today()),
+        shell: Shell::new("recurring", &state.store.load_all(), state.clock.today()),
         is_new,
         action,
         form,
@@ -204,7 +201,7 @@ pub async fn list(State(state): State<AppState>) -> Response {
         })
         .collect();
     let errors = crate::index::all_problems(&snap, today);
-    render(&ListPage { nav: "recurring", header_date: header_date(today), groups, errors })
+    render(&ListPage { shell: Shell::new("recurring", &snap, today), groups, errors })
 }
 
 pub async fn new_form(State(state): State<AppState>) -> Response {

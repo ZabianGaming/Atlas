@@ -1,7 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Atlas{% endblock %}
+{% block heading %}Command Center{% endblock %}
+{% block subheading %}Your life at a glance: bills, reminders and maintenance.{% endblock %}
 {% block content %}
-<main id="dash" hx-get="/fragments/dashboard" hx-trigger="atlas:changed from:body" hx-swap="innerHTML">
+<section class="quickbar">
+  <span class="label">{% call m::ic("zap", "") %}Quick Add</span>
+  <a class="btn outline" href="/recurring/new">{% call m::ic("repeat", "sm") %}Add Recurring</a>
+</section>
+<div id="dash" hx-get="/fragments/dashboard" hx-trigger="atlas:changed from:body" hx-swap="innerHTML">
 {% include "partials/dashboard_main.html" %}
-</main>
+</div>
 {% endblock %}
