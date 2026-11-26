@@ -43,6 +43,20 @@ pub struct RecurringItem {
     pub body: String,
 }
 
+/// Fields for creating or updating a recurring item (from the UI form).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NewRecurring {
+    pub title: String,
+    pub category: String,
+    pub kind: Kind,
+    pub schedule: String,
+    pub target: i32,
+    pub lead: Option<u32>,
+    pub amount: Option<f64>,
+    pub link: Option<String>,
+    pub notes: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadError {
     /// Path relative to the data root, forward slashes (e.g. `recurring/x.md`).

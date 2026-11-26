@@ -8,7 +8,7 @@ use chrono::NaiveDate;
 use serde::Deserialize;
 
 use crate::frontmatter;
-use crate::model::{Kind, LoadError, RecurringItem, Snapshot};
+use crate::model::{Kind, LoadError, NewRecurring, RecurringItem, Snapshot};
 use crate::recurrence::Schedule;
 
 const README: &str = include_str!("../data_templates/README.md");
@@ -101,6 +101,187 @@ impl Store {
         }
         snap
     }
+
+    /// Path of an existing item, or `NotFound` for unknown/invalid ids.
+    fn item_path(&self, id: &str) -> Result<PathBuf, StoreError> {
+        if !is_valid_id(id) {
+            return Err(StoreError::NotFound);
+        }
+        let p = self.recurring_dir().join(format!("{id}.md"));
+        if p.is_file() { Ok(p) } else { Err(StoreError::NotFound) }
+    }
+
+    fn edit(&self, id: &str, f: impl FnOnce(String) -> String) -> Result<(), StoreError> {
+        let p = self.item_path(id)?;
+        let text = fs::read_to_string(&p)?;
+        write_atomic(&p, &f(text))?;
+        Ok(())
+    }
+
+    /// Mark done on `on`. Returns the previous `last_done` (for undo).
+    pub fn complete(&self, id: &str, on: NaiveDate) -> Result<Option<NaiveDate>, StoreError> {
+        let p = self.item_path(id)?;
+        let item = load_recurring(&p).map_err(StoreError::Invalid)?;
+        let text = fs::read_to_string(&p)?;
+        let text = frontmatter::set_field(&text, "last_done", &on.to_string());
+        let text = frontmatter::remove_field(&text, "snooze_until");
+        write_atomic(&p, &text)?;
+        self.append_log(&serde_json::json!({
+            "date": on.to_string(),
+            "id": item.id,
+            "title": item.title,
+            "kind": item.kind.as_str(),
+            "prev_last_done": item.last_done.map(|d| d.to_string()),
+        }), on)?;
+        Ok(item.last_done)
+    }
+
+    fn append_log(&self, entry: &serde_json::Value, on: NaiveDate) -> io::Result<()> {
+        use std::io::Write;
+        let dir = self.root.join("log");
+        fs::create_dir_all(&dir)?;
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join(format!("{}.jsonl", on.format("%Y-%m"))))?;
+        writeln!(f, "{entry}")
+    }
+
+    /// Restore `last_done` to `prev` (or remove it when `None`).
+    pub fn undo_complete(&self, id: &str, prev: Option<NaiveDate>) -> Result<(), StoreError> {
+        self.edit(id, |t| match prev {
+            Some(d) => frontmatter::set_field(&t, "last_done", &d.to_string()),
+            None => frontmatter::remove_field(&t, "last_done"),
+        })
+    }
+
+    pub fn snooze(&self, id: &str, until: NaiveDate) -> Result<(), StoreError> {
+        self.edit(id, |t| frontmatter::set_field(&t, "snooze_until", &until.to_string()))
+    }
+
+    /// Create a new item file. Returns its id.
+    pub fn create(&self, new: &NewRecurring) -> Result<String, StoreError> {
+        validate(new)?;
+        fs::create_dir_all(self.recurring_dir())?;
+        let base = slugify(&new.title);
+        let mut id = base.clone();
+        let mut n = 2;
+        while self.recurring_dir().join(format!("{id}.md")).exists() {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        let mut text = String::from("---\n");
+        text += &format!("title: {}\n", frontmatter::yaml_str(new.title.trim()));
+        text += &format!("category: {}\n", frontmatter::yaml_str(category_or_default(&new.category)));
+        text += &format!("kind: {}\n", new.kind.as_str());
+        text += &format!("schedule: {}\n", new.schedule.trim());
+        text += &format!("target: {}\n", new.target);
+        if let Some(lead) = new.lead {
+            text += &format!("lead: {lead}\n");
+        }
+        if let Some(amount) = new.amount {
+            text += &format!("amount: {amount}\n");
+        }
+        if let Some(link) = new.link.as_deref().filter(|l| !l.trim().is_empty()) {
+            text += &format!("link: {}\n", frontmatter::yaml_str(link.trim()));
+        }
+        text += "---\n";
+        text += &normalize_notes(&new.notes, "\n");
+        write_atomic(&self.recurring_dir().join(format!("{id}.md")), &text)?;
+        Ok(id)
+    }
+
+    /// Update an item's editable fields; unknown keys and history survive.
+    pub fn update(&self, id: &str, new: &NewRecurring) -> Result<(), StoreError> {
+        validate(new)?;
+        self.edit(id, |t| {
+            use frontmatter::{remove_field, set_field, yaml_str};
+            let mut t = set_field(&t, "title", &yaml_str(new.title.trim()));
+            t = set_field(&t, "category", &yaml_str(category_or_default(&new.category)));
+            t = set_field(&t, "kind", new.kind.as_str());
+            t = set_field(&t, "schedule", new.schedule.trim());
+            t = set_field(&t, "target", &new.target.to_string());
+            t = match new.lead {
+                Some(l) => set_field(&t, "lead", &l.to_string()),
+                None => remove_field(&t, "lead"),
+            };
+            t = match new.amount {
+                Some(a) => set_field(&t, "amount", &a.to_string()),
+                None => remove_field(&t, "amount"),
+            };
+            t = match new.link.as_deref().filter(|l| !l.trim().is_empty()) {
+                Some(l) => set_field(&t, "link", &yaml_str(l.trim())),
+                None => remove_field(&t, "link"),
+            };
+            let nl = if t.contains("\r\n") { "\r\n" } else { "\n" };
+            frontmatter::set_body(&t, &normalize_notes(&new.notes, nl))
+        })
+    }
+
+    /// Move the item's file into `.trash/`.
+    pub fn delete(&self, id: &str) -> Result<(), StoreError> {
+        let p = self.item_path(id)?;
+        let trash = self.root.join(".trash");
+        fs::create_dir_all(&trash)?;
+        let stamp = chrono::Local::now().format("%Y%m%d%H%M%S");
+        fs::rename(&p, trash.join(format!("{id}-{stamp}.md")))?;
+        Ok(())
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StoreError {
+    #[error("not found")]
+    NotFound,
+    #[error("{0}")]
+    Invalid(String),
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+fn category_or_default(c: &str) -> &str {
+    if c.trim().is_empty() { "General" } else { c.trim() }
+}
+
+fn validate(new: &NewRecurring) -> Result<(), StoreError> {
+    if new.title.trim().is_empty() {
+        return Err(StoreError::Invalid("title is required".into()));
+    }
+    new.schedule.parse::<Schedule>().map_err(|e| StoreError::Invalid(format!("schedule: {e}")))?;
+    if new.lead.is_some_and(|l| l > 365) {
+        return Err(StoreError::Invalid("lead must be 0-365 days".into()));
+    }
+    if new.target.abs() > 60 {
+        return Err(StoreError::Invalid("target must be between -60 and 60 days".into()));
+    }
+    Ok(())
+}
+
+/// Normalize line endings to `nl` and end non-empty notes with a newline.
+fn normalize_notes(notes: &str, nl: &str) -> String {
+    let unified = notes.replace("\r\n", "\n");
+    let trimmed = unified.trim_end_matches('\n');
+    if trimmed.trim().is_empty() {
+        return String::new();
+    }
+    format!("{trimmed}\n").replace('\n', nl)
+}
+
+/// File-name slug for a title: lowercase, `-` separated, ≤60 chars.
+pub fn slugify(title: &str) -> String {
+    let mut out = String::new();
+    for c in title.chars().flat_map(|c| c.to_lowercase()) {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() {
+            out.push(c);
+        } else if !out.ends_with('-') && !out.is_empty() {
+            out.push('-');
+        }
+    }
+    let mut s: String = out.trim_end_matches('-').chars().take(60).collect();
+    while s.ends_with('-') {
+        s.pop();
+    }
+    if s.is_empty() { "item".into() } else { s }
 }
 
 fn load_recurring(path: &Path) -> Result<RecurringItem, String> {
@@ -250,6 +431,161 @@ mod tests {
         let snap = s.load_all();
         assert_eq!(snap.recurring.len(), 0);
         assert_eq!(snap.errors.len(), 1);
+    }
+
+    fn electric(t: &tempfile::TempDir) {
+        put(
+            t,
+            "recurring/electric.md",
+            "---\ntitle: Electric\ncategory: Bills\nschedule: monthly 10\ntarget: 9\nlast_done: 2026-11-01\nsnooze_until: 2026-12-20\naccount: 1234\n---\nacct ends 42\n",
+        );
+    }
+
+    fn read(t: &tempfile::TempDir, rel: &str) -> String {
+        fs::read_to_string(t.path().join(rel)).unwrap()
+    }
+
+    fn water() -> NewRecurring {
+        NewRecurring {
+            title: "Water bill".into(),
+            category: "Bills".into(),
+            kind: Kind::Task,
+            schedule: "monthly 20".into(),
+            target: 0,
+            lead: None,
+            amount: Some(45.0),
+            link: None,
+            notes: String::new(),
+        }
+    }
+
+    #[test]
+    fn complete_sets_date_clears_snooze_and_logs() {
+        let (t, s) = setup();
+        electric(&t);
+        let prev = s.complete("electric", d(2026, 12, 1)).unwrap();
+        assert_eq!(prev, Some(d(2026, 11, 1)));
+        let txt = read(&t, "recurring/electric.md");
+        assert!(txt.contains("last_done: 2026-12-01"), "{txt}");
+        assert!(!txt.contains("snooze_until"));
+        assert!(txt.ends_with("acct ends 42\n"));
+        let log = read(&t, "log/2026-12.jsonl");
+        let v: serde_json::Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+        assert_eq!(v["date"], "2026-12-01");
+        assert_eq!(v["id"], "electric");
+        assert_eq!(v["title"], "Electric");
+        assert_eq!(v["kind"], "task");
+        assert_eq!(v["prev_last_done"], "2026-11-01");
+    }
+
+    #[test]
+    fn undo_restores_previous_or_removes() {
+        let (t, s) = setup();
+        electric(&t);
+        let prev = s.complete("electric", d(2026, 12, 1)).unwrap();
+        s.undo_complete("electric", prev).unwrap();
+        assert_eq!(s.load_all().recurring[0].last_done, Some(d(2026, 11, 1)));
+
+        put(&t, "recurring/fresh.md", "---\nschedule: monthly 1\n---\n");
+        let prev = s.complete("fresh", d(2026, 12, 1)).unwrap();
+        assert_eq!(prev, None);
+        let log = read(&t, "log/2026-12.jsonl");
+        let v: serde_json::Value = serde_json::from_str(log.lines().last().unwrap()).unwrap();
+        assert!(v["prev_last_done"].is_null());
+        s.undo_complete("fresh", prev).unwrap();
+        assert!(!read(&t, "recurring/fresh.md").contains("last_done"));
+    }
+
+    #[test]
+    fn snooze_sets_field() {
+        let (t, s) = setup();
+        electric(&t);
+        s.snooze("electric", d(2027, 1, 5)).unwrap();
+        assert!(read(&t, "recurring/electric.md").contains("snooze_until: 2027-01-05"));
+    }
+
+    #[test]
+    fn create_slugs_and_dedupes() {
+        let (t, s) = setup();
+        assert_eq!(s.create(&water()).unwrap(), "water-bill");
+        assert_eq!(s.create(&water()).unwrap(), "water-bill-2");
+        let it = s.load_all().recurring.into_iter().find(|i| i.id == "water-bill").unwrap();
+        assert_eq!((it.title.as_str(), it.amount, it.category.as_str()), ("Water bill", Some(45.0), "Bills"));
+        assert!(read(&t, "recurring/water-bill.md").starts_with("---\ntitle: \"Water bill\"\ncategory: \"Bills\"\nkind: task\nschedule: monthly 20\ntarget: 0\namount: 45\n---\n"));
+    }
+
+    #[test]
+    fn create_title_with_special_chars_roundtrips() {
+        let (_t, s) = setup();
+        let mut n = water();
+        n.title = "Pay: \"HOA\" dues".into();
+        let id = s.create(&n).unwrap();
+        assert_eq!(id, "pay-hoa-dues");
+        assert_eq!(s.load_all().recurring[0].title, "Pay: \"HOA\" dues");
+    }
+
+    #[test]
+    fn create_rejects_invalid_input() {
+        let (t, s) = setup();
+        let mut n = water();
+        n.schedule = "sometimes".into();
+        assert!(matches!(s.create(&n), Err(StoreError::Invalid(_))));
+        let mut n = water();
+        n.title = "  ".into();
+        assert!(matches!(s.create(&n), Err(StoreError::Invalid(_))));
+        let mut n = water();
+        n.lead = Some(400);
+        assert!(matches!(s.create(&n), Err(StoreError::Invalid(_))));
+        let mut n = water();
+        n.target = 61;
+        assert!(matches!(s.create(&n), Err(StoreError::Invalid(_))));
+        assert_eq!(fs::read_dir(t.path().join("recurring")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn update_preserves_unknown_keys_and_replaces_body() {
+        let (t, s) = setup();
+        electric(&t);
+        let mut n = water();
+        n.title = "Electric (Ameren)".into();
+        n.schedule = "monthly 10".into();
+        n.target = 9;
+        n.amount = None;
+        n.notes = "new notes\n".into();
+        s.update("electric", &n).unwrap();
+        let txt = read(&t, "recurring/electric.md");
+        assert!(txt.contains("account: 1234"));
+        assert!(txt.contains("last_done: 2026-11-01"));
+        assert!(!txt.contains("amount"));
+        assert!(txt.ends_with("---\nnew notes\n"));
+        assert_eq!(s.load_all().recurring[0].title, "Electric (Ameren)");
+    }
+
+    #[test]
+    fn delete_moves_to_trash() {
+        let (t, s) = setup();
+        electric(&t);
+        s.delete("electric").unwrap();
+        assert!(!t.path().join("recurring/electric.md").exists());
+        let trashed: Vec<_> = fs::read_dir(t.path().join(".trash")).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(trashed.len(), 1);
+        assert!(trashed[0].to_string_lossy().starts_with("electric-"));
+    }
+
+    #[test]
+    fn unknown_or_invalid_id_is_not_found() {
+        let (t, s) = setup();
+        put(&t, "README.md", "x");
+        assert!(matches!(s.complete("nope", d(2026, 1, 1)), Err(StoreError::NotFound)));
+        assert!(matches!(s.complete("../README", d(2026, 1, 1)), Err(StoreError::NotFound)));
+        assert!(matches!(s.delete("../README"), Err(StoreError::NotFound)));
+    }
+
+    #[test]
+    fn slugify_cases() {
+        assert_eq!(slugify("Pay: Mortgage!!"), "pay-mortgage");
+        assert_eq!(slugify("???"), "item");
+        assert_eq!(slugify(&"x".repeat(100)).len(), 60);
     }
 
     #[test]
