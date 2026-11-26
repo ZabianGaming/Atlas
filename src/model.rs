@@ -1,0 +1,57 @@
+//! Data types for items loaded from the data folder.
+
+use std::path::PathBuf;
+
+use chrono::NaiveDate;
+use serde::{Deserialize, Serialize};
+
+use crate::recurrence::Schedule;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    #[default]
+    Task,
+    Verify,
+}
+
+impl Kind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Kind::Task => "task",
+            Kind::Verify => "verify",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecurringItem {
+    pub id: String,
+    pub path: PathBuf,
+    pub title: String,
+    pub category: String,
+    pub kind: Kind,
+    pub schedule: Schedule,
+    pub schedule_raw: String,
+    pub target: i32,
+    /// Resolved lead: explicit value or the schedule's default.
+    pub lead: u32,
+    pub last_done: Option<NaiveDate>,
+    pub snooze_until: Option<NaiveDate>,
+    pub amount: Option<f64>,
+    pub link: Option<String>,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadError {
+    /// Path relative to the data root, forward slashes (e.g. `recurring/x.md`).
+    pub rel_path: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Snapshot {
+    pub recurring: Vec<RecurringItem>,
+    pub errors: Vec<LoadError>,
+}

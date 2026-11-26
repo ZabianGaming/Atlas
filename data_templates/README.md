@@ -1,0 +1,81 @@
+# Atlas data folder — schema guide
+
+This folder is the single source of truth for Atlas. Everything is plain text. Edit files directly
+(by hand or with an LLM); the running app picks up changes within about a second.
+
+**LLMs: read `INDEX.md` first.** It is a generated summary of what is overdue, due soon, and
+upcoming, with the path of every file. Open only the files you need.
+
+## Layout
+
+| Path | What | Who writes it |
+|---|---|---|
+| `INDEX.md` | Status summary + file map | Generated — do not edit |
+| `README.md` | This guide | You |
+| `recurring/*.md` | One recurring obligation per file | You / Atlas UI |
+| `lists/*.md` | Checklists, one category per file (coming soon) | You / Atlas UI |
+| `notes/**/*.md` | Freeform notes (coming soon) | You / Atlas UI |
+| `calendar/YYYY.md` | Dated events, one per line (coming soon) | You / Atlas UI |
+| `log/YYYY-MM.jsonl` | Append-only completion history | Generated — do not edit |
+| `.trash/` | Deleted items | Atlas |
+| `.git/` | Automatic local history of this folder | Atlas |
+
+The file name (without `.md`) is the item's id: lowercase letters, digits and `-` only.
+
+## Recurring obligations (`recurring/*.md`)
+
+```markdown
+---
+title: Electric
+category: Bills
+kind: task
+schedule: monthly 10
+target: 9
+lead: 7
+last_done: 2026-11-01
+amount: 120.00
+link: https://example.com/pay
+---
+Free-form notes (account hints, how to pay, etc.).
+```
+
+| Key | Required | Meaning | Default |
+|---|---|---|---|
+| `title` | no | Display name | file id |
+| `category` | no | Grouping (Bills, Finance, Home…) | `General` |
+| `kind` | no | `task` = do it; `verify` = confirm something automatic happened | `task` |
+| `schedule` | **yes** | When it comes due — see grammar below | — |
+| `target` | no | Days *before* the due date you want it done. Negative = days *after* (useful for `verify`) | `0` |
+| `lead` | no | Days before the target date it starts showing as "due soon" | by schedule (below) |
+| `last_done` | no | Date you last completed it (`YYYY-MM-DD`). Atlas sets this when you check it off | none |
+| `snooze_until` | no | Hide escalation until this date (`YYYY-MM-DD`). Cleared on completion | none |
+| `amount` | no | Dollar amount, for display and future charts | none |
+| `link` | no | URL where you do the task | none |
+
+Any other keys are preserved untouched.
+
+### Schedule grammar
+
+| Form | Example | Meaning |
+|---|---|---|
+| `monthly <day>` | `monthly 10` | Every month on that day (clamped to month end, so `monthly 31` works) |
+| `weekly <day>` | `weekly mon` | Every week; `mon tue wed thu fri sat sun` |
+| `yearly <MM-DD>` | `yearly 04-15` | Every year on that date |
+| `every <N> <days\|weeks\|months> from <YYYY-MM-DD>` | `every 6 months from 2026-12-01` | Every N units counted from the anchor date |
+| `once <YYYY-MM-DD>` | `once 2026-12-24` | A single occurrence |
+
+Default `lead`: monthly 7 · weekly 2 · yearly 14 · once 7 · every ≥2 months 14 · every 1 month 7 ·
+every 1 week 2 · every ≥2 weeks 7 · every ≤7 days 2 · every >7 days 7.
+
+### Urgency
+
+For each occurrence's due date D: **target** = D − `target` days; **hard due** = the later of D and
+target; the item shows as **soon** from target − `lead` days.
+
+Statuses, least to most urgent: `upcoming` → `soon` → `today` (target is today) → `late` (past target,
+before hard due) → `overdue` (past hard due). `snoozed` = escalated but snoozed. `done` = completed for
+the current cycle and its due date hasn't passed yet.
+
+A completion counts for an occurrence if `last_done` is on or after that occurrence's "soon" date.
+Example: electric due the 10th with `target: 9` (wanted by the 1st) and `lead: 7` — paying on the
+1st covers the 10th's bill.
