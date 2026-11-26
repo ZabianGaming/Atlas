@@ -255,6 +255,8 @@ Plus inline "+ add" on every list; Enter adds and keeps focus for the next item.
 
 Each phase is usable on its own; the owner can start using Atlas after phase 2.
 
+Current status, the prioritized next steps and the deferred-issues backlog live in `docs/ROADMAP.md`.
+
 ## 12. Decided vs. left to the builder
 
 **Decided by the owner:** desktop-first, phone later; local-only calendar; Rust server + browser app window; dark-only modern cyber look with progress rings/charts; animate only on change or while focused; all data plain-text and LLM-readable.

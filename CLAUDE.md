@@ -3,6 +3,7 @@
 Personal always-open dashboard: Rust (axum + askama + htmx) serving a local page; all data is plain
 Markdown in `data/` (git-ignored, its own local git repo). Design: `docs/superpowers/specs/`.
 Plans: `docs/superpowers/plans/`. UI must follow `docs/design/ref-*.png`.
+Status, next steps and deferred issues: `docs/ROADMAP.md` (update it when a feature ships).
 
 ## After every change
 
