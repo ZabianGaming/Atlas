@@ -84,17 +84,28 @@ impl Store {
     pub fn load_all(&self) -> Snapshot {
         let mut snap = Snapshot::default();
         let mut paths: Vec<PathBuf> = match fs::read_dir(self.recurring_dir()) {
-            Ok(rd) => rd
-                .filter_map(|e| e.ok())
-                .map(|e| e.path())
-                .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "md"))
-                .collect(),
+            Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).collect(),
             Err(_) => Vec::new(),
         };
         paths.sort();
         for path in paths {
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            // Atlas's own temp files and hidden files are not the user's data.
+            if name.starts_with('.') || name.ends_with(".tmp") {
+                continue;
+            }
             let rel_path = format!("recurring/{name}");
+            let skipped = if path.is_dir() {
+                Some("subfolders aren't read; move the .md files directly into recurring/")
+            } else if !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("md")) {
+                Some("not loaded: only .md files are read")
+            } else {
+                None
+            };
+            if let Some(message) = skipped {
+                snap.errors.push(LoadError { rel_path, message: message.into() });
+                continue;
+            }
             match load_recurring(&path) {
                 Ok(item) => snap.recurring.push(item),
                 Err(message) => snap.errors.push(LoadError { rel_path, message }),
@@ -426,14 +437,30 @@ mod tests {
     }
 
     #[test]
-    fn ignores_non_md_and_subfolders() {
+    fn skipped_files_are_reported_not_hidden() {
         let (t, s) = setup();
         put(&t, "recurring/notes.txt", "x");
-        put(&t, "recurring/sub/x.md", "---\nschedule: monthly 1\n---\n");
-        put(&t, "recurring/ok.md", "---\nschedule: monthly 1\n---\n");
+        put(&t, "recurring/water.md.txt", "x");
+        put(&t, "recurring/sub/x.md", "---
+schedule: monthly 1
+---
+");
+        put(&t, "recurring/ok.md", "---
+schedule: monthly 1
+---
+");
+        put(&t, "recurring/Upper.MD", "---
+schedule: monthly 1
+---
+");
+        put(&t, "recurring/leftover.md.tmp", "x");
         let snap = s.load_all();
         assert_eq!(snap.recurring.len(), 1);
-        assert!(snap.errors.is_empty());
+        let mut paths: Vec<_> = snap.errors.iter().map(|e| e.rel_path.as_str()).collect();
+        paths.sort();
+        assert_eq!(paths, ["recurring/Upper.MD", "recurring/notes.txt", "recurring/sub", "recurring/water.md.txt"]);
+        assert!(snap.errors.iter().any(|e| e.rel_path == "recurring/sub" && e.message.contains("subfolder")));
+        assert!(snap.errors.iter().any(|e| e.rel_path == "recurring/notes.txt" && e.message.contains(".md")));
     }
 
     #[test]
