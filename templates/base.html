@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Atlas{% endblock %}</title>
+  <link rel="stylesheet" href="/assets/theme.css">
+  <link rel="stylesheet" href="/assets/app.css">
+  <script src="/assets/htmx.min.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-mark"></span>ATLAS</a>
+    <nav class="nav">
+      <a href="/" {% if nav == "dashboard" %}class="active"{% endif %}>Dashboard</a>
+      <a href="/recurring" {% if nav == "recurring" %}class="active"{% endif %}>Recurring</a>
+    </nav>
+    <div class="date">{{ header_date }}</div>
+  </header>
+  <div class="page">
+    {% block content %}{% endblock %}
+  </div>
+  <div id="toasts" aria-live="polite"></div>
+</body>
+</html>

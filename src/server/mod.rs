@@ -2,6 +2,7 @@
 
 pub mod assets;
 pub mod events;
+pub mod views;
 pub mod watch;
 
 use std::sync::Arc;

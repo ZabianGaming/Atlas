@@ -1,1 +1,59 @@
-:root { color-scheme: dark; }
+/* Atlas theme tokens. Change the look here; app.css only uses these variables. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("/assets/fonts/Inter-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/assets/fonts/JetBrainsMono-Variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #07090c;
+  --surface: #0d1117;
+  --surface-2: #121821;
+  --surface-3: #18202b;
+  --border: #1c2530;
+  --border-strong: #2a3644;
+
+  /* Text */
+  --text: #e6edf3;
+  --muted: #7d8a99;
+  --faint: #4a5563;
+
+  /* Accents and status colors */
+  --accent: #19e3c4;
+  --accent-dim: #0f8f7c;
+  --accent-wash: rgb(25 227 196 / 0.08);
+  --amber: #f5a524;
+  --amber-wash: rgb(245 165 36 / 0.08);
+  --red: #ff4d5e;
+  --red-wash: rgb(255 77 94 / 0.09);
+  --violet: #8b7cf6;
+
+  /* Glows */
+  --glow-accent: 0 0 18px rgb(25 227 196 / 0.25);
+  --glow-amber: 0 0 16px rgb(245 165 36 / 0.3);
+  --glow-red: 0 0 18px rgb(255 77 94 / 0.35);
+  --glow-red-strong: 0 0 28px rgb(255 77 94 / 0.55);
+
+  /* Shape and type */
+  --radius: 12px;
+  --radius-sm: 8px;
+  --font-sans: "Inter", "Segoe UI Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 160ms;
+  --slow: 250ms;
+}
