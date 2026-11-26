@@ -73,5 +73,6 @@ pub struct Snapshot {
     pub recurring: Vec<RecurringItem>,
     pub lists: Vec<crate::lists::List>,
     pub notes: Vec<crate::notes::NoteRef>,
+    pub events: Vec<crate::events::Event>,
     pub errors: Vec<LoadError>,
 }

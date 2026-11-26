@@ -96,6 +96,17 @@ impl Store {
                 Err(message) => snap.errors.push(LoadError { rel_path, message }),
             }
         }
+        for (rel_path, path) in scan_md(&self.root, "calendar", &mut snap.errors) {
+            match fs::read_to_string(&path) {
+                Ok(text) => {
+                    let (events, errors) = crate::events::parse_calendar(&text);
+                    snap.events.extend(events);
+                    snap.errors.extend(errors.into_iter().map(|message| LoadError { rel_path: rel_path.clone(), message }));
+                }
+                Err(e) => snap.errors.push(LoadError { rel_path, message: format!("can't read file: {e}") }),
+            }
+        }
+        snap.events.sort_by(|a, b| (a.date, a.time).cmp(&(b.date, b.time)));
         let (notes, note_problems) = crate::notes::scan_notes(&self.root);
         snap.notes = notes;
         snap.errors.extend(note_problems);
@@ -146,6 +157,19 @@ impl Store {
         }
         write_atomic(&self.lists_dir().join(format!("{id}.md")), &crate::lists::new_list_file(title))?;
         Ok(id)
+    }
+
+    /// Add an event to `calendar/<year>.md` (created on first use).
+    pub fn add_event(&self, e: &crate::events::NewEvent) -> Result<(), StoreError> {
+        if e.title.trim().is_empty() {
+            return Err(StoreError::Invalid("event title is required".into()));
+        }
+        let dir = self.root.join("calendar");
+        fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("{}.md", e.date.format("%Y")));
+        let text = fs::read_to_string(&path).unwrap_or_else(|_| format!("# {} calendar\n\n", e.date.format("%Y")));
+        write_atomic(&path, &crate::events::add_event(&text, e))?;
+        Ok(())
     }
 
     /// The `inbox` list, created on first use.

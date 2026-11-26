@@ -1,5 +1,6 @@
 pub mod autosave;
 pub mod config;
+pub mod events;
 pub mod frontmatter;
 pub mod index;
 pub mod launch;

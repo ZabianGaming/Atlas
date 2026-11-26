@@ -115,3 +115,18 @@ async fn shell_fragment_refreshes_counts_out_of_band() {
     let page = body_string(get(&st, "/lists").await).await;
     assert!(page.contains("/fragments/shell?nav=lists"));
 }
+
+#[tokio::test]
+async fn quick_add_event_goes_to_calendar() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    let resp = post_form(&st, "/quick", "text=event%3A+fri+2%3A30pm+Peds+checkup").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(body_string(resp).await.contains("Fri Nov 27 2:30 PM"));
+    assert!(read(t.path(), "calendar/2026.md").contains("- 2026-11-27 14:30 | Peds checkup\n"));
+    let dash = body_string(get(&st, "/").await).await;
+    assert!(dash.contains("Peds checkup") && dash.contains("class=\"ev\""));
+    assert_eq!(post_form(&st, "/quick", "text=event%3A+someday+maybe").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    put(t.path(), "calendar/2026.md", "- 2026-13-01 | bad\n");
+    assert!(body_string(get(&st, "/").await).await.contains("line 1: bad date"));
+}

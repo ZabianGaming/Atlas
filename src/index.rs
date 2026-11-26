@@ -96,6 +96,13 @@ pub fn render_index(snap: &Snapshot, today: NaiveDate) -> String {
         let extra = if overdue > 0 { format!(", {overdue} overdue") } else { String::new() };
         let _ = writeln!(out, "- lists/{}.md — {}: {} open, {} done{extra}", l.id, l.title, l.open().count(), l.done_count());
     }
+    let in_30 = today.checked_add_days(Days::new(30)).unwrap_or(today);
+    let soon: Vec<_> = snap.events.iter().filter(|e| e.date >= today && e.date <= in_30).collect();
+    let _ = writeln!(out, "## Events next 30 days ({})", soon.len());
+    for e in soon {
+        let time = e.time.map(|t| format!(" {}", t.format("%H:%M"))).unwrap_or_default();
+        let _ = writeln!(out, "- calendar/{}.md — {}{time} {}", e.date.format("%Y"), e.date, e.title);
+    }
     let _ = writeln!(out, "## Notes ({})", snap.notes.len());
     for n in &snap.notes {
         let _ = writeln!(out, "- notes/{} — {}", n.path, n.title);
@@ -163,6 +170,7 @@ Schema and file formats: data/README.md
 - recurring/car-payment-verify.md — Verify car payment went through (target 2026-12-15)
 ## Done this cycle (0)
 ## Lists (0)
+## Events next 30 days (0)
 ## Notes (0)
 ## Load errors (0)
 ";

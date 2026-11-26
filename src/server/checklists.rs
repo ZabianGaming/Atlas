@@ -110,6 +110,13 @@ pub async fn archive(State(state): State<AppState>, Path(id): Path<String>) -> R
     changed_no_content()
 }
 
+/// `event: …` / `appt: …` / `cal: …` → the rest, else None.
+fn event_prefix(input: &str) -> Option<&str> {
+    let (p, rest) = input.split_once(':')?;
+    let rest = rest.trim();
+    (matches!(p.trim().to_lowercase().as_str(), "event" | "appt" | "appointment" | "cal") && !rest.is_empty()).then_some(rest)
+}
+
 /// `note: text` (or `notes:`) → the text, else None.
 fn note_prefix(input: &str) -> Option<&str> {
     let (p, rest) = input.split_once(':')?;
@@ -121,6 +128,20 @@ fn note_prefix(input: &str) -> Option<&str> {
 pub async fn quick(State(state): State<AppState>, Form(form): Form<TextForm>) -> Response {
     if form.text.trim().is_empty() {
         return unprocessable("type something to add");
+    }
+    if let Some(rest) = event_prefix(&form.text) {
+        let Some(ev) = crate::events::parse_quick_event(rest, state.clock.today()) else {
+            return unprocessable("couldn't read a date and title, e.g. \"event: fri 3pm Peds checkup\" or \"event: 12/3 9:30 Dentist\"");
+        };
+        if let Err(e) = state.store.add_event(&ev) {
+            return store_error(e);
+        }
+        state.notify_changed();
+        let when = match ev.time {
+            Some(t) => format!("{} {}", ev.date.format("%a %b %-d"), t.format("%-I:%M %p")),
+            None => ev.date.format("%a %b %-d").to_string(),
+        };
+        return ([CHANGED], render(&QuickToast { list_title: format!("Calendar ({when})"), text: ev.title })).into_response();
     }
     if let Some(rest) = note_prefix(&form.text) {
         return match crate::notes::append_inbox(state.store.root(), rest, state.clock.today()) {

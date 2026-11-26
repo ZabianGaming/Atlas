@@ -1,0 +1,292 @@
+//! Calendar events: one line each in `data/calendar/YYYY.md`.
+//!
+//! `- 2026-12-03 09:30 | Pediatrician | location: Main St Clinic | remind: 2d`
+
+use chrono::{Datelike, Days, NaiveDate, NaiveTime, Weekday};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Event {
+    pub date: NaiveDate,
+    pub time: Option<NaiveTime>,
+    pub title: String,
+    pub location: Option<String>,
+    /// Days before the event it shows as upcoming/soon (default 1).
+    pub remind_days: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewEvent {
+    pub date: NaiveDate,
+    pub time: Option<NaiveTime>,
+    pub title: String,
+}
+
+fn bullet(line: &str) -> Option<&str> {
+    let t = line.trim();
+    t.strip_prefix("- ").or_else(|| t.strip_prefix("* "))
+}
+
+fn parse_hm(s: &str) -> Option<NaiveTime> {
+    let (h, m) = s.split_once(':')?;
+    NaiveTime::from_hms_opt(h.parse().ok()?, m.parse().ok()?, 0)
+}
+
+/// Parse a calendar file. Lines that aren't `- <date> …` bullets are ignored;
+/// date-looking bullets that don't parse are reported as `line N: …`.
+pub fn parse_calendar(text: &str) -> (Vec<Event>, Vec<String>) {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut events = Vec::new();
+    let mut errors = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let Some(rest) = bullet(line) else { continue };
+        if !rest.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let n = i + 1;
+        let parts: Vec<&str> = rest.split('|').map(str::trim).collect();
+        let mut when = parts[0].split_whitespace();
+        let Some(date) = when.next().and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()) else {
+            errors.push(format!("line {n}: bad date (use YYYY-MM-DD)"));
+            continue;
+        };
+        let time = match when.next() {
+            None => None,
+            Some(t) => match parse_hm(t) {
+                Some(t) => Some(t),
+                None => {
+                    errors.push(format!("line {n}: bad time (use HH:MM)"));
+                    continue;
+                }
+            },
+        };
+        let title = parts.get(1).copied().unwrap_or("").to_string();
+        if title.is_empty() {
+            errors.push(format!("line {n}: missing title after '|'"));
+            continue;
+        }
+        let mut location = None;
+        let mut remind_days = 1;
+        for field in &parts[2..] {
+            if let Some((k, v)) = field.split_once(':') {
+                match k.trim().to_lowercase().as_str() {
+                    "location" => location = Some(v.trim().to_string()).filter(|v| !v.is_empty()),
+                    "remind" => remind_days = v.trim().trim_end_matches('d').parse().unwrap_or(1),
+                    _ => {}
+                }
+            }
+        }
+        events.push(Event { date, time, title, location, remind_days });
+    }
+    (events, errors)
+}
+
+fn event_key(line: &str) -> Option<(NaiveDate, Option<NaiveTime>)> {
+    let rest = bullet(line)?;
+    let head = rest.split('|').next()?.trim();
+    let mut it = head.split_whitespace();
+    let date = NaiveDate::parse_from_str(it.next()?, "%Y-%m-%d").ok()?;
+    Some((date, it.next().and_then(parse_hm)))
+}
+
+/// Insert an event line in date/time order (all-day events first on a day).
+pub fn add_event(text: &str, e: &NewEvent) -> String {
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let title = e.title.replace('|', "/").split_whitespace().collect::<Vec<_>>().join(" ");
+    let time = e.time.map(|t| format!(" {}", t.format("%H:%M"))).unwrap_or_default();
+    let new_line = format!("- {}{time} | {title}{nl}", e.date);
+    let key = (e.date, e.time);
+    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
+    let pos = lines.iter().position(|l| event_key(l).is_some_and(|k| k > key));
+    match pos {
+        Some(i) => lines.insert(i, new_line),
+        None => {
+            if let Some(last) = lines.last_mut() {
+                if !last.ends_with('\n') {
+                    last.push_str(nl);
+                }
+            }
+            lines.push(new_line);
+        }
+    }
+    lines.concat()
+}
+
+// ---------- Quick add: "event: fri 3pm Peds checkup" ----------
+
+fn weekday(s: &str) -> Option<Weekday> {
+    Some(match s {
+        "mon" | "monday" => Weekday::Mon,
+        "tue" | "tues" | "tuesday" => Weekday::Tue,
+        "wed" | "wednesday" => Weekday::Wed,
+        "thu" | "thur" | "thurs" | "thursday" => Weekday::Thu,
+        "fri" | "friday" => Weekday::Fri,
+        "sat" | "saturday" => Weekday::Sat,
+        "sun" | "sunday" => Weekday::Sun,
+        _ => return None,
+    })
+}
+
+fn month(s: &str) -> Option<u32> {
+    const M: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    let p = s.get(..3)?;
+    M.iter().position(|m| *m == p).map(|i| i as u32 + 1)
+}
+
+/// The next `month/day` on or after today (this year, else next year).
+fn next_md(month: u32, day: u32, today: NaiveDate) -> Option<NaiveDate> {
+    let this = NaiveDate::from_ymd_opt(today.year(), month, day);
+    match this {
+        Some(d) if d >= today => Some(d),
+        _ => NaiveDate::from_ymd_opt(today.year() + 1, month, day),
+    }
+}
+
+/// Date at the front of `toks`; returns (date, tokens used).
+fn take_date(toks: &[String], today: NaiveDate) -> Option<(NaiveDate, usize)> {
+    let first = toks.first()?.as_str();
+    match first {
+        "today" => return Some((today, 1)),
+        "tomorrow" | "tmrw" => return Some((today.checked_add_days(Days::new(1))?, 1)),
+        _ => {}
+    }
+    if let Some(wd) = weekday(first) {
+        let ahead = (7 + wd.num_days_from_monday() as i64 - today.weekday().num_days_from_monday() as i64) % 7;
+        let ahead = if ahead == 0 { 7 } else { ahead };
+        return Some((today.checked_add_days(Days::new(ahead as u64))?, 1));
+    }
+    if let Ok(d) = NaiveDate::parse_from_str(first, "%Y-%m-%d") {
+        return Some((d, 1));
+    }
+    let slash: Vec<&str> = first.split('/').collect();
+    if slash.len() == 2 || slash.len() == 3 {
+        let m: u32 = slash[0].parse().ok()?;
+        let d: u32 = slash[1].parse().ok()?;
+        let date = if slash.len() == 3 {
+            let y: i32 = slash[2].parse().ok()?;
+            let y = if y < 100 { 2000 + y } else { y };
+            NaiveDate::from_ymd_opt(y, m, d)?
+        } else {
+            next_md(m, d, today)?
+        };
+        return Some((date, 1));
+    }
+    if let (Some(m), Some(day)) = (month(first), toks.get(1).and_then(|t| t.trim_end_matches(',').parse::<u32>().ok())) {
+        return Some((next_md(m, day, today)?, 2));
+    }
+
+    None
+}
+
+/// Time at the front of `toks`: "9:30", "15:00", "3pm", "9:30am", "2:30 PM".
+fn take_time(toks: &[String]) -> Option<(NaiveTime, usize)> {
+    let first = toks.first()?.as_str();
+    let (core, mut ampm, mut used) = if let Some(c) = first.strip_suffix("am") {
+        (c, Some(false), 1)
+    } else if let Some(c) = first.strip_suffix("pm") {
+        (c, Some(true), 1)
+    } else {
+        (first, None, 1)
+    };
+    if ampm.is_none() {
+        match toks.get(1).map(String::as_str) {
+            Some("am") => (ampm, used) = (Some(false), 2),
+            Some("pm") => (ampm, used) = (Some(true), 2),
+            _ => {}
+        }
+    }
+    let (h, m) = match core.split_once(':') {
+        Some((h, m)) => (h.parse::<u32>().ok()?, m.parse::<u32>().ok()?),
+        None if ampm.is_some() => (core.parse::<u32>().ok()?, 0),
+        None => return None,
+    };
+    let h = match ampm {
+        Some(pm) if (1..=12).contains(&h) => (h % 12) + if pm { 12 } else { 0 },
+        Some(_) => return None,
+        None => h,
+    };
+    Some((NaiveTime::from_hms_opt(h, m, 0)?, used))
+}
+
+/// `"12/3 9:30 pediatrician"` → an event, or None if there's no date or title.
+pub fn parse_quick_event(input: &str, today: NaiveDate) -> Option<NewEvent> {
+    let original: Vec<&str> = input.split_whitespace().collect();
+    let toks: Vec<String> = original.iter().map(|t| t.to_lowercase()).collect();
+    let (date, used) = take_date(&toks, today)?;
+    let (time, used_t) = match take_time(&toks[used..]) {
+        Some((t, n)) => (Some(t), n),
+        None => (None, 0),
+    };
+    let title = original[used + used_t..].join(" ");
+    if title.trim().is_empty() {
+        return None;
+    }
+    Some(NewEvent { date, time, title })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+    fn t(h: u32, m: u32) -> NaiveTime {
+        NaiveTime::from_hms_opt(h, m, 0).unwrap()
+    }
+
+    const CAL: &str = "# 2026 calendar\n\n- 2026-12-03 09:30 | Pediatrician | location: Main St Clinic | remind: 2d\n- 2026-12-24 | Christmas Eve dinner\nnot an event line\n- 2026-13-01 | Bad date\n- 2026-12-05 25:00 | Bad time\n- 2026-12-06 |   \n";
+
+    #[test]
+    fn parses_events_and_reports_bad_lines() {
+        let (events, errors) = parse_calendar(CAL);
+        let got: Vec<_> = events.iter().map(|e| (e.date, e.time, e.title.as_str(), e.location.as_deref(), e.remind_days)).collect();
+        assert_eq!(got, [
+            (d(2026, 12, 3), Some(t(9, 30)), "Pediatrician", Some("Main St Clinic"), 2),
+            (d(2026, 12, 24), None, "Christmas Eve dinner", None, 1),
+        ]);
+        assert_eq!(errors.len(), 3, "{errors:?}");
+        assert!(errors[0].starts_with("line 6:"), "{errors:?}");
+    }
+
+    #[test]
+    fn crlf_and_star_bullets() {
+        let (events, errors) = parse_calendar("* 2026-01-02 7:05 | Early\r\n");
+        assert!(errors.is_empty());
+        assert_eq!((events[0].time, events[0].title.as_str()), (Some(t(7, 5)), "Early"));
+    }
+
+    #[test]
+    fn add_event_inserts_in_date_order() {
+        let e = NewEvent { date: d(2026, 12, 10), time: Some(t(14, 0)), title: "Dentist".into() };
+        let out = add_event(CAL, &e);
+        assert!(out.contains("Main St Clinic | remind: 2d\n- 2026-12-10 14:00 | Dentist\n- 2026-12-24 | Christmas"), "{out}");
+        let early = NewEvent { date: d(2026, 1, 1), time: None, title: "New year".into() };
+        assert!(add_event(CAL, &early).contains("# 2026 calendar\n\n- 2026-01-01 | New year\n- 2026-12-03"));
+        assert_eq!(add_event("", &early), "- 2026-01-01 | New year\n");
+        let crlf = add_event("- 2026-02-01 | A\r\n", &early);
+        assert_eq!(crlf, "- 2026-01-01 | New year\r\n- 2026-02-01 | A\r\n");
+    }
+
+    #[test]
+    fn titles_with_pipes_are_flattened() {
+        let e = NewEvent { date: d(2026, 1, 1), time: None, title: "a | b\nc".into() };
+        assert_eq!(add_event("", &e), "- 2026-01-01 | a / b c\n");
+    }
+
+    #[test]
+    fn quick_event_parsing() {
+        let today = d(2026, 11, 25); // Wednesday
+        let q = |s: &str| parse_quick_event(s, today).map(|e| (e.date, e.time, e.title));
+        assert_eq!(q("12/3 9:30 pediatrician"), Some((d(2026, 12, 3), Some(t(9, 30)), "pediatrician".into())));
+        assert_eq!(q("2027-01-15 Tax appt"), Some((d(2027, 1, 15), None, "Tax appt".into())));
+        assert_eq!(q("tomorrow 3pm Team sync"), Some((d(2026, 11, 26), Some(t(15, 0)), "Team sync".into())));
+        assert_eq!(q("today 10:15am call"), Some((d(2026, 11, 25), Some(t(10, 15)), "call".into())));
+        assert_eq!(q("fri 2:30 PM Peds checkup"), Some((d(2026, 11, 27), Some(t(14, 30)), "Peds checkup".into())));
+        assert_eq!(q("wed Gym"), Some((d(2026, 12, 2), None, "Gym".into())), "weekday names mean the next one, not today");
+        assert_eq!(q("1/5 Dentist"), Some((d(2027, 1, 5), None, "Dentist".into())), "month/day already passed → next year");
+        assert_eq!(q("dec 3 Pediatrician"), Some((d(2026, 12, 3), None, "Pediatrician".into())));
+        assert_eq!(q("12/3"), None, "title required");
+        assert_eq!(q("pediatrician"), None, "date required");
+        assert_eq!(q("2/30 bad"), None);
+    }
+}

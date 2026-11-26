@@ -436,3 +436,6 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 a.note-row { color: var(--text); } a.note-row:hover { text-decoration: none; background: var(--surface-2); border-radius: 10px; }
 a.note-row .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .md li:has(> input[type="checkbox"]) { list-style: none; margin-left: -18px; }
+.cal-grid .dots i.ev { background: var(--blue); }
+.cal-grid .day.today .dots i.ev { background: #cfe0ff; }
+.up.event .what { color: var(--text); }

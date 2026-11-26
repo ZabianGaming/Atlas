@@ -15,7 +15,7 @@ upcoming, with the path of every file. Open only the files you need.
 | `recurring/*.md` | One recurring obligation per file | You / Atlas UI |
 | `lists/*.md` | Checklists, one category per file | You / Atlas UI |
 | `notes/**/*.md` | Freeform notes; folders are notebooks | You / Atlas UI |
-| `calendar/YYYY.md` | Dated events, one per line (coming soon) | You / Atlas UI |
+| `calendar/YYYY.md` | Dated events, one per line | You / Atlas UI |
 | `log/YYYY-MM.jsonl` | Append-only completion history | Generated — do not edit |
 | `.trash/` | Deleted items | Atlas |
 | `.git/` | Automatic local history of this folder | Atlas |
@@ -126,3 +126,17 @@ pinned: true           # pinned notes lead the dashboard Notes panel
 - File and folder names may use letters, digits, spaces and `_ . ( ) & , ' -`.
 - Quick Add `note: text` appends `- YYYY-MM-DD — text` to `notes/Inbox.md`.
 - The app's editor refuses to save over a note that changed on disk since it was opened.
+
+## Calendar (`calendar/YYYY.md`)
+
+One event per line, any other lines (headings, notes) are ignored:
+
+```markdown
+- 2026-12-03 09:30 | Pediatrician | location: Main St Clinic | remind: 2d
+- 2026-12-24 | Christmas Eve dinner
+```
+
+- Date `YYYY-MM-DD`, optional 24h time `HH:MM`, then `| title`, then optional `| key: value` fields
+  (`location`, `remind: Nd`).
+- Quick Add: `event: fri 3pm Peds checkup`, `event: 12/3 9:30 Dentist`, `event: tomorrow Call HR`,
+  `event: dec 24 Dinner` (also `appt:`). Events show as blue dots on the dashboard calendar.

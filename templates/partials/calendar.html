@@ -9,7 +9,7 @@
     <div class="cal-grid">
       <div class="dow">S</div><div class="dow">M</div><div class="dow">T</div><div class="dow">W</div><div class="dow">T</div><div class="dow">F</div><div class="dow">S</div>
       {% for week in cal.weeks %}{% for c in week %}
-      <div class="day{% if !c.in_month %} out{% endif %}{% if c.is_today %} today{% endif %}">{{ c.day }}{% if c.dots > 0 %}<span class="dots{% if c.overdue %} overdue{% endif %}">{% for _ in 0..c.dots %}<i></i>{% endfor %}</span>{% endif %}</div>
+      <div class="day{% if !c.in_month %} out{% endif %}{% if c.is_today %} today{% endif %}">{{ c.day }}{% if c.dots + c.events > 0 %}<span class="dots{% if c.overdue %} overdue{% endif %}">{% for _ in 0..c.dots %}<i></i>{% endfor %}{% for _ in 0..c.events %}<i class="ev"></i>{% endfor %}</span>{% endif %}</div>
       {% endfor %}{% endfor %}
     </div>
   </div>
@@ -20,7 +20,7 @@
     {% else %}
     <div class="uplist">
       {% for u in cal.upcoming %}
-      <div class="up {{ u.status_class }}"><span class="tile sm amber">{% call m::ic(u.icon, "sm") %}</span><div><div class="when">{{ u.date_label }}</div><div class="what">{{ u.title }}</div></div></div>
+      <div class="up {{ u.status_class }}"><span class="tile sm {% if u.status_class == "event" %}blue{% else %}amber{% endif %}">{% call m::ic(u.icon, "sm") %}</span><div><div class="when">{{ u.date_label }}</div><div class="what">{{ u.title }}</div></div></div>
       {% endfor %}
     </div>
     {% endif %}

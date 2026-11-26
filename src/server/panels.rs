@@ -184,6 +184,8 @@ pub fn finance(snap: &Snapshot, today: NaiveDate) -> FinanceVm {
 // ---------- Calendar ----------
 
 pub struct DayCell {
+    /// Number of calendar events that day (blue dots).
+    pub events: usize,
     pub day: u32,
     pub in_month: bool,
     pub is_today: bool,
@@ -259,7 +261,8 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32) -> Cal
         let mut week = Vec::with_capacity(7);
         for _ in 0..7 {
             let (n, overdue) = dots.get(&day).copied().unwrap_or_default();
-            week.push(DayCell { day: day.day(), in_month: day.month() == month, is_today: day == today, dots: n.min(3), overdue });
+            let events = snap.events.iter().filter(|e| e.date == day).count().min(3);
+            week.push(DayCell { events, day: day.day(), in_month: day.month() == month, is_today: day == today, dots: n.min(3), overdue });
             day = add_days(day, 1);
         }
         weeks.push(week);
@@ -279,6 +282,17 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32) -> Cal
             }))
         })
         .collect();
+    for e in snap.events.iter().filter(|e| e.date >= today && e.date <= horizon) {
+        let when = match e.time {
+            Some(t) => format!("{} · {}", e.date.format("%a, %b %-d"), t.format("%-I:%M %p")),
+            None => e.date.format("%a, %b %-d").to_string(),
+        };
+        let title = match &e.location {
+            Some(l) => format!("{} — {l}", e.title),
+            None => e.title.clone(),
+        };
+        upcoming.push((e.date, UpcomingRow { date_label: when, title, icon: "calendar", status_class: "event" }));
+    }
     upcoming.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.title.cmp(&b.1.title)));
 
     CalendarVm {
@@ -371,6 +385,12 @@ pub fn glance(snap: &Snapshot, today: NaiveDate) -> Vec<GlanceRow> {
         GlanceRow { label: "Overdue", value: overdue_total(snap, today), icon: "triangle-alert", tone: "red" },
         GlanceRow { label: "Due within 7 days", value: count(&|s| matches!(s, Status::Today | Status::Soon | Status::Late)), icon: "alarm-clock", tone: "amber" },
         GlanceRow { label: "Done this cycle", value: count(&|s| s == Status::Done), icon: "circle-check-big", tone: "green" },
+        GlanceRow {
+            label: "Events (next 7 days)",
+            value: snap.events.iter().filter(|e| e.date >= today && e.date <= today.checked_add_days(Days::new(7)).unwrap_or(today)).count(),
+            icon: "calendar",
+            tone: "blue",
+        },
         GlanceRow { label: "Recurring items", value: statuses.len(), icon: "repeat", tone: "violet" },
         GlanceRow {
             label: "Open list items",
@@ -476,6 +496,23 @@ mod tests {
     }
 
     #[test]
+    fn calendar_shows_events_as_dots_and_upcoming() {
+        let (_t, mut s) = snap();
+        let (events, _) = crate::events::parse_calendar("- 2026-11-27 14:30 | Peds checkup | location: Clinic\n- 2026-11-27 | Pay day\n- 2027-01-01 | Far away\n");
+        s.events = events;
+        let c = calendar(&s, d(2026, 11, 25), 2026, 11);
+        let fri = c.weeks.iter().flatten().find(|c| c.in_month && c.day == 27).unwrap();
+        assert_eq!(fri.events, 2);
+        let up: Vec<_> = c.upcoming.iter().map(|u| (u.date_label.as_str(), u.title.as_str())).collect();
+        assert_eq!(up, [
+            ("Fri, Nov 27", "Pay day"),
+            ("Fri, Nov 27 · 2:30 PM", "Peds checkup — Clinic"),
+            ("Tue, Dec 1", "Electric"),
+            ("Tue, Dec 1", "Mortgage"),
+        ]);
+    }
+
+    #[test]
     fn calendar_january_prev_wraps_year() {
         let (_t, s) = snap();
         let c = calendar(&s, d(2026, 11, 25), 2027, 1);
@@ -509,6 +546,6 @@ mod tests {
         let (_t, s) = snap();
         let g = glance(&s, d(2026, 11, 25));
         let got: Vec<_> = g.iter().map(|r| (r.label, r.value)).collect();
-        assert_eq!(got, [("Overdue", 1), ("Due within 7 days", 2), ("Done this cycle", 1), ("Recurring items", 6), ("Open list items", 0)]);
+        assert_eq!(got, [("Overdue", 1), ("Due within 7 days", 2), ("Done this cycle", 1), ("Events (next 7 days)", 0), ("Recurring items", 6), ("Open list items", 0)]);
     }
 }
