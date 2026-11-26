@@ -1,3 +1,4 @@
+pub mod autosave;
 pub mod config;
 pub mod frontmatter;
 pub mod index;

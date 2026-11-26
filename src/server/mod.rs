@@ -76,6 +76,17 @@ pub fn router(state: AppState) -> Router {
 /// Run the server on `listener` with the file watcher and minute tick.
 pub async fn serve(listener: tokio::net::TcpListener, state: AppState) -> anyhow::Result<()> {
     state.refresh_index();
+    if crate::autosave::git_available() {
+        let root = state.store.root().to_path_buf();
+        if let Err(e) = tokio::task::spawn_blocking(move || crate::autosave::commit_all(&root, "atlas startup")).await? {
+            tracing::warn!("startup commit failed: {e}");
+        }
+    }
+    crate::autosave::spawn_autosave(
+        state.store.root().to_path_buf(),
+        state.changes.subscribe(),
+        std::time::Duration::from_secs(120),
+    );
     let _watcher = watch::spawn_watcher(state.clone())?;
     watch::spawn_tick(state.clone());
     axum::serve(listener, router(state)).await?;
