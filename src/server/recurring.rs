@@ -203,7 +203,8 @@ pub async fn list(State(state): State<AppState>) -> Response {
             (cat, cards)
         })
         .collect();
-    render(&ListPage { nav: "recurring", header_date: header_date(today), groups, errors: snap.errors })
+    let errors = crate::index::all_problems(&snap, today);
+    render(&ListPage { nav: "recurring", header_date: header_date(today), groups, errors })
 }
 
 pub async fn new_form(State(state): State<AppState>) -> Response {

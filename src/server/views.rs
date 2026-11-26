@@ -212,7 +212,7 @@ pub fn build_dashboard(snap: &Snapshot, today: NaiveDate) -> DashboardVm {
         next_up,
         attention,
         upcoming,
-        errors: snap.errors.clone(),
+        errors: crate::index::all_problems(snap, today),
         snooze_presets: [("+1d", 1), ("+3d", 3), ("+7d", 7)]
             .into_iter()
             .map(|(label, n)| SnoozePreset { label, date: add_days(today, n).to_string() })

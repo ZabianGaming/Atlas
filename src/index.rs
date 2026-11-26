@@ -6,13 +6,34 @@ use std::path::Path;
 
 use chrono::{Days, NaiveDate};
 
-use crate::model::{RecurringItem, Snapshot};
+use crate::model::{LoadError, RecurringItem, Snapshot};
 use crate::urgency::{evaluate_history, Evaluation, History, Rules, Status};
 
 pub fn evaluate_item(item: &RecurringItem, today: NaiveDate) -> Evaluation {
     let rules = Rules { schedule: &item.schedule, target: item.target, lead: item.lead };
     let history = History { last_done: item.last_done, done_through: item.done_through, snooze_until: item.snooze_until };
     evaluate_history(&rules, &history, today)
+}
+
+/// Problems in otherwise-readable files that depend on today's date.
+pub fn date_warnings(snap: &Snapshot, today: NaiveDate) -> Vec<LoadError> {
+    snap.recurring
+        .iter()
+        .filter_map(|i| {
+            let d = i.last_done.filter(|d| *d > today)?;
+            Some(LoadError {
+                rel_path: format!("recurring/{}.md", i.id),
+                message: format!("last_done {d} is in the future; ignored until fixed"),
+            })
+        })
+        .collect()
+}
+
+/// Load errors plus date warnings, for display.
+pub fn all_problems(snap: &Snapshot, today: NaiveDate) -> Vec<LoadError> {
+    let mut v = snap.errors.clone();
+    v.extend(date_warnings(snap, today));
+    v
 }
 
 fn opt(d: Option<NaiveDate>) -> String {
@@ -69,8 +90,9 @@ pub fn render_index(snap: &Snapshot, today: NaiveDate) -> String {
         &|e| format!("target {}", opt(e.target_date)), false);
     section(&mut out, "Done this cycle", &|e| e.status == Status::Done,
         &|e| format!("next target {}", opt(e.target_date)), false);
-    let _ = writeln!(out, "## Load errors ({})", snap.errors.len());
-    for err in &snap.errors {
+    let problems = all_problems(snap, today);
+    let _ = writeln!(out, "## Load errors ({})", problems.len());
+    for err in &problems {
         let _ = writeln!(out, "- {} — {}", err.rel_path, err.message);
     }
     out
@@ -89,7 +111,7 @@ pub fn write_index_if_changed(root: &Path, content: &str) -> io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::LoadError;
+
     use crate::store::Store;
     use chrono::NaiveDate;
     use std::fs;
@@ -159,6 +181,18 @@ Schema and file formats: data/README.md
         assert!(out.contains("## Past target (1)\n- recurring/electric.md — Electric (target 2026-12-01, hard due 2026-12-10)\n"), "{out}");
         assert!(out.contains("## Snoozed (1)\n- recurring/mortgage.md — Mortgage (snoozed until 2026-12-08, hard due 2026-12-01)\n"), "{out}");
         assert!(out.contains("## Done this cycle (1)\n- recurring/car-payment-verify.md — Verify car payment went through (next target 2027-01-15)\n"), "{out}");
+    }
+
+    #[test]
+    fn future_last_done_is_reported() {
+        let (_t, mut snap) = fixture();
+        snap.recurring.iter_mut().find(|i| i.id == "electric").unwrap().last_done = Some(d(2027, 11, 1));
+        let warnings = date_warnings(&snap, d(2026, 12, 11));
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].rel_path, "recurring/electric.md");
+        assert!(warnings[0].message.contains("last_done 2027-11-01 is in the future"), "{}", warnings[0].message);
+        let out = render_index(&snap, d(2026, 12, 11));
+        assert!(out.contains("## Load errors (1)\n- recurring/electric.md — last_done 2027-11-01 is in the future"), "{out}");
     }
 
     #[test]
