@@ -50,6 +50,7 @@ struct RawNote {
 fn valid_segment(s: &str) -> bool {
     !s.is_empty()
         && !s.starts_with('.')
+        && !s.ends_with('.')
         && s.trim() == s
         && s.chars().all(|c| c.is_alphanumeric() || " _.()&,'-".contains(c))
 }
@@ -221,7 +222,11 @@ pub fn append_inbox(root: &Path, text: &str, today: NaiveDate) -> Result<String,
     let rel = "Inbox.md";
     let path = abs(root, rel);
     fs::create_dir_all(notes_dir(root))?;
-    let mut current = fs::read_to_string(&path).unwrap_or_else(|_| "# Inbox\n\n".to_string());
+    let mut current = match fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "# Inbox\n\n".to_string(),
+        Err(e) => return Err(NoteError::Invalid(format!("notes/Inbox.md can't be read ({e}); fix or re-save it as UTF-8 first"))),
+    };
     if !current.ends_with('\n') {
         current.push('\n');
     }
@@ -295,7 +300,7 @@ mod tests {
             assert!(valid_note_path(ok), "{ok}");
         }
         for bad in ["", "a.txt", "../a.md", "a/../b.md", "/abs.md", "C:/x.md", "a\\b.md", ".git/x.md", "x/.hidden.md",
-                    "a/b/c/d/e/f/g.md", "a//b.md", "x<y.md"] {
+                    "a/b/c/d/e/f/g.md", "a//b.md", "x<y.md", "foo./x.md", "x.md:stream"] {
             assert!(!valid_note_path(bad), "{bad}");
         }
     }
@@ -352,6 +357,15 @@ mod tests {
         assert_eq!(fs::read_to_string(t.path().join("notes/Projects/Server improvements.md")).unwrap(), "# Server improvements\n\n");
         assert!(create_note(t.path(), "../up", "x").is_err());
         assert!(create_note(t.path(), "", "  ").is_err());
+    }
+
+    #[test]
+    fn inbox_never_overwrites_an_unreadable_file() {
+        let t = tempfile::tempdir().unwrap();
+        fs::create_dir_all(t.path().join("notes")).unwrap();
+        fs::write(t.path().join("notes/Inbox.md"), b"caf\xe9").unwrap();
+        assert!(append_inbox(t.path(), "x", d(2026, 1, 1)).is_err());
+        assert_eq!(fs::read(t.path().join("notes/Inbox.md")).unwrap(), b"caf\xe9");
     }
 
     #[test]

@@ -37,7 +37,15 @@
       // build reloads the whole page (fresh CSS/JS); otherwise just refresh.
       es.addEventListener("open", function () {
         checkVersion(function (changed) {
-          if (changed) location.reload();
+          if (changed && window.atlasHasUnsaved && window.atlasHasUnsaved()) {
+            const box = document.getElementById("toasts");
+            if (box) {
+              const t = document.createElement("div");
+              t.className = "toast";
+              t.textContent = "Atlas was updated. Save your note, then refresh (F5) to load the new version.";
+              box.appendChild(t);
+            }
+          } else if (changed) location.reload();
           else htmx.trigger(document.body, "atlas:changed");
         });
       }, { once: true });
@@ -164,10 +172,23 @@ document.addEventListener("keydown", function (evt) {
       }
     }
   });
+  let submitted = null;
+  document.addEventListener("htmx:beforeRequest", function (evt) {
+    const el = evt.detail.elt;
+    if (el && el.matches && el.matches("form.editor")) {
+      const ta = document.getElementById("note-text");
+      submitted = ta ? ta.value : null;
+    }
+  });
   document.addEventListener("htmx:afterRequest", function (evt) {
     const el = evt.detail.elt;
-    if (el && el.matches && el.matches("form.editor") && evt.detail.successful) setDirty(false);
+    if (el && el.matches && el.matches("form.editor") && evt.detail.successful) {
+      // Only clean if nothing was typed while the save was in flight.
+      const ta = document.getElementById("note-text");
+      if (ta && ta.value === submitted) setDirty(false);
+    }
   });
+  window.atlasHasUnsaved = function () { return dirty; };
   window.addEventListener("beforeunload", function (evt) {
     if (dirty) {
       evt.preventDefault();

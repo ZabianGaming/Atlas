@@ -53,7 +53,8 @@
       <input type="hidden" name="path" value="{{ e.path }}">
       <input type="hidden" id="note-base" name="base" value="{{ e.base }}">
       <div class="split">
-        <textarea name="text" id="note-text" spellcheck="true" hx-post="/notes/preview" hx-trigger="input changed delay:350ms" hx-target="#note-preview" hx-swap="innerHTML">{{ e.text }}</textarea>
+        <textarea name="text" id="note-text" spellcheck="true" hx-post="/notes/preview" hx-trigger="input changed delay:350ms" hx-target="#note-preview" hx-swap="innerHTML">
+{{ e.text }}</textarea>
         <div class="md" id="note-preview">{{ e.preview|safe }}</div>
       </div>
     </form>

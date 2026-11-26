@@ -167,7 +167,16 @@ impl Store {
         let dir = self.root.join("calendar");
         fs::create_dir_all(&dir)?;
         let path = dir.join(format!("{}.md", e.date.format("%Y")));
-        let text = fs::read_to_string(&path).unwrap_or_else(|_| format!("# {} calendar\n\n", e.date.format("%Y")));
+        let text = match fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => format!("# {} calendar\n\n", e.date.format("%Y")),
+            Err(err) => {
+                return Err(StoreError::Invalid(format!(
+                    "calendar/{}.md can't be read ({err}); fix or re-save it as UTF-8 first",
+                    e.date.format("%Y")
+                )))
+            }
+        };
         write_atomic(&path, &crate::events::add_event(&text, e))?;
         Ok(())
     }
@@ -848,6 +857,16 @@ mod list_tests {
         s.add_to_list(&id, "one").unwrap();
         assert!(matches!(s.toggle_list_item(&id, 0, "two", None, d(2026, 1, 1)), Err(StoreError::Conflict)));
         assert!(matches!(s.create_list(" "), Err(StoreError::Invalid(_))));
+    }
+
+    #[test]
+    fn add_event_never_overwrites_an_unreadable_calendar() {
+        let (t, s) = setup();
+        let p = t.path().join("calendar/2026.md");
+        fs::write(&p, b"- 2026-12-03 | Caf\xe9 night\n").unwrap();
+        let e = crate::events::NewEvent { date: d(2026, 12, 5), time: None, title: "New".into() };
+        assert!(s.add_event(&e).is_err());
+        assert_eq!(fs::read(&p).unwrap(), b"- 2026-12-03 | Caf\xe9 night\n");
     }
 
     #[test]

@@ -39,7 +39,8 @@ pub fn parse_calendar(text: &str) -> (Vec<Event>, Vec<String>) {
     let mut errors = Vec::new();
     for (i, line) in text.lines().enumerate() {
         let Some(rest) = bullet(line) else { continue };
-        if !rest.starts_with(|c: char| c.is_ascii_digit()) {
+        // Plain bullets are free-form notes; a "| title" bullet must start with a date.
+        if !rest.starts_with(|c: char| c.is_ascii_digit()) && !rest.contains('|') {
             continue;
         }
         let n = i + 1;
@@ -246,6 +247,14 @@ mod tests {
         ]);
         assert_eq!(errors.len(), 3, "{errors:?}");
         assert!(errors[0].starts_with("line 6:"), "{errors:?}");
+    }
+
+    #[test]
+    fn bullets_with_a_pipe_but_no_date_are_reported() {
+        let (events, errors) = parse_calendar("- Dec 3 | Dentist\n- tomorrow | x\n- just a note without pipe\n");
+        assert!(events.is_empty());
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert!(errors[0].starts_with("line 1:"));
     }
 
     #[test]

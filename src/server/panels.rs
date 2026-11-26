@@ -282,7 +282,11 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32) -> Cal
             }))
         })
         .collect();
-    for e in snap.events.iter().filter(|e| e.date >= today && e.date <= horizon) {
+    let shows = |e: &&crate::events::Event| {
+        let window = add_days(today, e.remind_days.max(7) as i64);
+        e.date >= today && e.date <= window
+    };
+    for e in snap.events.iter().filter(shows) {
         let when = match e.time {
             Some(t) => format!("{} · {}", e.date.format("%a, %b %-d"), t.format("%-I:%M %p")),
             None => e.date.format("%a, %b %-d").to_string(),
@@ -510,6 +514,16 @@ mod tests {
             ("Tue, Dec 1", "Electric"),
             ("Tue, Dec 1", "Mortgage"),
         ]);
+    }
+
+    #[test]
+    fn upcoming_honors_long_event_reminders() {
+        let (_t, mut s) = snap();
+        let (events, _) = crate::events::parse_calendar("- 2026-12-05 | Passport appt | remind: 14d\n- 2026-12-06 | Haircut\n");
+        s.events = events;
+        let c = calendar(&s, d(2026, 11, 25), 2026, 11);
+        assert!(c.upcoming.iter().any(|u| u.title == "Passport appt"));
+        assert!(!c.upcoming.iter().any(|u| u.title == "Haircut"));
     }
 
     #[test]

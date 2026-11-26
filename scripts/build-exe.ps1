@@ -1,8 +1,9 @@
 # Build a release atlas.exe into the repo root (next to atlas.toml).
 #
-# If Atlas is running on the configured port, it is stopped, the new exe is
-# swapped in, and the server is restarted without opening a new window: the
-# already-open Atlas window notices the new version and reloads itself.
+# If this repo's atlas.exe is running on the configured port, it is stopped,
+# the new exe is swapped in, and the server is restarted without opening a
+# new window: the already-open Atlas window notices the new version and
+# reloads itself. A failed build or copy never leaves Atlas stopped.
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File scripts\build-exe.ps1
 
@@ -11,11 +12,15 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 cargo build --release
-if ($LASTEXITCODE -ne 0) { throw "cargo build --release failed" }
+if ($LASTEXITCODE -ne 0) { throw "cargo build --release failed; nothing was changed" }
 
 $built = Join-Path $root 'target\release\atlas.exe'
 $exe = Join-Path $root 'atlas.exe'
+$staged = "$exe.new"
 $old = "$exe.old"
+
+# Stage the new binary first: if this fails, the running Atlas is untouched.
+Copy-Item $built $staged -Force
 
 # Port from atlas.toml (default 7878).
 $port = 7878
@@ -25,29 +30,44 @@ if (Test-Path $toml) {
     if ($m) { $port = [int]$m.Matches[0].Groups[1].Value }
 }
 
-# Stop a running Atlas server (only if the listener really is atlas.exe).
+# Only stop the server if it is THIS repo's atlas.exe (never another program).
 $wasRunning = $false
 $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($conn) {
     $proc = Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue
-    if ($proc -and $proc.ProcessName -eq 'atlas') {
+    if ($proc -and $proc.Path -and ([IO.Path]::GetFullPath($proc.Path) -ieq [IO.Path]::GetFullPath($exe))) {
         $wasRunning = $true
         Stop-Process -Id $proc.Id -Force
         $proc.WaitForExit(5000) | Out-Null
+    } elseif ($proc) {
+        Write-Host "Port $port is used by $($proc.Path); leaving it alone."
     }
 }
 
-# Swap the exe. A still-running copy (e.g. a second instance) can be renamed
-# but not deleted on Windows, so fall back to renaming it out of the way.
-if (Test-Path $old) { Remove-Item $old -Force -ErrorAction SilentlyContinue }
-if (Test-Path $exe) {
-    try { Remove-Item $exe -Force } catch { Move-Item $exe $old -Force }
+try {
+    # Swap: renaming works even if a stray copy still has atlas.exe open.
+    if (Test-Path $old) { Remove-Item $old -Force -ErrorAction SilentlyContinue }
+    if (Test-Path $exe) { Move-Item $exe $old -Force }
+    Move-Item $staged $exe -Force
+} finally {
+    # Whatever happened, bring Atlas back if it was running.
+    if (-not (Test-Path $exe) -and (Test-Path $old)) { Move-Item $old $exe -Force }
+    if ($wasRunning) {
+        Start-Process -FilePath $exe -ArgumentList '--no-window' -WorkingDirectory $root
+    }
 }
-Copy-Item $built $exe
 
 if ($wasRunning) {
-    Start-Process -FilePath $exe -ArgumentList '--no-window' -WorkingDirectory $root
-    Write-Host "atlas.exe rebuilt and restarted on port $port (the open window reloads itself)."
+    $ok = $false
+    foreach ($i in 1..20) {
+        Start-Sleep -Milliseconds 250
+        try {
+            $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 "http://127.0.0.1:$port/health"
+            if ($r.Content -eq 'atlas') { $ok = $true; break }
+        } catch { }
+    }
+    if ($ok) { Write-Host "atlas.exe rebuilt and restarted on port $port (the open window reloads itself)." }
+    else { throw "atlas.exe was rebuilt but did not answer on port $port; see %LOCALAPPDATA%\Atlas\atlas.log" }
 } else {
-    Write-Host "atlas.exe rebuilt at $exe (Atlas was not running; double-click it to start)."
+    Write-Host "atlas.exe rebuilt at $exe (it was not running here; double-click it to start)."
 }
