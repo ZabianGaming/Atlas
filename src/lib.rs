@@ -5,6 +5,7 @@ pub mod index;
 pub mod launch;
 pub mod lists;
 pub mod model;
+pub mod notes;
 pub mod recurrence;
 pub mod server;
 pub mod store;
