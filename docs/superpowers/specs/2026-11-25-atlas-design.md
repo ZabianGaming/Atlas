@@ -28,7 +28,7 @@ One always-open desktop window that holds everything the owner needs to keep tra
 - Phone access (planned later; architecture keeps it cheap — see §10).
 - Automatic bank/statement downloading (fragile, requires storing credentials). Atlas *reminds and tracks*; the owner downloads.
 - Email parsing/filtering.
-- External calendar sync (Google/Outlook) — local calendar only in v1, unless the owner decides otherwise.
+- External calendar sync (Google/Outlook) — local calendar only in v1 (owner decision, 2026-11-25).
 - Multi-user, accounts, auth. Single user, localhost only.
 - Light mode.
 
@@ -255,8 +255,8 @@ Each phase is usable on its own; the owner can start using Atlas after phase 2.
 
 ## 12. Decided vs. left to the builder
 
-**Decided by the owner:** desktop-first, phone later; Rust server + browser app window; dark-only modern cyber look with progress rings/charts; animate only on change or while focused; all data plain-text and LLM-readable.
+**Decided by the owner:** desktop-first, phone later; local-only calendar; Rust server + browser app window; dark-only modern cyber look with progress rings/charts; animate only on change or while focused; all data plain-text and LLM-readable.
 
-**Calls made by Claude (owner may override):** Markdown+YAML over JSON; one file per recurring item/list; data/ as a separate local git repo git-ignored from code; generated INDEX.md; recurrence grammar; urgency bands and defaults; htmx + askama, no Node build; port 7878; Ctrl+K capture syntax; non-dismissable overdue items; local-only calendar in v1.
+**Calls made by Claude (owner may override):** Markdown+YAML over JSON; one file per recurring item/list; data/ as a separate local git repo git-ignored from code; generated INDEX.md; recurrence grammar; urgency bands and defaults; htmx + askama, no Node build; port 7878; Ctrl+K capture syntax; non-dismissable overdue items.
 
 **Left to the builder:** exact crate versions, module structure inside the crate, CSS specifics within the theme tokens, auto-commit debounce timing, how the Edge executable is located (registry/known paths with fallback to default browser).
