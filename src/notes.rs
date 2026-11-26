@@ -100,7 +100,8 @@ fn parse_note(rel: &str, text: &str, modified: Option<DateTime<Local>>) -> Resul
     let mut snippet_parts = Vec::new();
     for line in body.lines() {
         let l = line.trim();
-        if l.is_empty() || l.starts_with('#') {
+        // Headings, table rows, rules and code fences make noisy previews.
+        if l.is_empty() || l.starts_with('#') || l.starts_with('|') || l.starts_with("---") || l.starts_with("```") {
             continue;
         }
         snippet_parts.push(strip_inline(l));
@@ -249,8 +250,23 @@ pub fn render_markdown(text: &str) -> String {
     use pulldown_cmark::{html, Event, Options, Parser};
     let (_, body) = frontmatter::split(text);
     let opts = Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH;
+    use pulldown_cmark::{CowStr, Tag};
+    let safe = |url: CowStr<'_>| -> CowStr<'static> {
+        let lower = url.trim().to_ascii_lowercase();
+        if lower.starts_with("javascript:") || lower.starts_with("vbscript:") || lower.starts_with("data:") {
+            CowStr::Borrowed("#")
+        } else {
+            CowStr::Boxed(url.to_string().into_boxed_str())
+        }
+    };
     let events = Parser::new_ext(body, opts).map(|e| match e {
         Event::Html(s) | Event::InlineHtml(s) => Event::Text(s),
+        Event::Start(Tag::Link { link_type, dest_url, title, id }) => {
+            Event::Start(Tag::Link { link_type, dest_url: safe(dest_url), title, id })
+        }
+        Event::Start(Tag::Image { link_type, dest_url, title, id }) => {
+            Event::Start(Tag::Image { link_type, dest_url: safe(dest_url), title, id })
+        }
         other => other,
     });
     let mut out = String::new();
@@ -307,6 +323,12 @@ mod tests {
     }
 
     #[test]
+    fn snippet_skips_tables_rules_and_fences() {
+        let n = parse_note("x.md", "# T\n| a | b |\n|---|---|\n---\n```\ncode\n```\n- [x] Monitoring\n", None).unwrap();
+        assert_eq!(n.snippet, "code · Monitoring");
+    }
+
+    #[test]
     fn save_refuses_when_file_changed_on_disk() {
         let t = tempfile::tempdir().unwrap();
         put(t.path(), "a.md", "v1");
@@ -349,6 +371,13 @@ mod tests {
         assert!(!html.contains("<script") && !html.contains("<img"), "{html}");
         assert!(html.contains("&lt;script&gt;") && html.contains("<strong>bold</strong>") && html.contains("<h1>Hi</h1>"));
         assert!(html.contains("checkbox"));
+    }
+
+    #[test]
+    fn markdown_neutralizes_script_urls() {
+        let html = render_markdown("[x](javascript:alert(1)) [y](JavaScript:alert(2)) ![i](data:text/html,hi) [ok](https://example.com)");
+        assert!(!html.to_lowercase().contains("javascript:") && !html.contains("data:text"), "{html}");
+        assert!(html.contains("href=\"https://example.com\""));
     }
 
     #[test]

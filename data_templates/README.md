@@ -14,7 +14,7 @@ upcoming, with the path of every file. Open only the files you need.
 | `README.md` | This guide | You |
 | `recurring/*.md` | One recurring obligation per file | You / Atlas UI |
 | `lists/*.md` | Checklists, one category per file | You / Atlas UI |
-| `notes/**/*.md` | Freeform notes (coming soon) | You / Atlas UI |
+| `notes/**/*.md` | Freeform notes; folders are notebooks | You / Atlas UI |
 | `calendar/YYYY.md` | Dated events, one per line (coming soon) | You / Atlas UI |
 | `log/YYYY-MM.jsonl` | Append-only completion history | Generated — do not edit |
 | `.trash/` | Deleted items | Atlas |
@@ -110,3 +110,19 @@ Any notes you like.
 - "Archive done" moves checked items under `## Done`.
 - Quick Add (`Ctrl+K` on the dashboard): `paternity: buy diapers` goes to the list whose name starts
   with "paternity"; anything without a matching `name:` prefix goes to `lists/inbox.md`.
+
+## Notes (`notes/**/*.md`)
+
+Plain Markdown. Folders are notebooks (up to 5 deep). Optional front matter:
+
+```markdown
+---
+title: AI Ideas        # else the first "# Heading", else the file name
+tags: [ai, home]
+pinned: true           # pinned notes lead the dashboard Notes panel
+---
+```
+
+- File and folder names may use letters, digits, spaces and `_ . ( ) & , ' -`.
+- Quick Add `note: text` appends `- YYYY-MM-DD — text` to `notes/Inbox.md`.
+- The app's editor refuses to save over a note that changed on disk since it was opened.

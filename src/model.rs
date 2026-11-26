@@ -72,5 +72,6 @@ pub struct LoadError {
 pub struct Snapshot {
     pub recurring: Vec<RecurringItem>,
     pub lists: Vec<crate::lists::List>,
+    pub notes: Vec<crate::notes::NoteRef>,
     pub errors: Vec<LoadError>,
 }

@@ -141,3 +141,37 @@ document.addEventListener("keydown", function (evt) {
     saved = null;
   });
 })();
+
+// Notes editor: Ctrl+S saves, an "Unsaved changes" marker, and a warning
+// before leaving the page with unsaved text.
+(function () {
+  "use strict";
+  let dirty = false;
+  function setDirty(v) {
+    dirty = v;
+    const m = document.getElementById("unsaved");
+    if (m) m.hidden = !v;
+  }
+  document.addEventListener("input", function (evt) {
+    if (evt.target && evt.target.id === "note-text") setDirty(true);
+  });
+  document.addEventListener("keydown", function (evt) {
+    if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "s") {
+      const form = document.querySelector("form.editor");
+      if (form) {
+        evt.preventDefault();
+        htmx.trigger(form, "submit");
+      }
+    }
+  });
+  document.addEventListener("htmx:afterRequest", function (evt) {
+    const el = evt.detail.elt;
+    if (el && el.matches && el.matches("form.editor") && evt.detail.successful) setDirty(false);
+  });
+  window.addEventListener("beforeunload", function (evt) {
+    if (dirty) {
+      evt.preventDefault();
+      evt.returnValue = "";
+    }
+  });
+})();

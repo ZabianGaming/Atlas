@@ -73,12 +73,20 @@
   </section>
 
   <section class="panel span-4">
-    <h2 class="panel-head">{% call m::ic("chart-column", "") %}At a Glance</h2>
-    <div class="glance">
-      {% for g in vm.glance %}
-      <div class="grow {{ g.tone }}">{% call m::ic(g.icon, "") %}<span class="lbl">{{ g.label }}</span><span class="val">{{ g.value }}</span></div>
+    <h2 class="panel-head">{% call m::ic("file-text", "") %}Notes<span class="spacer"></span><a class="link" href="/notes">{% call m::ic("plus", "sm") %}New note</a></h2>
+    {% if vm.notes.is_empty() %}
+    <div class="empty">No notes yet. <a href="/notes">Start one</a>, or type <span class="mono">note: …</span> into Quick Add.</div>
+    {% else %}
+    <div class="rows">
+      {% for n in vm.notes %}
+      <a class="srow note-row" href="{{ n.href }}">
+        <span class="tile sm {% if n.pinned %}violet{% else %}blue{% endif %}">{% call m::ic("file-text", "sm") %}</span>
+        <div class="body"><div class="title">{{ n.title }}</div><div class="sub">{{ n.snippet }}</div></div>
+        <span class="muted" style="font-size:12px">{{ n.date_label }}</span>
+      </a>
       {% endfor %}
     </div>
+    {% endif %}
   </section>
 
   <section class="panel span-5">
@@ -86,7 +94,7 @@
     <div id="cal">{% let cal = vm.calendar %}{% include "partials/calendar.html" %}</div>
   </section>
 
-  <section class="panel span-7">
+  <section class="panel span-4">
     <h2 class="panel-head">{% call m::ic("wrench", "green") %}Seasonal / Yearly<span class="spacer"></span><a class="link" href="/recurring">View all {% call m::ic("arrow-right", "sm") %}</a></h2>
     {% if vm.seasonal.is_empty() %}
     <div class="empty">Nothing on a yearly or multi-month cycle yet.</div>
@@ -103,4 +111,12 @@
     {% endif %}
   </section>
 
+  <section class="panel span-3">
+    <h2 class="panel-head">{% call m::ic("chart-column", "") %}At a Glance</h2>
+    <div class="glance">
+      {% for g in vm.glance %}
+      <div class="grow {{ g.tone }}">{% call m::ic(g.icon, "") %}<span class="lbl">{{ g.label }}</span><span class="val">{{ g.value }}</span></div>
+      {% endfor %}
+    </div>
+  </section>
 </div>

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Notes · Atlas{% endblock %}
+{% block heading %}Notes{% endblock %}
+{% block subheading %}Your notebook. Each note is a Markdown file in data/notes/; folders are notebooks.{% endblock %}
+{% block content %}
+<div class="notes-layout">
+  <aside class="panel notes-side">
+    <form class="note-search" method="get" action="/notes">
+      {% call m::ic("search", "sm") %}
+      <input name="q" value="{{ query }}" placeholder="Search {{ total }} notes…" autocomplete="off" aria-label="Search notes">
+      {% if !editor.is_none() %}{% if let Some(e) = editor %}<input type="hidden" name="path" value="{{ e.path }}">{% endif %}{% endif %}
+    </form>
+    <details class="new-note" {% if total == 0 %}open{% endif %}>
+      <summary class="btn primary">{% call m::ic("plus", "sm") %}New note</summary>
+      <form method="post" action="/notes" class="new-note-form">
+        <input name="title" placeholder="Title" required autocomplete="off">
+        <input name="folder" placeholder="Notebook (optional)" list="note-folders" autocomplete="off">
+        <datalist id="note-folders">{% for f in folder_names %}<option value="{{ f }}">{% endfor %}</datalist>
+        <button class="primary" type="submit">Create</button>
+      </form>
+    </details>
+    <div id="note-tree" hx-get="/notes?q={{ query|urlencode }}{% if let Some(e) = editor %}&path={{ e.path|urlencode }}{% endif %}" hx-trigger="atlas:changed from:body" hx-select="#note-tree" hx-swap="outerHTML">
+      {% if folders.is_empty() %}
+      <div class="empty">{% if query.is_empty() %}No notes yet.{% else %}No notes match “{{ query }}”.{% endif %}</div>
+      {% endif %}
+      {% for f in folders %}
+      <div class="nb">
+        <div class="nb-name">{% call m::ic("book-open", "sm") %}{{ f.name }}<span class="count">{{ f.notes.len() }}</span></div>
+        {% for n in f.notes %}
+        <a class="nrow{% if n.selected %} selected{% endif %}" href="{{ n.href }}">
+          <span class="nt">{% if n.pinned %}<span class="pin">●</span>{% endif %}{{ n.title }}</span>
+          <span class="nd">{{ n.date_label }}</span>
+          {% if !n.snippet.is_empty() %}<span class="ns">{{ n.snippet }}</span>{% endif %}
+        </a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </aside>
+
+  <section class="panel notes-main">
+    {% if let Some(e) = editor %}
+    <form class="editor" hx-post="/notes/save" hx-target="#toasts" hx-swap="beforeend" hx-sync="this:drop">
+      <div class="editor-head">
+        <div>
+          <div class="editor-title">{{ e.title }}</div>
+          <div class="muted mono editor-path">data/notes/{{ e.path }}</div>
+        </div>
+        <span class="spacer"></span>
+        <span class="unsaved" id="unsaved" hidden>Unsaved changes</span>
+        <button class="primary" type="submit">{% call m::ic("check", "sm") %}Save <kbd>Ctrl S</kbd></button>
+      </div>
+      <input type="hidden" name="path" value="{{ e.path }}">
+      <input type="hidden" id="note-base" name="base" value="{{ e.base }}">
+      <div class="split">
+        <textarea name="text" id="note-text" spellcheck="true" hx-post="/notes/preview" hx-trigger="input changed delay:350ms" hx-target="#note-preview" hx-swap="innerHTML">{{ e.text }}</textarea>
+        <div class="md" id="note-preview">{{ e.preview|safe }}</div>
+      </div>
+    </form>
+    {% else %}
+    <div class="empty notes-empty">
+      {% call m::ic("file-text", "lg") %}
+      <div>Pick a note on the left, or create one.</div>
+      <div class="muted">Tip: type <span class="mono">note: anything</span> into Quick Add on the dashboard to drop a line into your Inbox note.</div>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

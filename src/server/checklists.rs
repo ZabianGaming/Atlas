@@ -110,10 +110,26 @@ pub async fn archive(State(state): State<AppState>, Path(id): Path<String>) -> R
     changed_no_content()
 }
 
+/// `note: text` (or `notes:`) → the text, else None.
+fn note_prefix(input: &str) -> Option<&str> {
+    let (p, rest) = input.split_once(':')?;
+    let rest = rest.trim();
+    (matches!(p.trim().to_lowercase().as_str(), "note" | "notes") && !rest.is_empty()).then_some(rest)
+}
+
 /// `POST /quick` — "list: text" goes to that list, anything else to the inbox.
 pub async fn quick(State(state): State<AppState>, Form(form): Form<TextForm>) -> Response {
     if form.text.trim().is_empty() {
         return unprocessable("type something to add");
+    }
+    if let Some(rest) = note_prefix(&form.text) {
+        return match crate::notes::append_inbox(state.store.root(), rest, state.clock.today()) {
+            Ok(_) => {
+                state.notify_changed();
+                ([CHANGED], render(&QuickToast { list_title: "Inbox note".into(), text: rest.to_string() })).into_response()
+            }
+            Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:?}")).into_response(),
+        };
     }
     let snap = state.store.load_all();
     let routed = route_quick(&form.text, &snap.lists);

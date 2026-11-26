@@ -96,6 +96,9 @@ impl Store {
                 Err(message) => snap.errors.push(LoadError { rel_path, message }),
             }
         }
+        let (notes, note_problems) = crate::notes::scan_notes(&self.root);
+        snap.notes = notes;
+        snap.errors.extend(note_problems);
         snap.errors.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
         snap.lists.sort_by(|a, b| {
             a.order

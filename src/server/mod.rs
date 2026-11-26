@@ -6,6 +6,7 @@ pub mod dashboard;
 pub mod events;
 pub mod guard;
 pub mod listviews;
+pub mod notes_page;
 pub mod panels;
 pub mod recurring;
 pub mod views;
@@ -104,6 +105,9 @@ pub fn router(state: AppState) -> Router {
         .route("/lists/{id}/items/{index}/toggle", post(checklists::toggle))
         .route("/lists/{id}/archive", post(checklists::archive))
         .route("/quick", post(checklists::quick))
+        .route("/notes", get(notes_page::page).post(notes_page::create))
+        .route("/notes/save", post(notes_page::save))
+        .route("/notes/preview", post(notes_page::preview))
         .route("/health", get(|| async { "atlas" }))
         .route("/version", get(|axum::extract::State(s): axum::extract::State<AppState>| async move { s.build_id.to_string() }))
         .route("/assets/{*path}", get(assets::serve))

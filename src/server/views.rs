@@ -90,6 +90,7 @@ pub struct DashboardVm {
     pub seasonal: Vec<super::panels::SeasonalRow>,
     pub glance: Vec<super::panels::GlanceRow>,
     pub lists: Vec<super::listviews::ListCardVm>,
+    pub notes: Vec<super::notes_page::NoteRow>,
 }
 
 /// `Dec 1`
@@ -111,13 +112,14 @@ pub struct Shell {
     pub overdue: usize,
     pub recurring: usize,
     pub lists_open: usize,
+    pub notes: usize,
 }
 
 impl Shell {
     pub fn new(nav: &'static str, snap: &Snapshot, today: NaiveDate) -> Shell {
         let overdue = super::panels::overdue_total(snap, today);
         let lists_open = snap.lists.iter().map(|l| l.open().count()).sum();
-        Shell { oob: false, nav, date_label: header_date(today), overdue, recurring: snap.recurring.len(), lists_open }
+        Shell { oob: false, nav, date_label: header_date(today), overdue, recurring: snap.recurring.len(), lists_open, notes: snap.notes.len() }
     }
 }
 
@@ -208,6 +210,13 @@ pub fn sort_cards(cards: &mut [CardVm]) {
     });
 }
 
+/// Pinned notes first, then most recently modified.
+pub fn recent_notes(snap: &Snapshot, n: usize) -> Vec<super::notes_page::NoteRow> {
+    let mut notes: Vec<&crate::notes::NoteRef> = snap.notes.iter().collect();
+    notes.sort_by(|a, b| b.pinned.cmp(&a.pinned).then_with(|| b.modified.cmp(&a.modified)).then_with(|| a.title.cmp(&b.title)));
+    notes.into_iter().take(n).map(|x| super::notes_page::note_row(x, "")).collect()
+}
+
 pub fn build_dashboard(snap: &Snapshot, today: NaiveDate) -> DashboardVm {
     let horizon = add_days(today, 30);
     let mut attention = Vec::new();
@@ -269,6 +278,7 @@ pub fn build_dashboard(snap: &Snapshot, today: NaiveDate) -> DashboardVm {
         seasonal: super::panels::seasonal(snap, today),
         glance: super::panels::glance(snap, today),
         lists: super::listviews::dashboard_lists(&snap.lists, today),
+        notes: recent_notes(snap, 4),
     }
 }
 

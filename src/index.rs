@@ -96,6 +96,10 @@ pub fn render_index(snap: &Snapshot, today: NaiveDate) -> String {
         let extra = if overdue > 0 { format!(", {overdue} overdue") } else { String::new() };
         let _ = writeln!(out, "- lists/{}.md — {}: {} open, {} done{extra}", l.id, l.title, l.open().count(), l.done_count());
     }
+    let _ = writeln!(out, "## Notes ({})", snap.notes.len());
+    for n in &snap.notes {
+        let _ = writeln!(out, "- notes/{} — {}", n.path, n.title);
+    }
     let problems = all_problems(snap, today);
     let _ = writeln!(out, "## Load errors ({})", problems.len());
     for err in &problems {
@@ -159,6 +163,7 @@ Schema and file formats: data/README.md
 - recurring/car-payment-verify.md — Verify car payment went through (target 2026-12-15)
 ## Done this cycle (0)
 ## Lists (0)
+## Notes (0)
 ## Load errors (0)
 ";
 
