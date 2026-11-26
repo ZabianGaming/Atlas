@@ -165,13 +165,9 @@ pub fn add_item(text: &str, item: &str) -> String {
     let (prefix, lines) = split_body(text);
     let new_line = format!("- [ ] {}{nl}", item.trim());
     let heading = lines.iter().position(|l| is_done_heading(l));
-    let last_open = lines
+    let last_open = lines[..heading.unwrap_or(lines.len())]
         .iter()
-        .enumerate()
-        .take(heading.unwrap_or(lines.len()))
-        .filter(|(_, l)| checklist_line(l).is_some())
-        .map(|(i, _)| i)
-        .last();
+        .rposition(|l| checklist_line(l).is_some());
     let mut out: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
     match (last_open, heading) {
         (Some(i), _) => {
