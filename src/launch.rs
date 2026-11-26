@@ -18,7 +18,7 @@ pub fn app_window_args(url: &str, profile_dir: &Path) -> Vec<String> {
 pub fn find_edge() -> Option<PathBuf> {
     ["ProgramFiles(x86)", "ProgramFiles"]
         .iter()
-        .filter_map(|var| std::env::var_os(var))
+        .filter_map(std::env::var_os)
         .map(|base| PathBuf::from(base).join(r"Microsoft\Edge\Application\msedge.exe"))
         .find(|p| p.is_file())
 }

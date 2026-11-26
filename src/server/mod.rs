@@ -3,6 +3,7 @@
 pub mod assets;
 pub mod dashboard;
 pub mod events;
+pub mod recurring;
 pub mod views;
 pub mod watch;
 
@@ -74,6 +75,11 @@ pub fn router(state: AppState) -> Router {
         .route("/recurring/{id}/complete", post(dashboard::complete))
         .route("/recurring/{id}/undo", post(dashboard::undo))
         .route("/recurring/{id}/snooze", post(dashboard::snooze))
+        .route("/recurring", get(recurring::list).post(recurring::create))
+        .route("/recurring/new", get(recurring::new_form))
+        .route("/recurring/{id}/edit", get(recurring::edit_form))
+        .route("/recurring/{id}", post(recurring::update))
+        .route("/recurring/{id}/delete", post(recurring::delete))
         .route("/health", get(|| async { "atlas" }))
         .route("/assets/{*path}", get(assets::serve))
         .route("/events", get(events::sse))

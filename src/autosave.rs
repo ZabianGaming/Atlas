@@ -54,9 +54,8 @@ pub fn spawn_autosave(root: PathBuf, mut rx: broadcast::Receiver<()>, debounce: 
     }
     tokio::spawn(async move {
         loop {
-            match rx.recv().await {
-                Err(broadcast::error::RecvError::Closed) => return,
-                _ => {}
+            if let Err(broadcast::error::RecvError::Closed) = rx.recv().await {
+                return;
             }
             // Keep extending the wait while changes keep arriving.
             loop {

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{% if is_new %}New{% else %}Edit{% endif %} recurring · Atlas{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{% if is_new %}New recurring item{% else %}Edit {{ form.title }}{% endif %}</h1>
+</div>
+<section class="panel">
+  <form class="form" method="post" action="{{ action }}">
+    {% if let Some(e) = errors.general %}<div class="field"><div class="err">{{ e }}</div></div>{% endif %}
+
+    <div class="field{% if errors.title.is_some() %} has-error{% endif %}">
+      <label for="title">Title</label>
+      <input id="title" name="title" value="{{ form.title }}" required autofocus>
+      {% if let Some(e) = errors.title %}<div class="err">{{ e }}</div>{% endif %}
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label for="category">Category</label>
+        <input id="category" name="category" value="{{ form.category }}" list="categories" placeholder="General">
+        <datalist id="categories">{% for c in categories %}<option value="{{ c }}">{% endfor %}</datalist>
+      </div>
+      <div class="field">
+        <label>Kind</label>
+        <div class="radios">
+          <label><input type="radio" name="kind" value="task" {% if !form.is_verify() %}checked{% endif %}> Task</label>
+          <label><input type="radio" name="kind" value="verify" {% if form.is_verify() %}checked{% endif %}> Verify</label>
+        </div>
+      </div>
+      <div class="field{% if errors.amount.is_some() %} has-error{% endif %}">
+        <label for="amount">Amount</label>
+        <input id="amount" name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="optional">
+        {% if let Some(e) = errors.amount %}<div class="err">{{ e }}</div>{% endif %}
+      </div>
+    </div>
+
+    <div class="field{% if errors.schedule.is_some() %} has-error{% endif %}">
+      <label for="schedule">Schedule</label>
+      <input id="schedule" name="schedule" value="{{ form.schedule }}" required class="mono" placeholder="monthly 1">
+      {% if let Some(e) = errors.schedule %}<div class="err">{{ e }}</div>{% endif %}
+      <div class="help">
+        <code>monthly 10</code> · <code>weekly mon</code> · <code>yearly 04-15</code> ·
+        <code>every 6 months from 2026-12-01</code> · <code>every 2 weeks from 2026-11-02</code> · <code>once 2026-12-24</code>
+      </div>
+    </div>
+
+    <div class="field-row">
+      <div class="field{% if errors.target.is_some() %} has-error{% endif %}">
+        <label for="target">Target (days before due)</label>
+        <input id="target" name="target" value="{{ form.target }}" inputmode="numeric">
+        {% if let Some(e) = errors.target %}<div class="err">{{ e }}</div>{% endif %}
+        <div class="help">Days before the due date you want it done. Negative = after (for verify).</div>
+      </div>
+      <div class="field{% if errors.lead.is_some() %} has-error{% endif %}">
+        <label for="lead">Heads-up (days)</label>
+        <input id="lead" name="lead" value="{{ form.lead }}" inputmode="numeric" placeholder="default">
+        {% if let Some(e) = errors.lead %}<div class="err">{{ e }}</div>{% endif %}
+        <div class="help">Days before the target it starts showing as due soon. Blank = default.</div>
+      </div>
+      <div class="field">
+        <label for="link">Link</label>
+        <input id="link" name="link" value="{{ form.link }}" placeholder="https://… (optional)">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="notes">Notes</label>
+      <textarea id="notes" name="notes">{{ form.notes }}</textarea>
+    </div>
+
+    <div class="form-actions">
+      <button type="submit" class="primary">{% if is_new %}Create{% else %}Save{% endif %}</button>
+      <a class="btn" href="/recurring">Cancel</a>
+    </div>
+  </form>
+</section>
+{% endblock %}
