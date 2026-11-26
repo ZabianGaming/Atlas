@@ -49,12 +49,25 @@ pub struct AppState {
     pub clock: Arc<dyn Clock>,
     /// Fires whenever data changed; the page refreshes on each message.
     pub changes: broadcast::Sender<()>,
+    /// Unique per server start. The page reloads itself when this changes,
+    /// so a rebuilt atlas.exe shows up without touching the window.
+    pub build_id: Arc<str>,
+}
+
+fn new_build_id() -> Arc<str> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    format!("{}-{nanos:x}-{}", env!("CARGO_PKG_VERSION"), COUNTER.fetch_add(1, Ordering::Relaxed)).into()
 }
 
 impl AppState {
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> Self {
         let (changes, _) = broadcast::channel(16);
-        AppState { store: Arc::new(store), clock, changes }
+        AppState { store: Arc::new(store), clock, changes, build_id: new_build_id() }
     }
 
     /// Regenerate INDEX.md (only written if it changed) and tell listeners.
@@ -92,6 +105,7 @@ pub fn router(state: AppState) -> Router {
         .route("/lists/{id}/archive", post(checklists::archive))
         .route("/quick", post(checklists::quick))
         .route("/health", get(|| async { "atlas" }))
+        .route("/version", get(|axum::extract::State(s): axum::extract::State<AppState>| async move { s.build_id.to_string() }))
         .route("/assets/{*path}", get(assets::serve))
         .route("/events", get(events::sse))
         .layer(axum::middleware::from_fn(guard::guard))

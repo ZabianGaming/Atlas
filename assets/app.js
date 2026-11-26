@@ -14,15 +14,33 @@
 
   // Server tells us when data changed; regions with
   // hx-trigger="atlas:changed from:body" refresh themselves.
+  let version = null;
+  function checkVersion(done) {
+    fetch("/version", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.text() : null; })
+      .then(function (v) {
+        const changed = version !== null && v !== null && v !== version;
+        if (v !== null && version === null) version = v;
+        done(changed);
+      })
+      .catch(function () { done(false); });
+  }
+  document.addEventListener("DOMContentLoaded", function () { checkVersion(function () {}); });
+
   function connect() {
     const es = new EventSource("/events");
     es.addEventListener("changed", function () {
       htmx.trigger(document.body, "atlas:changed");
     });
     es.onerror = function () {
-      // The browser retries automatically; when the server restarts,
-      // refresh once it's back so the page isn't stale.
-      es.addEventListener("open", function () { htmx.trigger(document.body, "atlas:changed"); }, { once: true });
+      // The browser retries automatically. When the server is back: a new
+      // build reloads the whole page (fresh CSS/JS); otherwise just refresh.
+      es.addEventListener("open", function () {
+        checkVersion(function (changed) {
+          if (changed) location.reload();
+          else htmx.trigger(document.body, "atlas:changed");
+        });
+      }, { once: true });
     };
   }
   document.addEventListener("DOMContentLoaded", connect);

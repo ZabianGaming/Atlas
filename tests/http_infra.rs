@@ -104,3 +104,15 @@ async fn foreign_host_is_rejected() {
     assert_eq!(request(&st, "GET", "/health", &[("host", "localhost:7878")]).await, StatusCode::OK);
     assert_eq!(request(&st, "GET", "/health", &[("host", "127.0.0.1")]).await, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn version_is_stable_per_process_and_unique_per_start() {
+    let t = tempfile::tempdir().unwrap();
+    let a = state(t.path());
+    let v1 = body_string(get(&a, "/version").await).await;
+    let v2 = body_string(get(&a, "/version").await).await;
+    assert!(!v1.is_empty());
+    assert_eq!(v1, v2);
+    let b = state(t.path());
+    assert_ne!(v1, body_string(get(&b, "/version").await).await);
+}
