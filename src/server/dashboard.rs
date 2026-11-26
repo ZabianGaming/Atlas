@@ -50,6 +50,7 @@ pub fn render(t: &impl Template) -> Response {
 pub fn store_error(e: StoreError) -> Response {
     match e {
         StoreError::NotFound => (StatusCode::NOT_FOUND, "not found").into_response(),
+        StoreError::Conflict => (StatusCode::CONFLICT, StoreError::Conflict.to_string()).into_response(),
         StoreError::Invalid(msg) => (StatusCode::UNPROCESSABLE_ENTITY, msg).into_response(),
         StoreError::Io(e) => {
             tracing::error!("io error: {e}");

@@ -71,5 +71,6 @@ pub struct LoadError {
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
     pub recurring: Vec<RecurringItem>,
+    pub lists: Vec<crate::lists::List>,
     pub errors: Vec<LoadError>,
 }

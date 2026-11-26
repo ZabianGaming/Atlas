@@ -84,35 +84,90 @@ impl Store {
     /// Load every recurring item. Unreadable files become `LoadError`s.
     pub fn load_all(&self) -> Snapshot {
         let mut snap = Snapshot::default();
-        let mut paths: Vec<PathBuf> = match fs::read_dir(self.recurring_dir()) {
-            Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).collect(),
-            Err(_) => Vec::new(),
-        };
-        paths.sort();
-        for path in paths {
-            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-            // Atlas's own temp files and hidden files are not the user's data.
-            if name.starts_with('.') || name.ends_with(".tmp") {
-                continue;
-            }
-            let rel_path = format!("recurring/{name}");
-            let skipped = if path.is_dir() {
-                Some("subfolders aren't read; move the .md files directly into recurring/")
-            } else if !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("md")) {
-                Some("not loaded: only .md files are read")
-            } else {
-                None
-            };
-            if let Some(message) = skipped {
-                snap.errors.push(LoadError { rel_path, message: message.into() });
-                continue;
-            }
+        for (rel_path, path) in scan_md(&self.root, "recurring", &mut snap.errors) {
             match load_recurring(&path) {
                 Ok(item) => snap.recurring.push(item),
                 Err(message) => snap.errors.push(LoadError { rel_path, message }),
             }
         }
+        for (rel_path, path) in scan_md(&self.root, "lists", &mut snap.errors) {
+            match load_list(&path) {
+                Ok(list) => snap.lists.push(list),
+                Err(message) => snap.errors.push(LoadError { rel_path, message }),
+            }
+        }
+        snap.errors.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+        snap.lists.sort_by(|a, b| {
+            a.order
+                .unwrap_or(i32::MAX)
+                .cmp(&b.order.unwrap_or(i32::MAX))
+                .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+        });
         snap
+    }
+
+    fn lists_dir(&self) -> PathBuf {
+        self.root.join("lists")
+    }
+
+    fn list_path(&self, id: &str) -> Result<PathBuf, StoreError> {
+        if !is_valid_id(id) {
+            return Err(StoreError::NotFound);
+        }
+        let p = self.lists_dir().join(format!("{id}.md"));
+        if p.is_file() { Ok(p) } else { Err(StoreError::NotFound) }
+    }
+
+    fn edit_list(&self, id: &str, f: impl FnOnce(&str) -> Result<String, StoreError>) -> Result<(), StoreError> {
+        let p = self.list_path(id)?;
+        let text = fs::read_to_string(&p)?;
+        let new = f(&text)?;
+        if new != text {
+            write_atomic(&p, &new)?;
+        }
+        Ok(())
+    }
+
+    /// Create a new pinned list. Returns its id.
+    pub fn create_list(&self, title: &str) -> Result<String, StoreError> {
+        if title.trim().is_empty() {
+            return Err(StoreError::Invalid("list name is required".into()));
+        }
+        fs::create_dir_all(self.lists_dir())?;
+        let base = slugify(title);
+        let mut id = base.clone();
+        let mut n = 2;
+        while self.lists_dir().join(format!("{id}.md")).exists() {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        write_atomic(&self.lists_dir().join(format!("{id}.md")), &crate::lists::new_list_file(title))?;
+        Ok(id)
+    }
+
+    /// The `inbox` list, created on first use.
+    pub fn ensure_inbox(&self) -> Result<String, StoreError> {
+        let p = self.lists_dir().join("inbox.md");
+        if !p.exists() {
+            fs::create_dir_all(self.lists_dir())?;
+            write_atomic(&p, &crate::lists::new_list_file("Inbox"))?;
+        }
+        Ok("inbox".into())
+    }
+
+    pub fn add_to_list(&self, id: &str, item: &str) -> Result<(), StoreError> {
+        if item.trim().is_empty() {
+            return Err(StoreError::Invalid("item text is required".into()));
+        }
+        self.edit_list(id, |t| Ok(crate::lists::add_item(t, item)))
+    }
+
+    pub fn toggle_list_item(&self, id: &str, index: usize, expected: &str, today: NaiveDate) -> Result<(), StoreError> {
+        self.edit_list(id, |t| crate::lists::toggle_item(t, index, expected, today).map_err(|_| StoreError::Conflict))
+    }
+
+    pub fn archive_list(&self, id: &str) -> Result<(), StoreError> {
+        self.edit_list(id, |t| Ok(crate::lists::archive_done(t)))
     }
 
     /// Path of an existing item, or `NotFound` for unknown/invalid ids.
@@ -265,6 +320,8 @@ pub struct Undo {
 pub enum StoreError {
     #[error("not found")]
     NotFound,
+    #[error("the file changed since the page loaded; refresh and try again")]
+    Conflict,
     #[error("{0}")]
     Invalid(String),
     #[error(transparent)]
@@ -314,6 +371,43 @@ pub fn slugify(title: &str) -> String {
         s.pop();
     }
     if s.is_empty() { "item".into() } else { s }
+}
+
+/// `.md` files directly in `root/dir`, sorted. Anything else there (other
+/// extensions, subfolders) is reported as a problem rather than ignored.
+fn scan_md(root: &Path, dir: &str, errors: &mut Vec<LoadError>) -> Vec<(String, PathBuf)> {
+    let mut paths: Vec<PathBuf> = match fs::read_dir(root.join(dir)) {
+        Ok(rd) => rd.filter_map(|e| e.ok()).map(|e| e.path()).collect(),
+        Err(_) => Vec::new(),
+    };
+    paths.sort();
+    let mut out = Vec::new();
+    for path in paths {
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        // Atlas temp files and hidden files are not the owner's data.
+        if name.starts_with('.') || name.ends_with(".tmp") {
+            continue;
+        }
+        let rel_path = format!("{dir}/{name}");
+        if path.is_dir() {
+            let message = format!("subfolders are not read; move the .md files directly into {dir}/");
+            errors.push(LoadError { rel_path, message });
+        } else if !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("md")) {
+            errors.push(LoadError { rel_path, message: "not loaded: only .md files are read".into() });
+        } else {
+            out.push((rel_path, path));
+        }
+    }
+    out
+}
+
+fn load_list(path: &Path) -> Result<crate::lists::List, String> {
+    let id = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    if !is_valid_id(&id) {
+        return Err("file name must use only lowercase letters, digits and '-'".into());
+    }
+    let text = fs::read_to_string(path).map_err(|e| format!("can't read file: {e}"))?;
+    crate::lists::parse_list(&id, &text)
 }
 
 fn load_recurring(path: &Path) -> Result<RecurringItem, String> {
@@ -661,5 +755,73 @@ schedule: monthly 1
         for bad in ["", "../x", "A", "a b", "a.md", long.as_str()] {
             assert!(!is_valid_id(bad), "{bad}");
         }
+    }
+}
+
+#[cfg(test)]
+mod list_tests {
+    use super::*;
+
+    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    }
+
+    fn setup() -> (tempfile::TempDir, Store) {
+        let t = tempfile::tempdir().unwrap();
+        let s = Store::new(t.path().to_path_buf());
+        s.ensure_layout().unwrap();
+        (t, s)
+    }
+
+    #[test]
+    fn lists_load_sorted_with_problems() {
+        let (t, s) = setup();
+        fs::write(t.path().join("lists/zeta.md"), "---\ntitle: Zeta\n---\n- [ ] z\n").unwrap();
+        fs::write(t.path().join("lists/alpha.md"), "---\ntitle: Alpha\norder: 5\n---\n").unwrap();
+        fs::write(t.path().join("lists/first.md"), "---\ntitle: First\norder: 1\n---\n").unwrap();
+        fs::write(t.path().join("lists/bad.md"), "---\ntitle: [oops\n---\n").unwrap();
+        fs::write(t.path().join("lists/x.txt"), "x").unwrap();
+        let snap = s.load_all();
+        let titles: Vec<_> = snap.lists.iter().map(|l| l.title.as_str()).collect();
+        assert_eq!(titles, ["First", "Alpha", "Zeta"]);
+        let probs: Vec<_> = snap.errors.iter().map(|e| e.rel_path.as_str()).collect();
+        assert_eq!(probs, ["lists/bad.md", "lists/x.txt"]);
+    }
+
+    #[test]
+    fn create_add_toggle_archive_roundtrip() {
+        let (t, s) = setup();
+        let id = s.create_list("Paternity Leave").unwrap();
+        assert_eq!(id, "paternity-leave");
+        assert_eq!(s.create_list("Paternity Leave").unwrap(), "paternity-leave-2");
+        s.add_to_list(&id, "Assemble crib").unwrap();
+        s.add_to_list(&id, "Freezer meals (due 2026-12-15)").unwrap();
+        s.toggle_list_item(&id, 0, "Assemble crib", d(2026, 12, 1)).unwrap();
+        let l = s.load_all().lists.into_iter().find(|l| l.id == id).unwrap();
+        assert_eq!((l.items[0].done, l.items[1].due), (true, Some(d(2026, 12, 15))));
+        s.archive_list(&id).unwrap();
+        let txt = fs::read_to_string(t.path().join("lists/paternity-leave.md")).unwrap();
+        assert!(txt.ends_with("## Done\n- [x] Assemble crib (done 2026-12-01)\n"), "{txt}");
+    }
+
+    #[test]
+    fn list_errors() {
+        let (_t, s) = setup();
+        assert!(matches!(s.add_to_list("nope", "x"), Err(StoreError::NotFound)));
+        assert!(matches!(s.add_to_list("../README", "x"), Err(StoreError::NotFound)));
+        let id = s.create_list("A").unwrap();
+        assert!(matches!(s.add_to_list(&id, "  "), Err(StoreError::Invalid(_))));
+        s.add_to_list(&id, "one").unwrap();
+        assert!(matches!(s.toggle_list_item(&id, 0, "two", d(2026, 1, 1)), Err(StoreError::Conflict)));
+        assert!(matches!(s.create_list(" "), Err(StoreError::Invalid(_))));
+    }
+
+    #[test]
+    fn inbox_created_once() {
+        let (t, s) = setup();
+        assert_eq!(s.ensure_inbox().unwrap(), "inbox");
+        s.add_to_list("inbox", "thing").unwrap();
+        s.ensure_inbox().unwrap();
+        assert!(fs::read_to_string(t.path().join("lists/inbox.md")).unwrap().contains("- [ ] thing"));
     }
 }
