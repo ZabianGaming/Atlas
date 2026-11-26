@@ -1,0 +1,83 @@
+//! HTTP server: state, routes, and background tasks.
+
+pub mod assets;
+pub mod events;
+pub mod watch;
+
+use std::sync::Arc;
+
+use axum::routing::get;
+use axum::Router;
+use chrono::NaiveDate;
+use tokio::sync::broadcast;
+
+use crate::index::{render_index, write_index_if_changed};
+use crate::store::Store;
+
+pub trait Clock: Send + Sync {
+    fn today(&self) -> NaiveDate;
+}
+
+/// The local calendar date.
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn today(&self) -> NaiveDate {
+        chrono::Local::now().date_naive()
+    }
+}
+
+/// A fixed date, for tests.
+pub struct FixedClock(pub NaiveDate);
+
+impl Clock for FixedClock {
+    fn today(&self) -> NaiveDate {
+        self.0
+    }
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    pub store: Arc<Store>,
+    pub clock: Arc<dyn Clock>,
+    /// Fires whenever data changed; the page refreshes on each message.
+    pub changes: broadcast::Sender<()>,
+}
+
+impl AppState {
+    pub fn new(store: Store, clock: Arc<dyn Clock>) -> Self {
+        let (changes, _) = broadcast::channel(16);
+        AppState { store: Arc::new(store), clock, changes }
+    }
+
+    /// Regenerate INDEX.md (only written if it changed) and tell listeners.
+    pub fn notify_changed(&self) {
+        self.refresh_index();
+        let _ = self.changes.send(());
+    }
+
+    pub fn refresh_index(&self) {
+        let snap = self.store.load_all();
+        let content = render_index(&snap, self.clock.today());
+        if let Err(e) = write_index_if_changed(self.store.root(), &content) {
+            tracing::warn!("couldn't write INDEX.md: {e}");
+        }
+    }
+}
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/health", get(|| async { "atlas" }))
+        .route("/assets/{*path}", get(assets::serve))
+        .route("/events", get(events::sse))
+        .with_state(state)
+}
+
+/// Run the server on `listener` with the file watcher and minute tick.
+pub async fn serve(listener: tokio::net::TcpListener, state: AppState) -> anyhow::Result<()> {
+    state.refresh_index();
+    let _watcher = watch::spawn_watcher(state.clone())?;
+    watch::spawn_tick(state.clone());
+    axum::serve(listener, router(state)).await?;
+    Ok(())
+}

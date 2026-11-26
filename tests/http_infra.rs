@@ -1,0 +1,72 @@
+mod common;
+
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use common::*;
+use http_body_util::BodyExt;
+
+#[tokio::test]
+async fn health_ok() {
+    let t = tempfile::tempdir().unwrap();
+    let resp = get(&state(t.path()), "/health").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(body_string(resp).await, "atlas");
+}
+
+#[tokio::test]
+async fn serves_embedded_css() {
+    let t = tempfile::tempdir().unwrap();
+    let resp = get(&state(t.path()), "/assets/theme.css").await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert!(resp.headers()["content-type"].to_str().unwrap().starts_with("text/css"));
+    assert_eq!(resp.headers()["cache-control"], "no-cache");
+}
+
+#[tokio::test]
+async fn missing_asset_404() {
+    let t = tempfile::tempdir().unwrap();
+    assert_eq!(get(&state(t.path()), "/assets/nope.css").await.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn sse_emits_changed() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    let resp = get(&st, "/events").await;
+    assert!(resp.headers()["content-type"].to_str().unwrap().starts_with("text/event-stream"));
+    let mut body = resp.into_body();
+    st.changes.send(()).unwrap();
+    let frame = tokio::time::timeout(Duration::from_secs(2), body.frame()).await.unwrap().unwrap().unwrap();
+    let text = String::from_utf8(frame.into_data().unwrap().to_vec()).unwrap();
+    assert!(text.contains("event: changed"), "{text}");
+}
+
+#[tokio::test]
+async fn notify_changed_writes_index_once() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    put(t.path(), "recurring/mortgage.md", "---\ntitle: Mortgage\nschedule: monthly 1\n---\n");
+    st.notify_changed();
+    let idx = read(t.path(), "INDEX.md");
+    assert!(idx.contains("Mortgage"));
+    let m1 = std::fs::metadata(t.path().join("INDEX.md")).unwrap().modified().unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    st.notify_changed();
+    let m2 = std::fs::metadata(t.path().join("INDEX.md")).unwrap().modified().unwrap();
+    assert_eq!(m1, m2);
+}
+
+#[tokio::test]
+async fn watcher_reports_outside_edits_but_not_index() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    let _w = atlas::server::watch::spawn_watcher(st.clone()).unwrap();
+    let mut rx = st.changes.subscribe();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    put(t.path(), "INDEX.md", "x");
+    put(t.path(), "log/2026-11.jsonl", "{}");
+    assert!(tokio::time::timeout(Duration::from_millis(1200), rx.recv()).await.is_err(), "generated files must not trigger");
+    put(t.path(), "recurring/mortgage.md", "---\nschedule: monthly 1\n---\n");
+    assert!(tokio::time::timeout(Duration::from_secs(3), rx.recv()).await.is_ok());
+}
