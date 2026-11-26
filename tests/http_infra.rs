@@ -70,3 +70,37 @@ async fn watcher_reports_outside_edits_but_not_index() {
     put(t.path(), "recurring/mortgage.md", "---\nschedule: monthly 1\n---\n");
     assert!(tokio::time::timeout(Duration::from_secs(3), rx.recv()).await.is_ok());
 }
+
+async fn request(st: &atlas::server::AppState, method: &str, uri: &str, headers: &[(&str, &str)]) -> StatusCode {
+    use tower::ServiceExt;
+    let mut b = axum::http::Request::builder().method(method).uri(uri);
+    for (k, v) in headers {
+        b = b.header(*k, *v);
+    }
+    atlas::server::router(st.clone()).oneshot(b.body(axum::body::Body::empty()).unwrap()).await.unwrap().status()
+}
+
+#[tokio::test]
+async fn cross_site_post_is_rejected() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    put(t.path(), "recurring/mortgage.md", "---\nschedule: monthly 1\n---\n");
+    let s = request(&st, "POST", "/recurring/mortgage/complete", &[("origin", "https://evil.example")]).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    assert!(!read(t.path(), "recurring/mortgage.md").contains("last_done"));
+    let s = request(&st, "POST", "/recurring/mortgage/complete", &[("origin", "null")]).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    let s = request(&st, "POST", "/recurring/mortgage/complete", &[("origin", "http://127.0.0.1:7878"), ("host", "127.0.0.1:7878")]).await;
+    assert_eq!(s, StatusCode::OK);
+    let s = request(&st, "POST", "/recurring/mortgage/undo", &[("origin", "http://localhost:7878"), ("content-type", "application/x-www-form-urlencoded")]).await;
+    assert_eq!(s, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn foreign_host_is_rejected() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    assert_eq!(request(&st, "GET", "/", &[("host", "evil.example:7878")]).await, StatusCode::FORBIDDEN);
+    assert_eq!(request(&st, "GET", "/health", &[("host", "localhost:7878")]).await, StatusCode::OK);
+    assert_eq!(request(&st, "GET", "/health", &[("host", "127.0.0.1")]).await, StatusCode::OK);
+}

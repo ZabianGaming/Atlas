@@ -3,6 +3,7 @@
 pub mod assets;
 pub mod dashboard;
 pub mod events;
+pub mod guard;
 pub mod recurring;
 pub mod views;
 pub mod watch;
@@ -83,6 +84,7 @@ pub fn router(state: AppState) -> Router {
         .route("/health", get(|| async { "atlas" }))
         .route("/assets/{*path}", get(assets::serve))
         .route("/events", get(events::sse))
+        .layer(axum::middleware::from_fn(guard::guard))
         .with_state(state)
 }
 
