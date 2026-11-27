@@ -19,18 +19,18 @@ feature ships or the priorities change.
 Also done: a root `atlas.exe` rebuilt by `scripts/build-exe.ps1`, which hot-restarts a running
 instance, and the open window reloads itself on a new build.
 
+Launch at login is available through the opt-in
+[`scripts/launch-at-login.ps1` workflow](superpowers/plans/2026-11-26-atlas-launch-at-login.md).
+
 ## Next steps, in priority order
 
-1. **Launch at login.** Atlas starts with Windows from a shortcut in the Startup folder pointing at
-   the root `atlas.exe` (spec §6, process lifecycle). This is the core of "always open". Ship it as
-   an opt-in script or setting; never install it without the owner's consent.
-2. **Daily summary notification.** One notification per day listing overdue items, opt-in and
+1. **Daily summary notification.** One notification per day listing overdue items, opt-in and
    easy to turn off (spec §8). No other notifications.
-3. **Full Calendar page.** Month and week views, plus adding, editing and deleting events from the
+2. **Full Calendar page.** Month and week views, plus adding, editing and deleting events from the
    UI. Finishes phase 5.
-4. **Finance / Insights.** Spending charts (pie/donut and trends) built from recurring `amount`
+3. **Finance / Insights.** Spending charts (pie/donut and trends) built from recurring `amount`
    fields and the check-off log in `log/*.jsonl` (spec §10).
-5. **Phone capture.** Bind to the Tailscale interface, add a token and a mobile-friendly capture
+4. **Phone capture.** Bind to the Tailscale interface, add a token and a mobile-friendly capture
    page (spec §10). No data model change.
 
 Later polish (phase 6): a system-tray icon (open / quit), then visual polish against
