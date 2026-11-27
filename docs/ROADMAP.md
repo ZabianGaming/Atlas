@@ -10,7 +10,7 @@ feature ships or the priorities change.
 | Phase (spec §11) | State |
 |---|---|
 | 1. Foundation | Done |
-| 2. Dashboard + Recurring | Done |
+| 2. Dashboard + Recurring | Done. Dashboard tiles reflow with the window and can be reordered per browser profile. |
 | 3. Lists + Quick Add | Done |
 | 4. Notes | Done |
 | 5. Calendar | Done. Month and week views, event editing, the dashboard calendar and `event:` Quick Add. |

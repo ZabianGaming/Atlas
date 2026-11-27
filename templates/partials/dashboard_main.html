@@ -5,9 +5,10 @@
   <ul>{% for e in vm.errors %}<li>{{ e.rel_path }} — {{ e.message }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
-<div class="grid">
-  <section class="panel span-4">
-    <h2 class="panel-head">{% call m::ic("bell", "red") %}Due Soon / Critical <span class="count">{{ vm.attention.len() }}</span><span class="spacer"></span><a class="link" href="/recurring">View all {% call m::ic("arrow-right", "sm") %}</a></h2>
+<div class="dashboard-grid">
+  <section class="panel dashboard-tile" data-tile="attention" aria-labelledby="dashboard-title-attention">
+    {% call m::tile_order("Due Soon / Critical") %}
+    <h2 class="panel-head" id="dashboard-title-attention">{% call m::ic("bell", "red") %}Due Soon / Critical <span class="count">{{ vm.attention.len() }}</span><span class="spacer"></span><a class="link" href="/recurring">View all {% call m::ic("arrow-right", "sm") %}</a></h2>
     {% if vm.attention.is_empty() %}
     <div class="empty">All clear. Nothing needs attention right now.</div>
     {% else %}
@@ -15,8 +16,9 @@
     {% endif %}
   </section>
 
-  <section class="panel span-4">
-    <h2 class="panel-head">{% call m::ic("layers", "green") %}Monthly Bills<span class="spacer"></span><span class="pill pill-muted">{{ vm.calendar.label }}</span></h2>
+  <section class="panel dashboard-tile" data-tile="bills" aria-labelledby="dashboard-title-bills">
+    {% call m::tile_order("Monthly Bills") %}
+    <h2 class="panel-head" id="dashboard-title-bills">{% call m::ic("layers", "green") %}Monthly Bills<span class="spacer"></span><span class="pill pill-muted">{{ vm.calendar.label }}</span></h2>
     {% if vm.bills.is_empty() %}
     <div class="empty">No items in the <b>Bills</b> category yet. <a href="/recurring/new">Add one</a>.</div>
     {% else %}
@@ -36,8 +38,9 @@
     {% endif %}
   </section>
 
-  <section class="panel span-4">
-    <h2 class="panel-head">{% call m::ic("wallet", "amber") %}Finance Overview<span class="spacer"></span><span class="pill pill-muted">This cycle</span></h2>
+  <section class="panel dashboard-tile" data-tile="finance" aria-labelledby="dashboard-title-finance">
+    {% call m::tile_order("Finance Overview") %}
+    <h2 class="panel-head" id="dashboard-title-finance">{% call m::ic("wallet", "amber") %}Finance Overview<span class="spacer"></span><span class="pill pill-muted">This cycle</span></h2>
     <div class="finance">
       <div class="donut">
         <svg viewBox="0 0 130 130" role="img" aria-label="{{ vm.finance.paid_count }} of {{ vm.finance.total_count }} bills paid">
@@ -63,8 +66,9 @@
     </div>
   </section>
 
-  <section class="panel span-8">
-    <h2 class="panel-head">{% call m::ic("square-check", "blue") %}Quick Tasks by Area<span class="spacer"></span><a class="link" href="/lists">All lists {% call m::ic("arrow-right", "sm") %}</a></h2>
+  <section class="panel dashboard-tile" data-tile="tasks" aria-labelledby="dashboard-title-tasks">
+    {% call m::tile_order("Quick Tasks by Area") %}
+    <h2 class="panel-head" id="dashboard-title-tasks">{% call m::ic("square-check", "blue") %}Quick Tasks by Area<span class="spacer"></span><a class="link" href="/lists">All lists {% call m::ic("arrow-right", "sm") %}</a></h2>
     {% if vm.lists.is_empty() %}
     <div class="empty">No lists yet. <a href="/lists">Create one</a> (Paternity Leave, AI Project Ideas…) or type into Quick Add above.</div>
     {% else %}
@@ -72,8 +76,9 @@
     {% endif %}
   </section>
 
-  <section class="panel span-4">
-    <h2 class="panel-head">{% call m::ic("file-text", "") %}Notes<span class="spacer"></span><a class="link" href="/notes">{% call m::ic("plus", "sm") %}New note</a></h2>
+  <section class="panel dashboard-tile" data-tile="notes" aria-labelledby="dashboard-title-notes">
+    {% call m::tile_order("Notes") %}
+    <h2 class="panel-head" id="dashboard-title-notes">{% call m::ic("file-text", "") %}Notes<span class="spacer"></span><a class="link" href="/notes">{% call m::ic("plus", "sm") %}New note</a></h2>
     {% if vm.notes.is_empty() %}
     <div class="empty">No notes yet. <a href="/notes">Start one</a>, or type <span class="mono">note: …</span> into Quick Add.</div>
     {% else %}
@@ -89,13 +94,15 @@
     {% endif %}
   </section>
 
-  <section class="panel span-5">
-    <h2 class="panel-head">{% call m::ic("calendar", "blue") %}Calendar &amp; Upcoming<span class="spacer"></span><a class="link" href="/calendar">View calendar {% call m::ic("arrow-right", "sm") %}</a></h2>
+  <section class="panel dashboard-tile" data-tile="calendar" aria-labelledby="dashboard-title-calendar">
+    {% call m::tile_order("Calendar & Upcoming") %}
+    <h2 class="panel-head" id="dashboard-title-calendar">{% call m::ic("calendar", "blue") %}Calendar &amp; Upcoming<span class="spacer"></span><a class="link" href="/calendar">View calendar {% call m::ic("arrow-right", "sm") %}</a></h2>
     <div id="cal">{% let cal = vm.calendar %}{% include "partials/calendar.html" %}</div>
   </section>
 
-  <section class="panel span-4">
-    <h2 class="panel-head">{% call m::ic("wrench", "green") %}Seasonal / Yearly<span class="spacer"></span><a class="link" href="/recurring">View all {% call m::ic("arrow-right", "sm") %}</a></h2>
+  <section class="panel dashboard-tile" data-tile="seasonal" aria-labelledby="dashboard-title-seasonal">
+    {% call m::tile_order("Seasonal / Yearly") %}
+    <h2 class="panel-head" id="dashboard-title-seasonal">{% call m::ic("wrench", "green") %}Seasonal / Yearly<span class="spacer"></span><a class="link" href="/recurring">View all {% call m::ic("arrow-right", "sm") %}</a></h2>
     {% if vm.seasonal.is_empty() %}
     <div class="empty">Nothing on a yearly or multi-month cycle yet.</div>
     {% else %}
@@ -111,8 +118,9 @@
     {% endif %}
   </section>
 
-  <section class="panel span-3">
-    <h2 class="panel-head">{% call m::ic("chart-column", "") %}At a Glance</h2>
+  <section class="panel dashboard-tile" data-tile="glance" aria-labelledby="dashboard-title-glance">
+    {% call m::tile_order("At a Glance") %}
+    <h2 class="panel-head" id="dashboard-title-glance">{% call m::ic("chart-column", "") %}At a Glance</h2>
     <div class="glance">
       {% for g in vm.glance %}
       <div class="grow {{ g.tone }}">{% call m::ic(g.icon, "") %}<span class="lbl">{{ g.label }}</span><span class="val">{{ g.value }}</span></div>

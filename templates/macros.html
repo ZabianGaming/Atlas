@@ -1,1 +1,9 @@
 {% macro ic(name, cls) %}<svg class="i {{ cls }}" aria-hidden="true"><use href="/assets/icons.svg#{{ name }}"></use></svg>{% endmacro %}
+
+{% macro tile_order(title) %}
+<div class="tile-order" data-tile-title="{{ title }}" hidden>
+  <span class="tile-grip" draggable="true" title="Drag {{ title }}" aria-hidden="true"></span>
+  <button class="icon" type="button" data-move="earlier" aria-label="Move {{ title }} earlier" title="Move earlier">{% call ic("chevron-left", "sm tile-arrow") %}</button>
+  <button class="icon" type="button" data-move="later" aria-label="Move {{ title }} later" title="Move later">{% call ic("chevron-right", "sm tile-arrow") %}</button>
+</div>
+{% endmacro %}
