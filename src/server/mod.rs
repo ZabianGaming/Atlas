@@ -1,6 +1,7 @@
 //! HTTP server: state, routes, and background tasks.
 
 pub mod assets;
+mod calendar;
 pub mod checklists;
 pub mod dashboard;
 pub mod events;
@@ -90,6 +91,11 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(dashboard::index))
         .route("/daily-summary", get(dashboard::daily_summary))
+        .route("/calendar", get(calendar::page))
+        .route("/calendar/period", get(calendar::period))
+        .route("/calendar/new", get(calendar::new_event).post(calendar::create))
+        .route("/calendar/edit", get(calendar::edit).post(calendar::update))
+        .route("/calendar/delete", get(calendar::confirm_delete).post(calendar::delete))
         .route("/fragments/dashboard", get(dashboard::fragment))
         .route("/fragments/calendar", get(dashboard::calendar_fragment))
         .route("/fragments/shell", get(dashboard::shell_fragment))

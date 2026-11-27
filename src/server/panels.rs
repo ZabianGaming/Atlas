@@ -283,8 +283,8 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32) -> Cal
         })
         .collect();
     let shows = |e: &&crate::events::Event| {
-        let window = add_days(today, e.remind_days.max(7) as i64);
-        e.date >= today && e.date <= window
+        let days_until = (e.date - today).num_days();
+        (0..=i64::from(e.remind_days.max(7))).contains(&days_until)
     };
     for e in snap.events.iter().filter(shows) {
         let when = match e.time {

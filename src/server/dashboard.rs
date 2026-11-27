@@ -135,6 +135,7 @@ pub async fn shell_fragment(State(state): State<AppState>, axum::extract::Query(
         "lists" => "lists",
         "recurring" => "recurring",
         "notes" => "notes",
+        "calendar" => "calendar",
         _ => "dashboard",
     };
     let mut shell = Shell::new(nav, &state.store.load_all(), state.clock.today());

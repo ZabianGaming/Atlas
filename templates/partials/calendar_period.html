@@ -1,0 +1,79 @@
+{% import "macros.html" as m %}
+{% if !vm.errors.is_empty() %}
+<section class="panel error">
+  <h2 class="panel-head">{% call m::ic("triangle-alert", "red") %}Calendar file problems</h2>
+  <ul>{% for error in vm.errors %}<li>{{ error.rel_path }} — {{ error.message }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="panel calendar-page" aria-labelledby="calendar-period-title">
+  <div class="calendar-toolbar">
+    <div class="calendar-period-nav">
+      <div class="calendar-arrows">
+        {% if let Some(previous) = vm.previous %}<a class="btn" href="{{ previous }}" aria-label="Previous {{ vm.unit }}">{% call m::ic("chevron-left", "sm") %}</a>{% endif %}
+        {% if let Some(next) = vm.next %}<a class="btn" href="{{ next }}" aria-label="Next {{ vm.unit }}">{% call m::ic("chevron-right", "sm") %}</a>{% endif %}
+      </div>
+      <h2 id="calendar-period-title">{{ vm.title }}</h2>
+      <a class="btn" href="{{ vm.today_url }}">Today</a>
+    </div>
+    <div class="calendar-actions">
+      <nav class="calendar-views" aria-label="Calendar view">
+        <a class="btn" href="{{ vm.month_url }}"{% if !vm.week %} aria-current="page"{% endif %}>Month</a>
+        <a class="btn" href="{{ vm.week_url }}"{% if vm.week %} aria-current="page"{% endif %}>Week</a>
+      </nav>
+      <a class="btn primary" href="{{ vm.add_url }}">{% call m::ic("plus", "sm") %}Add event</a>
+    </div>
+  </div>
+  {% if vm.week %}
+  <div class="calendar-week">
+    {% for day in vm.days %}
+    <section class="calendar-agenda-day" id="day-{{ day.date }}">
+      <div class="calendar-agenda-heading">
+        <h3><time datetime="{{ day.date }}"{% if day.current %} aria-current="date"{% endif %}>{{ day.label }}</time></h3>
+        {% if let Some(url) = day.add_url %}<a class="btn icon" href="{{ url }}" aria-label="Add event on {{ day.label }}">{% call m::ic("plus", "sm") %}</a>{% endif %}
+      </div>
+      {% if day.events.is_empty() %}
+      <p class="calendar-no-events muted">No events</p>
+      {% else %}
+      <ul class="calendar-event-list">
+        {% for event in day.events %}
+        <li><a class="calendar-agenda-event" href="{{ event.href }}">
+          <span class="calendar-event-time">{{ event.time }}</span>
+          <span><strong>{{ event.title }}</strong>{% if let Some(location) = event.location %}<span class="calendar-event-location">{{ location }}</span>{% endif %}</span>
+        </a></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="calendar-scroll" role="region" aria-label="Month grid" tabindex="0">
+    <table class="calendar-month" aria-labelledby="calendar-period-title">
+      <thead><tr><th scope="col">Sun</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th></tr></thead>
+      <tbody>
+      {% for week in vm.weeks() %}
+      <tr>
+        {% for day in week %}
+        <td class="calendar-cell{% if day.outside %} calendar-outside{% endif %}{% if day.current %} calendar-today{% endif %}">
+          <a class="calendar-day-link" href="{{ day.week_url }}" aria-label="View week for {{ day.label }}" title="View week for {{ day.label }}">
+            <time datetime="{{ day.date }}"{% if day.current %} aria-current="date"{% endif %}>{{ day.number }}</time>
+          </a>
+          {% if !day.events.is_empty() %}
+          <ul class="calendar-event-list">
+            {% for event in day.events %}
+            <li><a class="calendar-month-event" href="{{ event.href }}" title="{{ event.time }} · {{ event.title }}">
+              <span class="calendar-event-time">{{ event.time }}</span><span class="calendar-event-name">{{ event.title }}</span>
+            </a></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          {% if day.more > 0 %}<a class="calendar-more" href="{{ day.week_url }}" aria-label="View {{ day.more }} more events for {{ day.label }}">+{{ day.more }} more</a>{% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>

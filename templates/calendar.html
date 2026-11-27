@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Calendar · Atlas{% endblock %}
+{% block heading %}Calendar{% endblock %}
+{% block content %}
+<div id="calendar-period" hx-get="{{ refresh_url }}" hx-trigger="atlas:changed from:body" hx-swap="innerHTML">
+  {% include "partials/calendar_period.html" %}
+</div>
+{% endblock %}

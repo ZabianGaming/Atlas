@@ -90,7 +90,7 @@
   </section>
 
   <section class="panel span-5">
-    <h2 class="panel-head">{% call m::ic("calendar", "blue") %}Calendar &amp; Upcoming</h2>
+    <h2 class="panel-head">{% call m::ic("calendar", "blue") %}Calendar &amp; Upcoming<span class="spacer"></span><a class="link" href="/calendar">View calendar {% call m::ic("arrow-right", "sm") %}</a></h2>
     <div id="cal">{% let cal = vm.calendar %}{% include "partials/calendar.html" %}</div>
   </section>
 

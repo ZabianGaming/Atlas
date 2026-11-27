@@ -3,6 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -10,6 +11,9 @@ use serde::Deserialize;
 use crate::frontmatter;
 use crate::model::{Kind, LoadError, NewRecurring, RecurringItem, Snapshot};
 use crate::recurrence::Schedule;
+
+mod calendar;
+pub use calendar::{CalendarEntry, EventRef};
 
 const README: &str = include_str!("../data_templates/README.md");
 const SEED: &[(&str, &str)] = &[
@@ -44,11 +48,12 @@ struct RawRecurring {
 
 pub struct Store {
     root: PathBuf,
+    calendar_lock: RwLock<()>,
 }
 
 impl Store {
     pub fn new(root: PathBuf) -> Store {
-        Store { root }
+        Store { root, calendar_lock: RwLock::new(()) }
     }
 
     pub fn root(&self) -> &Path {
@@ -96,17 +101,9 @@ impl Store {
                 Err(message) => snap.errors.push(LoadError { rel_path, message }),
             }
         }
-        for (rel_path, path) in scan_md(&self.root, "calendar", &mut snap.errors) {
-            match fs::read_to_string(&path) {
-                Ok(text) => {
-                    let (events, errors) = crate::events::parse_calendar(&text);
-                    snap.events.extend(events);
-                    snap.errors.extend(errors.into_iter().map(|message| LoadError { rel_path: rel_path.clone(), message }));
-                }
-                Err(e) => snap.errors.push(LoadError { rel_path, message: format!("can't read file: {e}") }),
-            }
-        }
-        snap.events.sort_by(|a, b| (a.date, a.time).cmp(&(b.date, b.time)));
+        let (calendar, calendar_errors) = self.load_calendar();
+        snap.events = calendar.into_iter().map(|entry| entry.event).collect();
+        snap.errors.extend(calendar_errors);
         let (notes, note_problems) = crate::notes::scan_notes(&self.root);
         snap.notes = notes;
         snap.errors.extend(note_problems);
@@ -161,24 +158,7 @@ impl Store {
 
     /// Add an event to `calendar/<year>.md` (created on first use).
     pub fn add_event(&self, e: &crate::events::NewEvent) -> Result<(), StoreError> {
-        if e.title.trim().is_empty() {
-            return Err(StoreError::Invalid("event title is required".into()));
-        }
-        let dir = self.root.join("calendar");
-        fs::create_dir_all(&dir)?;
-        let path = dir.join(format!("{}.md", e.date.format("%Y")));
-        let text = match fs::read_to_string(&path) {
-            Ok(t) => t,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => format!("# {} calendar\n\n", e.date.format("%Y")),
-            Err(err) => {
-                return Err(StoreError::Invalid(format!(
-                    "calendar/{}.md can't be read ({err}); fix or re-save it as UTF-8 first",
-                    e.date.format("%Y")
-                )))
-            }
-        };
-        write_atomic(&path, &crate::events::add_event(&text, e))?;
-        Ok(())
+        self.create_event(&crate::events::Event::from(e))
     }
 
     /// The `inbox` list, created on first use.

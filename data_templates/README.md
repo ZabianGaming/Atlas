@@ -138,5 +138,7 @@ One event per line, any other lines (headings, notes) are ignored:
 
 - Date `YYYY-MM-DD`, optional 24h time `HH:MM`, then `| title`, then optional `| key: value` fields
   (`location`, `remind: Nd`).
+- The Calendar page has month and week views and lets you add, edit, or delete events. Changing an
+  event's year moves it to the destination year file.
 - Quick Add: `event: fri 3pm Peds checkup`, `event: 12/3 9:30 Dentist`, `event: tomorrow Call HR`,
   `event: dec 24 Dinner` (also `appt:`). Events show as blue dots on the dashboard calendar.

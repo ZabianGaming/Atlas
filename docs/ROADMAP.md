@@ -13,7 +13,7 @@ feature ships or the priorities change.
 | 2. Dashboard + Recurring | Done |
 | 3. Lists + Quick Add | Done |
 | 4. Notes | Done |
-| 5. Calendar | Partial: events, dashboard calendar panel and `event:` Quick Add are done; there is no full Calendar page yet |
+| 5. Calendar | Done. Month and week views, event editing, the dashboard calendar and `event:` Quick Add. |
 | 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
 
 Also done: a root `atlas.exe` rebuilt by `scripts/build-exe.ps1`, which hot-restarts a running
@@ -27,11 +27,9 @@ from the sidebar and allow browser notifications. Atlas checks while a window is
 
 ## Next steps, in priority order
 
-1. **Full Calendar page.** Month and week views, plus adding, editing and deleting events from the
-   UI. Finishes phase 5.
-2. **Finance / Insights.** Spending charts (pie/donut and trends) built from recurring `amount`
+1. **Finance / Insights.** Spending charts (pie/donut and trends) built from recurring `amount`
    fields and the check-off log in `log/*.jsonl` (spec §10).
-3. **Phone capture.** Bind to the Tailscale interface, add a token and a mobile-friendly capture
+2. **Phone capture.** Bind to the Tailscale interface, add a token and a mobile-friendly capture
    page (spec §10). No data model change.
 
 Later polish (phase 6): a system-tray icon (open / quit), then visual polish against
@@ -60,9 +58,11 @@ Known, accepted for now, and low risk. Fix them opportunistically or when the ar
 
 **Calendar**
 - The dashboard calendar jumps back to the current month on every refresh.
+- A process interruption between the two writes of a year-to-year move can leave the event in
+  both year files.
 
 **Storage and server**
-- Read-modify-write has no lock: two edits to the same file at the same instant can lose one.
+- Outside Calendar, read-modify-write has no lock and simultaneous edits can lose one update.
 - Writes are atomic (temp file + rename) but not fsynced.
 - A non-htmx request that fails validation gets a bare 422 rather than a page.
 - Two launches at nearly the same moment can race the single-instance check.

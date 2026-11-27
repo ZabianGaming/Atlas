@@ -21,6 +21,18 @@ pub struct NewEvent {
     pub title: String,
 }
 
+impl From<&NewEvent> for Event {
+    fn from(event: &NewEvent) -> Self {
+        Self {
+            date: event.date,
+            time: event.time,
+            title: event.title.replace('|', "/").split_whitespace().collect::<Vec<_>>().join(" "),
+            location: None,
+            remind_days: 1,
+        }
+    }
+}
+
 fn bullet(line: &str) -> Option<&str> {
     let t = line.trim();
     t.strip_prefix("- ").or_else(|| t.strip_prefix("* "))
@@ -34,6 +46,11 @@ fn parse_hm(s: &str) -> Option<NaiveTime> {
 /// Parse a calendar file. Lines that aren't `- <date> …` bullets are ignored;
 /// date-looking bullets that don't parse are reported as `line N: …`.
 pub fn parse_calendar(text: &str) -> (Vec<Event>, Vec<String>) {
+    let (entries, errors) = parse_calendar_lines(text);
+    (entries.into_iter().map(|(_, event)| event).collect(), errors)
+}
+
+pub(crate) fn parse_calendar_lines(text: &str) -> (Vec<(usize, Event)>, Vec<String>) {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut events = Vec::new();
     let mut errors = Vec::new();
@@ -76,7 +93,7 @@ pub fn parse_calendar(text: &str) -> (Vec<Event>, Vec<String>) {
                 }
             }
         }
-        events.push(Event { date, time, title, location, remind_days });
+        events.push((n, Event { date, time, title, location, remind_days }));
     }
     (events, errors)
 }
@@ -91,10 +108,42 @@ fn event_key(line: &str) -> Option<(NaiveDate, Option<NaiveTime>)> {
 
 /// Insert an event line in date/time order (all-day events first on a day).
 pub fn add_event(text: &str, e: &NewEvent) -> String {
-    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let title = e.title.replace('|', "/").split_whitespace().collect::<Vec<_>>().join(" ");
+    let e = Event::from(e);
+    insert_event_line(text, &e, &format_event_line(&e, None))
+}
+
+pub(crate) fn format_event_line(e: &Event, previous: Option<(&Event, &str)>) -> String {
     let time = e.time.map(|t| format!(" {}", t.format("%H:%M"))).unwrap_or_default();
-    let new_line = format!("- {}{time} | {title}{nl}", e.date);
+    let prefix = previous.map_or("- ", |(_, line)| {
+        let start = line.len() - line.trim_start().len();
+        &line[..start + 2]
+    });
+    let mut line = format!("{prefix}{}{time} | {}", e.date, e.title);
+    if let Some((old, raw)) = previous {
+        for field in raw.split('|').skip(2) {
+            let key = field.split_once(':').map_or("", |(key, _)| key.trim());
+            if (key.eq_ignore_ascii_case("location") && old.location != e.location)
+                || (key.eq_ignore_ascii_case("remind") && old.remind_days != e.remind_days)
+            {
+                continue;
+            }
+            line.push_str(" | ");
+            line.push_str(field.trim());
+        }
+    }
+    if let Some(location) = e.location.as_ref().filter(|_| previous.is_none_or(|(old, _)| old.location != e.location)) {
+        line.push_str(&format!(" | location: {location}"));
+    }
+    if e.remind_days != 1 && previous.is_none_or(|(old, _)| old.remind_days != e.remind_days) {
+        line.push_str(&format!(" | remind: {}d", e.remind_days));
+    }
+    line
+}
+
+pub(crate) fn insert_event_line(text: &str, e: &Event, line: &str) -> String {
+    let (bom, text) = split_bom(text);
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let new_line = format!("{line}{nl}");
     let key = (e.date, e.time);
     let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
     let pos = lines.iter().position(|l| event_key(l).is_some_and(|k| k > key));
@@ -109,7 +158,34 @@ pub fn add_event(text: &str, e: &NewEvent) -> String {
             lines.push(new_line);
         }
     }
-    lines.concat()
+    format!("{bom}{}", lines.concat())
+}
+
+fn split_bom(text: &str) -> (&str, &str) {
+    text.strip_prefix('\u{feff}').map_or(("", text), |body| ("\u{feff}", body))
+}
+
+pub(crate) fn raw_event_line(text: &str, line: usize) -> Option<&str> {
+    split_bom(text).1.lines().nth(line.checked_sub(1)?)
+}
+
+/// The caller checks that the numbered line is the event it wants to change.
+pub(crate) fn replace_event_line(text: &str, line: usize, replacement: Option<&str>) -> String {
+    let (bom, body) = split_bom(text);
+    let mut result = String::from(bom);
+    for (index, original) in body.split_inclusive('\n').enumerate() {
+        if index + 1 != line {
+            result.push_str(original);
+        } else if let Some(new) = replacement {
+            result.push_str(new);
+            if original.ends_with("\r\n") {
+                result.push_str("\r\n");
+            } else if original.ends_with('\n') {
+                result.push('\n');
+            }
+        }
+    }
+    result
 }
 
 // ---------- Quick add: "event: fri 3pm Peds checkup" ----------
