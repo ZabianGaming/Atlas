@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/assets/app.css">
   <script src="/assets/htmx.min.js" defer></script>
   <script src="/assets/app.js" defer></script>
+  <script src="/assets/daily-summary.js" defer></script>
 </head>
 <body>
 <div class="app">
@@ -18,6 +19,12 @@
       <span><div class="brand-name">Atlas</div><div class="brand-sub">Life · Home · Finances</div></span>
     </a>
     {% include "partials/shell_nav.html" %}
+    <div class="daily-summary" id="daily-summary" hidden>
+      <button class="btn outline" type="button" aria-describedby="daily-summary-status">
+        {% call m::ic("bell", "sm") %}<span>Enable daily summary</span>
+      </button>
+      <p id="daily-summary-status" class="muted" role="status"></p>
+    </div>
     <div class="sidebar-foot">Data lives in plain files in <span class="mono">data/</span></div>
   </aside>
   <main class="main">

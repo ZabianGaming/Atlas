@@ -376,10 +376,18 @@ pub struct GlanceRow {
 }
 
 /// Overdue recurring items plus overdue (open, past-due) list items.
+pub fn overdue_titles(snap: &Snapshot, today: NaiveDate) -> impl Iterator<Item = &str> {
+    let recurring = snap.recurring.iter()
+        .filter(move |item| evaluate_item(item, today).status == Status::Overdue)
+        .map(|item| item.title.as_str());
+    let lists = snap.lists.iter()
+        .flat_map(move |list| list.overdue_items(today))
+        .map(|item| item.text.as_str());
+    recurring.chain(lists)
+}
+
 pub fn overdue_total(snap: &Snapshot, today: NaiveDate) -> usize {
-    let recurring = snap.recurring.iter().filter(|i| evaluate_item(i, today).status == Status::Overdue).count();
-    let lists: usize = snap.lists.iter().map(|l| l.overdue(today)).sum();
-    recurring + lists
+    overdue_titles(snap, today).count()
 }
 
 pub fn glance(snap: &Snapshot, today: NaiveDate) -> Vec<GlanceRow> {

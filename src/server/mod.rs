@@ -89,6 +89,7 @@ impl AppState {
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(dashboard::index))
+        .route("/daily-summary", get(dashboard::daily_summary))
         .route("/fragments/dashboard", get(dashboard::fragment))
         .route("/fragments/calendar", get(dashboard::calendar_fragment))
         .route("/fragments/shell", get(dashboard::shell_fragment))

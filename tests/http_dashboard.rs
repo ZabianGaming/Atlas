@@ -40,6 +40,49 @@ async fn empty_state_says_all_clear() {
 }
 
 #[tokio::test]
+async fn daily_summary_lists_only_overdue_items_and_caps_titles() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    let dashboard = body_string(get(&st, "/").await).await;
+    assert!(dashboard.contains("id=\"daily-summary\""));
+    assert!(dashboard.contains("src=\"/assets/daily-summary.js\""));
+    let script = get(&st, "/assets/daily-summary.js").await;
+    assert_eq!(script.status(), StatusCode::OK);
+    assert!(body_string(script).await.contains("/daily-summary"));
+    let empty = body_string(get(&st, "/daily-summary").await).await;
+    let empty: serde_json::Value = serde_json::from_str(&empty).unwrap();
+    assert_eq!(empty, serde_json::json!({"date": "2026-11-25", "total": 0, "titles": []}));
+
+    put(t.path(), "recurring/overdue.md", "---\ntitle: Overdue reminder\nschedule: once 2026-11-22\n---\n");
+    put(t.path(), "recurring/snoozed.md", "---\ntitle: Snoozed reminder\nschedule: once 2026-11-22\nsnooze_until: 2026-11-27\n---\n");
+    put(
+        t.path(),
+        "lists/tasks.md",
+        concat!(
+            "- [x] Completed (due 2026-11-22)\n",
+            "- [ ] Due today (due 2026-11-25)\n",
+            "- [ ] First task (due 2026-11-23)\n",
+            "- [ ] Second task (due 2026-11-24)\n",
+            "## Done\n",
+            "- [x] Archived (due 2026-11-23)\n",
+            "- [ ] Reopened (due 2026-11-24)\n",
+        ),
+    );
+    let response = get(&st, "/daily-summary").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let summary: serde_json::Value = serde_json::from_str(&body_string(response).await).unwrap();
+    assert_eq!(
+        summary,
+        serde_json::json!({
+            "date": "2026-11-25",
+            "total": 4,
+            "titles": ["Overdue reminder", "First task", "Second task"]
+        })
+    );
+}
+
+#[tokio::test]
 async fn bad_file_shown_not_fatal() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());

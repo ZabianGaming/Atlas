@@ -2,13 +2,13 @@
 
 use askama::Template;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use axum::Form;
+use axum::{Form, Json};
 use chrono::NaiveDate;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
-use super::panels::{calendar, CalendarVm};
+use super::panels::{calendar, overdue_titles, CalendarVm};
 use super::views::{build_dashboard, DashboardVm, Shell};
 use super::AppState;
 use crate::store::StoreError;
@@ -73,6 +73,26 @@ pub async fn index(State(state): State<AppState>) -> Response {
 pub async fn fragment(State(state): State<AppState>) -> Response {
     let vm = build_dashboard(&state.store.load_all(), state.clock.today());
     render(&DashboardFragment { vm })
+}
+
+#[derive(Serialize)]
+struct DailySummary<'a> {
+    date: NaiveDate,
+    total: usize,
+    titles: Vec<&'a str>,
+}
+
+pub async fn daily_summary(State(state): State<AppState>) -> Response {
+    let date = state.clock.today();
+    let snap = state.store.load_all();
+    let mut overdue = overdue_titles(&snap, date);
+    let titles: Vec<_> = overdue.by_ref().take(3).collect();
+    let total = titles.len() + overdue.count();
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(DailySummary { date, total, titles }),
+    )
+        .into_response()
 }
 
 #[derive(Template)]

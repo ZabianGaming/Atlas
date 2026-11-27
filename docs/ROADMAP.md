@@ -14,7 +14,7 @@ feature ships or the priorities change.
 | 3. Lists + Quick Add | Done |
 | 4. Notes | Done |
 | 5. Calendar | Partial: events, dashboard calendar panel and `event:` Quick Add are done; there is no full Calendar page yet |
-| 6. Polish | Not started |
+| 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
 
 Also done: a root `atlas.exe` rebuilt by `scripts/build-exe.ps1`, which hot-restarts a running
 instance, and the open window reloads itself on a new build.
@@ -22,15 +22,16 @@ instance, and the open window reloads itself on a new build.
 Launch at login is available through the opt-in
 [`scripts/launch-at-login.ps1` workflow](superpowers/plans/2026-11-26-atlas-launch-at-login.md).
 
+Enable the [daily overdue summary](superpowers/plans/2026-11-26-atlas-daily-summary.md)
+from the sidebar and allow browser notifications. Atlas checks while a window is open.
+
 ## Next steps, in priority order
 
-1. **Daily summary notification.** One notification per day listing overdue items, opt-in and
-   easy to turn off (spec §8). No other notifications.
-2. **Full Calendar page.** Month and week views, plus adding, editing and deleting events from the
+1. **Full Calendar page.** Month and week views, plus adding, editing and deleting events from the
    UI. Finishes phase 5.
-3. **Finance / Insights.** Spending charts (pie/donut and trends) built from recurring `amount`
+2. **Finance / Insights.** Spending charts (pie/donut and trends) built from recurring `amount`
    fields and the check-off log in `log/*.jsonl` (spec §10).
-4. **Phone capture.** Bind to the Tailscale interface, add a token and a mobile-friendly capture
+3. **Phone capture.** Bind to the Tailscale interface, add a token and a mobile-friendly capture
    page (spec §10). No data model change.
 
 Later polish (phase 6): a system-tray icon (open / quit), then visual polish against

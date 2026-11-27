@@ -53,7 +53,11 @@ impl List {
     }
 
     pub fn overdue(&self, today: NaiveDate) -> usize {
-        self.open().filter(|i| i.due.is_some_and(|d| d < today)).count()
+        self.overdue_items(today).count()
+    }
+
+    pub fn overdue_items(&self, today: NaiveDate) -> impl Iterator<Item = &ListItem> {
+        self.open().filter(move |i| i.due.is_some_and(|d| d < today))
     }
 }
 
