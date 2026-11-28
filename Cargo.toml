@@ -36,3 +36,6 @@ pulldown-cmark = { version = "0.12", default-features = false, features = ["html
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+
+[profile.dev]
+debug = "line-tables-only"

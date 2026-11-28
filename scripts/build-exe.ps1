@@ -10,11 +10,12 @@
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+$target = Join-Path $root 'target'
 
-cargo build --release
+cargo build --release --target-dir $target
 if ($LASTEXITCODE -ne 0) { throw "cargo build --release failed; nothing was changed" }
 
-$built = Join-Path $root 'target\release\atlas.exe'
+$built = Join-Path $target 'release\atlas.exe'
 $exe = Join-Path $root 'atlas.exe'
 $staged = "$exe.new"
 $old = "$exe.old"
