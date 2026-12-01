@@ -138,14 +138,6 @@ document.addEventListener("htmx:afterSwap", function (event) {
   });
 });
 
-document.addEventListener("dblclick", function (event) {
-  const day = event.target.closest("[data-add-event]");
-  if (!day) return;
-  const control = event.target.closest("a, button");
-  if (control && control !== day) return;
-  window.location.assign(day.dataset.addEvent);
-});
-
 // Quick add: Ctrl+K (or Cmd+K) focuses the input from anywhere on the dashboard.
 document.addEventListener("keydown", function (evt) {
   if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "k") {

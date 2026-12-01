@@ -28,7 +28,7 @@
       <h3 class="up-title">{{ cal.agenda_label }}</h3>
       {% if let Some(date) = cal.selected %}
       <div class="cal-agenda-actions">
-        <a class="btn icon" href="/calendar/new?dashboard=true&amp;date={{ date }}" aria-label="Add event" title="Add event">{% call m::ic("plus", "sm") %}</a>
+        <a class="btn icon" data-event-dialog href="/calendar/new?dashboard=true&amp;date={{ date }}" aria-label="Add event" title="Add event">{% call m::ic("plus", "sm") %}</a>
         <button type="button" class="cal-upcoming-button" hx-get="/fragments/calendar?month={{ cal.month }}" hx-target="#cal-agenda-content" hx-select="#cal-agenda-content" hx-swap="outerHTML" hx-sync="#dash:replace">Upcoming</button>
       </div>
       {% endif %}

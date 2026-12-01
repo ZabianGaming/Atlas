@@ -20,7 +20,7 @@
         <a class="btn" href="{{ vm.month_url }}"{% if !vm.week %} aria-current="page"{% endif %}>Month</a>
         <a class="btn" href="{{ vm.week_url }}"{% if vm.week %} aria-current="page"{% endif %}>Week</a>
       </nav>
-      <a class="btn primary" href="{{ vm.add_url }}">{% call m::ic("plus", "sm") %}Add event</a>
+      <a class="btn primary" data-event-dialog href="{{ vm.add_url }}">{% call m::ic("plus", "sm") %}Add event</a>
     </div>
   </div>
   {% if vm.week %}
@@ -29,7 +29,7 @@
     <section class="calendar-agenda-day" id="day-{{ day.date }}"{% if let Some(url) = day.add_url %} data-add-event="{{ url }}"{% endif %}>
       <div class="calendar-agenda-heading">
         <h3><time datetime="{{ day.date }}"{% if day.add_url.is_some() %} title="Double-click to add an event"{% endif %}{% if day.current %} aria-current="date"{% endif %}>{{ day.label }}</time></h3>
-        {% if let Some(url) = day.add_url %}<a class="btn icon" href="{{ url }}" aria-label="Add event on {{ day.label }}">{% call m::ic("plus", "sm") %}</a>{% endif %}
+        {% if let Some(url) = day.add_url %}<a class="btn icon" data-event-dialog href="{{ url }}" aria-label="Add event on {{ day.label }}">{% call m::ic("plus", "sm") %}</a>{% endif %}
       </div>
       {% if day.events.is_empty() %}
       <p class="calendar-no-events muted">No events</p>
@@ -57,7 +57,7 @@
         <td class="calendar-cell{% if day.outside %} calendar-outside{% endif %}{% if day.current %} calendar-today{% endif %}"{% if let Some(url) = day.add_url %} data-add-event="{{ url }}"{% endif %}>
           <div class="calendar-cell-head">
             <time class="calendar-date" datetime="{{ day.date }}"{% if day.add_url.is_some() %} title="Double-click to add an event"{% endif %}{% if day.current %} aria-current="date"{% endif %}>{{ day.number }}</time>
-            {% if let Some(url) = day.add_url %}<a class="btn icon calendar-cell-add" href="{{ url }}" aria-label="Add event on {{ day.label }}" title="Add event">{% call m::ic("plus", "sm") %}</a>{% endif %}
+            {% if let Some(url) = day.add_url %}<a class="btn icon calendar-cell-add" data-event-dialog href="{{ url }}" aria-label="Add event on {{ day.label }}" title="Add event">{% call m::ic("plus", "sm") %}</a>{% endif %}
           </div>
           {% if !day.events.is_empty() %}
           <ul class="calendar-event-list">

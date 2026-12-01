@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/assets/app.css">
   <script src="/assets/htmx.min.js" defer></script>
   <script src="/assets/app.js" defer></script>
+  <script src="/assets/event-dialog.js" defer></script>
   <script src="/assets/daily-summary.js" defer></script>
   {% block scripts %}{% endblock %}
 </head>
@@ -39,6 +40,16 @@
     {% block content %}{% endblock %}
   </main>
 </div>
+<dialog id="event-dialog" class="event-dialog" aria-labelledby="event-dialog-title">
+  <div class="panel calendar-editor">
+    <header class="event-dialog-header">
+      <h2 id="event-dialog-title">Add event</h2>
+      <button class="btn icon" type="button" data-event-dismiss aria-label="Close Add Event"><span aria-hidden="true">&times;</span></button>
+    </header>
+    <p id="event-dialog-status" role="status" hidden></p>
+    <div id="event-dialog-content"></div>
+  </div>
+</dialog>
 <div id="toasts" aria-live="polite"></div>
 <div hx-get="/fragments/shell?nav={{ shell.nav }}" hx-trigger="atlas:changed from:body" hx-swap="none" hidden></div>
 </body>

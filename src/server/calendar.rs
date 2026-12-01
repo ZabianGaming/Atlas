@@ -19,6 +19,7 @@ use crate::store::{CalendarEntry, EventRef, StoreError};
 #[serde(default)]
 pub struct CalendarQuery {
     dashboard: bool,
+    dialog: bool,
     view: String,
     date: String,
     file: String,
@@ -372,11 +373,22 @@ impl FormMode {
 struct FormPage {
     shell: Shell,
     heading: &'static str,
+    confirm: bool,
+    editor: EventEditor,
+}
+
+#[derive(Template)]
+#[template(path = "partials/calendar_event_editor.html")]
+struct EventDialog {
+    editor: EventEditor,
+}
+
+struct EventEditor {
     form: EventForm,
     action: Option<String>,
     delete_url: Option<String>,
     back_url: String,
-    confirm: bool,
+    in_dialog: bool,
     error: Option<String>,
 }
 
@@ -391,6 +403,7 @@ fn form_page(
     let period = query.period(today);
     let source = query.source().ok();
     let from_dashboard = query.dashboard && matches!(mode, FormMode::New);
+    let in_dialog = query.dialog && matches!(mode, FormMode::New);
     let (status, message, can_save) = match error {
         None => (StatusCode::OK, None, true),
         Some(StoreError::Conflict) => (
@@ -413,23 +426,31 @@ fn form_page(
             .as_ref()
             .map(|source| period.event_url(mode.path(), source)),
         (_, false) => None,
-    };
+    }.map(|url| if in_dialog { format!("{url}&dialog=true") } else { url });
     let delete_url = match (mode, &source, can_save) {
         (FormMode::Edit, Some(source), true) => {
             Some(period.event_url(FormMode::Delete.path(), source))
         }
         _ => None,
     };
-    let response = render(&FormPage {
-        shell: Shell::new("calendar", &state.store.load_all(), today),
-        heading: mode.heading(),
+    let editor = EventEditor {
         form,
         action,
         delete_url,
         back_url: if from_dashboard { format!("/?date={}#cal", period.anchor) } else { period.url("/calendar") },
-        confirm: matches!(mode, FormMode::Delete),
+        in_dialog,
         error: message,
-    });
+    };
+    let response = if in_dialog {
+        render(&EventDialog { editor })
+    } else {
+        render(&FormPage {
+            shell: Shell::new("calendar", &state.store.load_all(), today),
+            heading: mode.heading(),
+            confirm: matches!(mode, FormMode::Delete),
+            editor,
+        })
+    };
     if status.is_success() {
         response
     } else {
@@ -486,6 +507,9 @@ fn save(state: &AppState, query: &CalendarQuery, mode: FormMode, form: EventForm
     match result {
         Ok(date) => {
             state.notify_changed();
+            if query.dialog && matches!(mode, FormMode::New) {
+                return StatusCode::NO_CONTENT.into_response();
+            }
             if query.dashboard && matches!(mode, FormMode::New) {
                 return Redirect::to(&format!("/?date={date}#cal")).into_response();
             }

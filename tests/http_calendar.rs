@@ -3,6 +3,28 @@ mod common;
 use axum::http::{header, StatusCode};
 use common::*;
 
+#[tokio::test]
+async fn add_event_dialog_validates_and_saves_without_redirecting() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state(dir.path());
+    let url = "/calendar/new?dashboard=true&date=2026-11-25&dialog=true";
+    let form = body_string(get(&state, url).await).await;
+    assert!(form.contains("value=\"2026-11-25\""));
+    assert!(form.contains("dialog=true") && form.contains("data-event-dismiss"));
+    assert!(!form.contains("<html"));
+
+    let invalid = post_form(&state, url, "title=Keep+this+title&date=2026-02-30").await;
+    assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let invalid_form = body_string(invalid).await;
+    assert!(invalid_form.contains("Enter a valid date."));
+    assert!(invalid_form.contains("value=\"Keep this title\"") && !invalid_form.contains("<html"));
+
+    let saved = post_form(&state, url, "title=Appointment&date=2026-11-25").await;
+    assert_eq!(saved.status(), StatusCode::NO_CONTENT);
+    assert!(saved.headers().get(header::LOCATION).is_none());
+    assert!(read(dir.path(), "calendar/2026.md").contains("2026-11-25 | Appointment"));
+}
+
 fn link(html: &str, prefix: &str, query_part: &str) -> String {
     html.split('"')
         .find(|part| part.starts_with(prefix) && part.contains(query_part))

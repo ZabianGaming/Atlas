@@ -13,7 +13,7 @@ feature ships or the priorities change.
 | 2. Dashboard + Recurring | Done. Dashboard tiles reflow with the window and can be reordered per browser profile. |
 | 3. Lists + Quick Add | Done |
 | 4. Notes | Done |
-| 5. Calendar | Done. Month and week views, dashboard day details, double-click to add events, and `event:` Quick Add. |
+| 5. Calendar | Done. Month and week views, dashboard day details, an Add Event dialog, and `event:` Quick Add. |
 | 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
 
 Also done: a root `atlas.exe` rebuilt by `scripts/build-exe.ps1`, which hot-restarts a running

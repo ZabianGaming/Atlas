@@ -3,53 +3,19 @@
 {% block heading %}{{ heading }}{% endblock %}
 {% block content %}
 <section class="panel calendar-editor">
-  {% if let Some(message) = error %}<p class="calendar-form-error" role="alert">{{ message }}</p>{% endif %}
   {% if confirm %}
-    {% if let Some(url) = action %}
-    <p>Delete <strong>{{ form.title }}</strong> on <time datetime="{{ form.date }}">{{ form.date }}</time>?</p>
+    {% if let Some(message) = editor.error %}<p class="calendar-form-error" role="alert">{{ message }}</p>{% endif %}
+    {% if let Some(url) = editor.action %}
+    <p>Delete <strong>{{ editor.form.title }}</strong> on <time datetime="{{ editor.form.date }}">{{ editor.form.date }}</time>?</p>
     <form method="post" action="{{ url }}" class="form-actions">
       <button class="danger" type="submit">Delete event</button>
-      <a class="btn" href="{{ back_url }}">Cancel</a>
+      <a class="btn" href="{{ editor.back_url }}">Cancel</a>
     </form>
     {% else %}
-    <a class="btn" href="{{ back_url }}">Back to calendar</a>
+    <a class="btn" href="{{ editor.back_url }}">Back to calendar</a>
     {% endif %}
   {% else %}
-    <form class="form" method="post"{% if let Some(url) = action %} action="{{ url }}"{% endif %}>
-      <div class="field">
-        <label for="event-title">Title</label>
-        <input id="event-title" name="title" value="{{ form.title }}" required{% if error.is_none() %} autofocus{% endif %}>
-      </div>
-      <div class="field-row calendar-form-row">
-        <div class="field">
-          <label for="event-date">Date</label>
-          <input id="event-date" name="date" type="date" value="{{ form.date }}" max="9999-12-31" required>
-        </div>
-        <div class="field">
-          <label for="event-time">Time</label>
-          <input id="event-time" name="time" type="time" value="{{ form.time }}" aria-describedby="event-time-help">
-          <div id="event-time-help" class="help">Leave blank for an all-day event.</div>
-        </div>
-      </div>
-      <div class="field">
-        <label for="event-location">Location (optional)</label>
-        <input id="event-location" name="location" value="{{ form.location }}">
-      </div>
-      <div class="field">
-        <label for="event-remind">Reminder lead (days)</label>
-        <input id="event-remind" name="remind" type="number" value="{{ form.remind }}" min="0" max="4294967295" placeholder="1" aria-describedby="event-remind-help">
-        <div id="event-remind-help" class="help">Dashboard Upcoming shows the next 7 days. Use a longer lead to show this event earlier.</div>
-      </div>
-      <div class="form-actions">
-        {% if action.is_some() %}
-        <button class="primary" type="submit">Save event</button>
-        <a class="btn" href="{{ back_url }}">Cancel</a>
-        {% else %}
-        <a class="btn" href="{{ back_url }}">Back to calendar</a>
-        {% endif %}
-        {% if let Some(url) = delete_url %}<a class="btn danger calendar-delete" href="{{ url }}">Delete event</a>{% endif %}
-      </div>
-    </form>
+    {% include "partials/calendar_event_editor.html" %}
   {% endif %}
 </section>
 {% endblock %}
