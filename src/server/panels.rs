@@ -187,6 +187,10 @@ pub struct DayCell {
     /// Number of calendar events that day (blue dots).
     pub events: usize,
     pub day: u32,
+    pub date: NaiveDate,
+    pub label: String,
+    pub selectable: bool,
+    pub is_selected: bool,
     pub in_month: bool,
     pub is_today: bool,
     pub dots: usize,
@@ -202,6 +206,9 @@ pub struct UpcomingRow {
 
 pub struct CalendarVm {
     pub label: String,
+    pub month: String,
+    pub selected: Option<NaiveDate>,
+    pub agenda_label: String,
     pub prev: String,
     pub next: String,
     pub weeks: Vec<Vec<DayCell>>,
@@ -235,8 +242,8 @@ fn target_dates(item: &RecurringItem, from: NaiveDate, to: NaiveDate) -> Vec<Nai
     out
 }
 
-/// Month grid (weeks start Sunday) with dots on target dates, plus the next 7 days.
-pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32) -> CalendarVm {
+/// Sunday-first month grid and an agenda for the selected day or upcoming items.
+pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32, selected: Option<NaiveDate>) -> CalendarVm {
     let first = month_start(year, month);
     let grid_start = add_days(first, -(first.weekday().num_days_from_sunday() as i64));
     let next_first = first.checked_add_months(chrono::Months::new(1)).unwrap_or(first);
@@ -262,27 +269,37 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32) -> Cal
         for _ in 0..7 {
             let (n, overdue) = dots.get(&day).copied().unwrap_or_default();
             let events = snap.events.iter().filter(|e| e.date == day).count().min(3);
-            week.push(DayCell { events, day: day.day(), in_month: day.month() == month, is_today: day == today, dots: n.min(3), overdue });
+            week.push(DayCell {
+                events, day: day.day(), date: day, label: day.format("%A, %B %-d, %Y").to_string(),
+                selectable: (1..=9999).contains(&day.year()), in_month: day.month() == month,
+                is_today: day == today, is_selected: selected == Some(day), dots: n.min(3), overdue,
+            });
             day = add_days(day, 1);
         }
         weeks.push(week);
     }
 
     let horizon = add_days(today, 7);
-    let mut upcoming: Vec<(NaiveDate, UpcomingRow)> = evals
+    let mut upcoming: Vec<_> = evals
         .iter()
-        .filter(|(_, e)| e.status != Status::Done)
         .filter_map(|(item, e)| {
-            let t = e.target_date.filter(|t| *t >= today && *t <= horizon)?;
-            Some((t, UpcomingRow {
+            let t = if let Some(date) = selected {
+                target_dates(item, date, date).first().copied()?
+            } else {
+                e.target_date.filter(|t| e.status != Status::Done && *t >= today && *t <= horizon)?
+            };
+            Some((t, None, UpcomingRow {
                 date_label: t.format("%a, %b %-d").to_string(),
                 title: item.title.clone(),
                 icon: item_icon(item),
-                status_class: e.status.css_class(),
+                status_class: if e.target_date == Some(t) { e.status.css_class() } else { "" },
             }))
         })
         .collect();
     let shows = |e: &&crate::events::Event| {
+        if let Some(date) = selected {
+            return e.date == date;
+        }
         let days_until = (e.date - today).num_days();
         (0..=i64::from(e.remind_days.max(7))).contains(&days_until)
     };
@@ -295,16 +312,20 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32) -> Cal
             Some(l) => format!("{} — {l}", e.title),
             None => e.title.clone(),
         };
-        upcoming.push((e.date, UpcomingRow { date_label: when, title, icon: "calendar", status_class: "event" }));
+        let sort_time = selected.and(e.time);
+        upcoming.push((e.date, sort_time, UpcomingRow { date_label: when, title, icon: "calendar", status_class: "event" }));
     }
-    upcoming.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.title.cmp(&b.1.title)));
+    upcoming.sort_by(|a, b| (a.0, a.1, &a.2.title).cmp(&(b.0, b.1, &b.2.title)));
 
     CalendarVm {
         label: first.format("%B %Y").to_string(),
+        month: ym(first),
+        selected,
+        agenda_label: selected.map_or_else(|| "Upcoming (next 7 days)".into(), |date| date.format("%a, %b %-d, %Y").to_string()),
         prev: ym(first.checked_sub_months(chrono::Months::new(1)).unwrap_or(first)),
         next: ym(next_first),
         weeks,
-        upcoming: upcoming.into_iter().map(|(_, r)| r).collect(),
+        upcoming: upcoming.into_iter().map(|(_, _, r)| r).collect(),
     }
 }
 
@@ -493,7 +514,7 @@ mod tests {
     #[test]
     fn calendar_month_grid_and_upcoming() {
         let (_t, s) = snap();
-        let c = calendar(&s, d(2026, 11, 25), 2026, 11);
+        let c = calendar(&s, d(2026, 11, 25), 2026, 11, None);
         assert_eq!(c.label, "November 2026");
         assert_eq!((c.prev.as_str(), c.next.as_str()), ("2026-10", "2026-12"));
         assert_eq!(c.weeks.len(), 5);
@@ -512,7 +533,7 @@ mod tests {
         let (_t, mut s) = snap();
         let (events, _) = crate::events::parse_calendar("- 2026-11-27 14:30 | Peds checkup | location: Clinic\n- 2026-11-27 | Pay day\n- 2027-01-01 | Far away\n");
         s.events = events;
-        let c = calendar(&s, d(2026, 11, 25), 2026, 11);
+        let c = calendar(&s, d(2026, 11, 25), 2026, 11, None);
         let fri = c.weeks.iter().flatten().find(|c| c.in_month && c.day == 27).unwrap();
         assert_eq!(fri.events, 2);
         let up: Vec<_> = c.upcoming.iter().map(|u| (u.date_label.as_str(), u.title.as_str())).collect();
@@ -529,7 +550,7 @@ mod tests {
         let (_t, mut s) = snap();
         let (events, _) = crate::events::parse_calendar("- 2026-12-05 | Passport appt | remind: 14d\n- 2026-12-06 | Haircut\n");
         s.events = events;
-        let c = calendar(&s, d(2026, 11, 25), 2026, 11);
+        let c = calendar(&s, d(2026, 11, 25), 2026, 11, None);
         assert!(c.upcoming.iter().any(|u| u.title == "Passport appt"));
         assert!(!c.upcoming.iter().any(|u| u.title == "Haircut"));
     }
@@ -537,7 +558,7 @@ mod tests {
     #[test]
     fn calendar_january_prev_wraps_year() {
         let (_t, s) = snap();
-        let c = calendar(&s, d(2026, 11, 25), 2027, 1);
+        let c = calendar(&s, d(2026, 11, 25), 2027, 1, None);
         assert_eq!((c.prev.as_str(), c.next.as_str()), ("2026-12", "2027-02"));
         assert!(c.weeks[0][0].day > 20 && !c.weeks[0][0].in_month); // Jan 1 2027 is a Friday
     }

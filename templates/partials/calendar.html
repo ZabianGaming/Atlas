@@ -1,22 +1,40 @@
 {% import "macros.html" as m %}
-<div class="cal">
+<div class="cal" data-month="{{ cal.month }}">
   <div>
     <div class="cal-nav">
-      <button class="btn" hx-get="/fragments/calendar?month={{ cal.prev }}" hx-target="#cal" aria-label="Previous month">{% call m::ic("chevron-left", "sm") %}</button>
+      <button class="btn" hx-get="/fragments/calendar?month={{ cal.prev }}" hx-target="#cal" hx-sync="#dash:replace" aria-label="Previous month">{% call m::ic("chevron-left", "sm") %}</button>
       <span>{{ cal.label }}</span>
-      <button class="btn" hx-get="/fragments/calendar?month={{ cal.next }}" hx-target="#cal" aria-label="Next month">{% call m::ic("chevron-right", "sm") %}</button>
+      <button class="btn" hx-get="/fragments/calendar?month={{ cal.next }}" hx-target="#cal" hx-sync="#dash:replace" aria-label="Next month">{% call m::ic("chevron-right", "sm") %}</button>
     </div>
     <div class="cal-grid">
       <div class="dow">S</div><div class="dow">M</div><div class="dow">T</div><div class="dow">W</div><div class="dow">T</div><div class="dow">F</div><div class="dow">S</div>
       {% for week in cal.weeks %}{% for c in week %}
-      <div class="day{% if !c.in_month %} out{% endif %}{% if c.is_today %} today{% endif %}">{{ c.day }}{% if c.dots + c.events > 0 %}<span class="dots{% if c.overdue %} overdue{% endif %}">{% for _ in 0..c.dots %}<i></i>{% endfor %}{% for _ in 0..c.events %}<i class="ev"></i>{% endfor %}</span>{% endif %}</div>
+      {% if c.selectable %}
+      <button type="button" class="day{% if !c.in_month %} out{% endif %}{% if c.is_today %} today{% endif %}"
+        aria-label="{{ c.label }}" aria-pressed="{{ c.is_selected }}"{% if c.is_today %} aria-current="date"{% endif %}
+        data-cal-date="{{ c.date }}" data-add-event="/calendar/new?dashboard=true&amp;date={{ c.date }}"
+        hx-get="/fragments/calendar?month={{ cal.month }}&amp;date={{ c.date }}" hx-target="#cal-agenda-content" hx-select="#cal-agenda-content" hx-swap="outerHTML" hx-sync="#dash:replace">
+        {{ c.day }}{% if c.dots + c.events > 0 %}<span class="dots{% if c.overdue %} overdue{% endif %}" aria-hidden="true">{% for _ in 0..c.dots %}<i></i>{% endfor %}{% for _ in 0..c.events %}<i class="ev"></i>{% endfor %}</span>{% endif %}
+      </button>
+      {% else %}
+      <span class="day out">{{ c.day }}</span>
+      {% endif %}
       {% endfor %}{% endfor %}
     </div>
   </div>
-  <div>
-    <div class="up-title">Upcoming (next 7 days)</div>
+  <div id="cal-agenda" aria-live="polite">
+  <div id="cal-agenda-content" data-selected="{% if let Some(date) = cal.selected %}{{ date }}{% endif %}">
+    <div class="cal-agenda-head">
+      <h3 class="up-title">{{ cal.agenda_label }}</h3>
+      {% if let Some(date) = cal.selected %}
+      <div class="cal-agenda-actions">
+        <a class="btn icon" href="/calendar/new?dashboard=true&amp;date={{ date }}" aria-label="Add event" title="Add event">{% call m::ic("plus", "sm") %}</a>
+        <button type="button" class="cal-upcoming-button" hx-get="/fragments/calendar?month={{ cal.month }}" hx-target="#cal-agenda-content" hx-select="#cal-agenda-content" hx-swap="outerHTML" hx-sync="#dash:replace">Upcoming</button>
+      </div>
+      {% endif %}
+    </div>
     {% if cal.upcoming.is_empty() %}
-    <div class="muted">Nothing due in the next week.</div>
+    <div class="muted">{% if cal.selected.is_some() %}No items for this day.{% else %}Nothing due in the next week.{% endif %}</div>
     {% else %}
     <div class="uplist">
       {% for u in cal.upcoming %}
@@ -24,5 +42,6 @@
       {% endfor %}
     </div>
     {% endif %}
+  </div>
   </div>
 </div>

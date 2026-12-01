@@ -18,6 +18,7 @@ use crate::store::{CalendarEntry, EventRef, StoreError};
 #[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct CalendarQuery {
+    dashboard: bool,
     view: String,
     date: String,
     file: String,
@@ -52,7 +53,7 @@ impl CalendarQuery {
     }
 }
 
-fn parse_date(input: &str) -> Option<NaiveDate> {
+pub(super) fn parse_date(input: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(input, "%Y-%m-%d")
         .ok()
         .filter(|d| supported(*d))
@@ -389,6 +390,7 @@ fn form_page(
     let today = state.clock.today();
     let period = query.period(today);
     let source = query.source().ok();
+    let from_dashboard = query.dashboard && matches!(mode, FormMode::New);
     let (status, message, can_save) = match error {
         None => (StatusCode::OK, None, true),
         Some(StoreError::Conflict) => (
@@ -404,6 +406,7 @@ fn form_page(
         }
     };
     let action = match (mode, can_save) {
+        (FormMode::New, true) if from_dashboard => Some(format!("/calendar/new?dashboard=true&date={}", period.anchor)),
         (FormMode::New, true) => Some(period.url(mode.path())),
         (FormMode::Delete, true) if form.title.is_empty() => None,
         (_, true) => source
@@ -423,7 +426,7 @@ fn form_page(
         form,
         action,
         delete_url,
-        back_url: period.url("/calendar"),
+        back_url: if from_dashboard { format!("/?date={}#cal", period.anchor) } else { period.url("/calendar") },
         confirm: matches!(mode, FormMode::Delete),
         error: message,
     });
@@ -483,6 +486,9 @@ fn save(state: &AppState, query: &CalendarQuery, mode: FormMode, form: EventForm
     match result {
         Ok(date) => {
             state.notify_changed();
+            if query.dashboard && matches!(mode, FormMode::New) {
+                return Redirect::to(&format!("/?date={date}#cal")).into_response();
+            }
             Redirect::to(&query.period(state.clock.today()).at(date).url("/calendar"))
                 .into_response()
         }

@@ -13,7 +13,7 @@ feature ships or the priorities change.
 | 2. Dashboard + Recurring | Done. Dashboard tiles reflow with the window and can be reordered per browser profile. |
 | 3. Lists + Quick Add | Done |
 | 4. Notes | Done |
-| 5. Calendar | Done. Month and week views, event editing, the dashboard calendar and `event:` Quick Add. |
+| 5. Calendar | Done. Month and week views, dashboard day details, double-click to add events, and `event:` Quick Add. |
 | 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
 
 Also done: a root `atlas.exe` rebuilt by `scripts/build-exe.ps1`, which hot-restarts a running
@@ -57,7 +57,6 @@ Known, accepted for now, and low risk. Fix them opportunistically or when the ar
 - Sort order of bills, and the precision of some labels.
 
 **Calendar**
-- The dashboard calendar jumps back to the current month on every refresh.
 - A process interruption between the two writes of a year-to-year move can leave the event in
   both year files.
 

@@ -63,15 +63,17 @@ fn unprocessable(msg: &str) -> Response {
     (StatusCode::UNPROCESSABLE_ENTITY, msg.to_string()).into_response()
 }
 
-pub async fn index(State(state): State<AppState>) -> Response {
+pub async fn index(State(state): State<AppState>, axum::extract::Query(query): axum::extract::Query<MiniCalendarQuery>) -> Response {
     let today = state.clock.today();
     let snap = state.store.load_all();
-    let vm = build_dashboard(&snap, today);
+    let vm = build_dashboard(&snap, today, query.view(&snap, today));
     render(&DashboardPage { shell: Shell::new("dashboard", &snap, today), vm })
 }
 
-pub async fn fragment(State(state): State<AppState>) -> Response {
-    let vm = build_dashboard(&state.store.load_all(), state.clock.today());
+pub async fn fragment(State(state): State<AppState>, axum::extract::Query(query): axum::extract::Query<MiniCalendarQuery>) -> Response {
+    let today = state.clock.today();
+    let snap = state.store.load_all();
+    let vm = build_dashboard(&snap, today, query.view(&snap, today));
     render(&DashboardFragment { vm })
 }
 
@@ -101,20 +103,25 @@ struct CalendarFragment {
     cal: CalendarVm,
 }
 
-#[derive(Deserialize)]
-pub struct MonthQuery {
-    #[serde(default)]
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct MiniCalendarQuery {
     month: String,
+    date: String,
 }
 
-/// `GET /fragments/calendar?month=YYYY-MM` (defaults to this month).
-pub async fn calendar_fragment(State(state): State<AppState>, axum::extract::Query(q): axum::extract::Query<MonthQuery>) -> Response {
-    use chrono::Datelike;
-    let today = state.clock.today();
-    let (year, month) = NaiveDate::parse_from_str(&format!("{}-01", q.month.trim()), "%Y-%m-%d")
-        .map(|d| (d.year(), d.month()))
-        .unwrap_or((today.year(), today.month()));
-    render(&CalendarFragment { cal: calendar(&state.store.load_all(), today, year, month) })
+impl MiniCalendarQuery {
+    fn view(&self, snap: &crate::model::Snapshot, today: NaiveDate) -> CalendarVm {
+        use chrono::Datelike;
+        use super::calendar::parse_date;
+        let selected = parse_date(self.date.trim());
+        let anchor = parse_date(&format!("{}-01", self.month.trim())).or(selected).unwrap_or(today);
+        calendar(snap, today, anchor.year(), anchor.month(), selected)
+    }
+}
+
+pub async fn calendar_fragment(State(state): State<AppState>, axum::extract::Query(query): axum::extract::Query<MiniCalendarQuery>) -> Response {
+    render(&CalendarFragment { cal: query.view(&state.store.load_all(), state.clock.today()) })
 }
 
 #[derive(Template)]

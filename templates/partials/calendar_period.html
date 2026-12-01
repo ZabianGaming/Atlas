@@ -26,9 +26,9 @@
   {% if vm.week %}
   <div class="calendar-week">
     {% for day in vm.days %}
-    <section class="calendar-agenda-day" id="day-{{ day.date }}">
+    <section class="calendar-agenda-day" id="day-{{ day.date }}"{% if let Some(url) = day.add_url %} data-add-event="{{ url }}"{% endif %}>
       <div class="calendar-agenda-heading">
-        <h3><time datetime="{{ day.date }}"{% if day.current %} aria-current="date"{% endif %}>{{ day.label }}</time></h3>
+        <h3><time datetime="{{ day.date }}"{% if day.add_url.is_some() %} title="Double-click to add an event"{% endif %}{% if day.current %} aria-current="date"{% endif %}>{{ day.label }}</time></h3>
         {% if let Some(url) = day.add_url %}<a class="btn icon" href="{{ url }}" aria-label="Add event on {{ day.label }}">{% call m::ic("plus", "sm") %}</a>{% endif %}
       </div>
       {% if day.events.is_empty() %}
@@ -54,10 +54,11 @@
       {% for week in vm.weeks() %}
       <tr>
         {% for day in week %}
-        <td class="calendar-cell{% if day.outside %} calendar-outside{% endif %}{% if day.current %} calendar-today{% endif %}">
-          <a class="calendar-day-link" href="{{ day.week_url }}" aria-label="View week for {{ day.label }}" title="View week for {{ day.label }}">
-            <time datetime="{{ day.date }}"{% if day.current %} aria-current="date"{% endif %}>{{ day.number }}</time>
-          </a>
+        <td class="calendar-cell{% if day.outside %} calendar-outside{% endif %}{% if day.current %} calendar-today{% endif %}"{% if let Some(url) = day.add_url %} data-add-event="{{ url }}"{% endif %}>
+          <div class="calendar-cell-head">
+            <time class="calendar-date" datetime="{{ day.date }}"{% if day.add_url.is_some() %} title="Double-click to add an event"{% endif %}{% if day.current %} aria-current="date"{% endif %}>{{ day.number }}</time>
+            {% if let Some(url) = day.add_url %}<a class="btn icon calendar-cell-add" href="{{ url }}" aria-label="Add event on {{ day.label }}" title="Add event">{% call m::ic("plus", "sm") %}</a>{% endif %}
+          </div>
           {% if !day.events.is_empty() %}
           <ul class="calendar-event-list">
             {% for event in day.events %}

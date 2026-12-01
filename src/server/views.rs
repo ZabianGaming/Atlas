@@ -26,7 +26,7 @@ impl Ring {
 
 use std::collections::BTreeMap;
 
-use chrono::{Datelike, Days, NaiveDate};
+use chrono::{Days, NaiveDate};
 
 use crate::index::evaluate_item;
 use crate::model::{Kind, LoadError, RecurringItem, Snapshot};
@@ -87,6 +87,7 @@ pub struct DashboardVm {
     pub bills: Vec<super::panels::BillRow>,
     pub finance: super::panels::FinanceVm,
     pub calendar: super::panels::CalendarVm,
+    pub bill_month: String,
     pub seasonal: Vec<super::panels::SeasonalRow>,
     pub glance: Vec<super::panels::GlanceRow>,
     pub lists: Vec<super::listviews::ListCardVm>,
@@ -217,7 +218,7 @@ pub fn recent_notes(snap: &Snapshot, n: usize) -> Vec<super::notes_page::NoteRow
     notes.into_iter().take(n).map(|x| super::notes_page::note_row(x, "")).collect()
 }
 
-pub fn build_dashboard(snap: &Snapshot, today: NaiveDate) -> DashboardVm {
+pub fn build_dashboard(snap: &Snapshot, today: NaiveDate, calendar: super::panels::CalendarVm) -> DashboardVm {
     let horizon = add_days(today, 30);
     let mut attention = Vec::new();
     let mut upcoming = Vec::new();
@@ -274,7 +275,8 @@ pub fn build_dashboard(snap: &Snapshot, today: NaiveDate) -> DashboardVm {
         snooze_min: add_days(today, 1).to_string(),
         bills: super::panels::bills_checklist(snap, today),
         finance: super::panels::finance(snap, today),
-        calendar: super::panels::calendar(snap, today, today.year(), today.month()),
+        calendar,
+        bill_month: today.format("%B %Y").to_string(),
         seasonal: super::panels::seasonal(snap, today),
         glance: super::panels::glance(snap, today),
         lists: super::listviews::dashboard_lists(&snap.lists, today),
@@ -293,6 +295,11 @@ mod tests {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
     }
 
+    fn default_dashboard(snap: &crate::model::Snapshot, today: NaiveDate) -> DashboardVm {
+        use chrono::Datelike;
+        let calendar = super::super::panels::calendar(snap, today, today.year(), today.month(), None);
+        build_dashboard(snap, today, calendar)
+    }
     fn snap() -> (tempfile::TempDir, crate::model::Snapshot) {
         let t = tempfile::tempdir().unwrap();
         let r = t.path().join("recurring");
@@ -314,7 +321,7 @@ mod tests {
     #[test]
     fn dashboard_orders_and_badges() {
         let (_t, snap) = snap();
-        let vm = build_dashboard(&snap, d(2026, 11, 25));
+        let vm = default_dashboard(&snap, d(2026, 11, 25));
         let ids: Vec<_> = vm.attention.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, ["statements", "electric", "mortgage"]);
         assert_eq!(vm.attention[0].badge, "OVERDUE 177d");
@@ -344,17 +351,17 @@ mod tests {
             }
         }
         // Dec 1: electric's target day; mortgage snoozed (would be today).
-        let vm = build_dashboard(&snap, d(2026, 12, 1));
+        let vm = default_dashboard(&snap, d(2026, 12, 1));
         let by = |id: &str| vm.attention.iter().find(|c| c.id == id).unwrap().badge.clone();
         assert_eq!(by("electric"), "TODAY");
         assert_eq!(by("mortgage"), "SNOOZED → Dec 20");
-        let vm = build_dashboard(&snap, d(2026, 12, 5));
+        let vm = default_dashboard(&snap, d(2026, 12, 5));
         assert_eq!(vm.attention.iter().find(|c| c.id == "electric").unwrap().badge, "PAST TARGET · due in 5d");
     }
 
     #[test]
     fn empty_snapshot_has_no_next() {
-        let vm = build_dashboard(&crate::model::Snapshot::default(), d(2026, 11, 25));
+        let vm = default_dashboard(&crate::model::Snapshot::default(), d(2026, 11, 25));
         assert!(vm.attention.is_empty() && vm.rings.is_empty() && vm.next_up.is_none());
     }
 

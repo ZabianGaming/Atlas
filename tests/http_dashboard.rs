@@ -176,3 +176,39 @@ async fn calendar_fragment_navigates_months() {
     let body = body_string(get(&st, "/fragments/calendar?month=garbage").await).await;
     assert!(body.contains("November 2026"), "bad month falls back to this month");
 }
+
+#[tokio::test]
+async fn mini_calendar_shows_the_selected_days_events_and_recurring_targets() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    put(t.path(), "calendar/2026.md", "- 2026-12-01 14:30 | Dentist | location: Main St\n- 2026-12-02 | Other appointment\n");
+
+    let uri = "?month=2026-11&date=2026-12-01";
+    for route in ["/fragments/calendar", "/fragments/dashboard"] {
+        let body = body_string(get(&st, &format!("{route}{uri}")).await).await;
+        let agenda = body.split_once("id=\"cal-agenda-content\"").unwrap().1;
+        assert!(agenda.contains("Tue, Dec 1, 2026") && agenda.contains("2:30 PM"));
+        assert!(agenda.contains("Dentist") && agenda.contains("Main St"));
+        assert!(agenda.contains("Electric") && agenda.contains("Mortgage"));
+        assert!(!agenda.contains("Other appointment"));
+        assert!(body.contains("data-month=\"2026-11\""));
+        assert!(body.contains("data-selected=\"2026-12-01\""));
+    }
+    let empty = body_string(get(&st, "/fragments/calendar?date=2026-12-03").await).await;
+    assert!(empty.contains("December 2026") && empty.contains("No items for this day."));
+}
+
+#[tokio::test]
+async fn add_from_mini_calendar_returns_to_dashboard_day() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    let add = "/calendar/new?dashboard=true&date=2026-12-22";
+    let form = body_string(get(&st, add).await).await;
+    assert!(form.contains("value=\"2026-12-22\"") && form.contains("/?date=2026-12-22#cal"));
+    let saved = post_form(&st, add, "title=Trip&date=2026-12-23").await;
+    assert_eq!(saved.status(), StatusCode::SEE_OTHER);
+    assert_eq!(saved.headers()["location"], "/?date=2026-12-23#cal");
+    let dashboard = body_string(get(&st, "/?date=2026-12-23").await).await;
+    assert!(dashboard.contains("data-selected=\"2026-12-23\"") && dashboard.contains("Trip"));
+}

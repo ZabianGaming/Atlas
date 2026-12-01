@@ -18,7 +18,7 @@
 
   <section class="panel dashboard-tile" data-tile="bills" aria-labelledby="dashboard-title-bills">
     {% call m::tile_order("Monthly Bills") %}
-    <h2 class="panel-head" id="dashboard-title-bills">{% call m::ic("layers", "green") %}Monthly Bills<span class="spacer"></span><span class="pill pill-muted">{{ vm.calendar.label }}</span></h2>
+    <h2 class="panel-head" id="dashboard-title-bills">{% call m::ic("layers", "green") %}Monthly Bills<span class="spacer"></span><span class="pill pill-muted">{{ vm.bill_month }}</span></h2>
     {% if vm.bills.is_empty() %}
     <div class="empty">No items in the <b>Bills</b> category yet. <a href="/recurring/new">Add one</a>.</div>
     {% else %}

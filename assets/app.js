@@ -100,6 +100,31 @@
   });
 })();
 
+// Keep day buttons in place as their agenda changes so double-click still works.
+document.addEventListener("htmx:configRequest", function (event) {
+  if (event.detail.elt.id !== "dash") return;
+  const month = document.querySelector("#cal [data-month]");
+  const agenda = document.getElementById("cal-agenda-content");
+  if (month) event.detail.parameters.month = month.dataset.month;
+  if (agenda?.dataset.selected) event.detail.parameters.date = agenda.dataset.selected;
+});
+
+document.addEventListener("htmx:afterSwap", function (event) {
+  if (event.detail.target.id !== "cal-agenda-content") return;
+  const selected = document.getElementById("cal-agenda-content").dataset.selected;
+  document.querySelectorAll("#cal [data-cal-date]").forEach(function (day) {
+    day.setAttribute("aria-pressed", String(day.dataset.calDate === selected));
+  });
+});
+
+document.addEventListener("dblclick", function (event) {
+  const day = event.target.closest("[data-add-event]");
+  if (!day) return;
+  const control = event.target.closest("a, button");
+  if (control && control !== day) return;
+  window.location.assign(day.dataset.addEvent);
+});
+
 // Quick add: Ctrl+K (or Cmd+K) focuses the input from anywhere on the dashboard.
 document.addEventListener("keydown", function (evt) {
   if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "k") {
