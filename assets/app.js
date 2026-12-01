@@ -27,31 +27,52 @@
   }
   document.addEventListener("DOMContentLoaded", function () { checkVersion(function () {}); });
 
-  function connect() {
+  let liveUpdates = null;
+  function disconnect() {
+    liveUpdates?.close();
+    liveUpdates = null;
+  }
+
+  function connect(refreshOnOpen = false) {
+    if (liveUpdates) return;
     const es = new EventSource("/events");
+    liveUpdates = es;
     es.addEventListener("changed", function () {
       htmx.trigger(document.body, "atlas:changed");
     });
     es.onerror = function () {
       // The browser retries automatically. When the server is back: a new
       // build reloads the whole page (fresh CSS/JS); otherwise just refresh.
-      es.addEventListener("open", function () {
-        checkVersion(function (changed) {
-          if (changed && window.atlasHasUnsaved && window.atlasHasUnsaved()) {
-            const box = document.getElementById("toasts");
-            if (box) {
-              const t = document.createElement("div");
-              t.className = "toast";
-              t.textContent = "Atlas was updated. Save your note, then refresh (F5) to load the new version.";
-              box.appendChild(t);
-            }
-          } else if (changed) location.reload();
-          else htmx.trigger(document.body, "atlas:changed");
-        });
-      }, { once: true });
+      refreshOnOpen = true;
     };
+    es.addEventListener("open", function () {
+      if (!refreshOnOpen) return;
+      refreshOnOpen = false;
+      checkVersion(function (changed) {
+        if (liveUpdates !== es) return;
+        if (changed && window.atlasHasUnsaved && window.atlasHasUnsaved()) {
+          const box = document.getElementById("toasts");
+          if (box) {
+            const t = document.createElement("div");
+            t.className = "toast";
+            t.textContent = "Atlas was updated. Save your note, then refresh (F5) to load the new version.";
+            box.appendChild(t);
+          }
+        } else if (changed) location.reload();
+        else htmx.trigger(document.body, "atlas:changed");
+      });
+    });
   }
-  document.addEventListener("DOMContentLoaded", connect);
+  document.addEventListener("DOMContentLoaded", function () { connect(); });
+  window.addEventListener("pagehide", disconnect);
+  window.addEventListener("pageshow", function (event) {
+    if (event.persisted) connect(true);
+  });
+  // Release the HTTP connection before the next document asks for a socket.
+  window.navigation?.addEventListener("navigate", function (event) {
+    if (!event.destination.sameDocument && event.downloadRequest === null) disconnect();
+  });
+  window.navigation?.addEventListener("navigateerror", function () { connect(true); });
 
   // Toasts disappear after 8 seconds.
   document.addEventListener("htmx:afterSwap", function (evt) {
