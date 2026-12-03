@@ -19,6 +19,7 @@ feature ships or the priorities change.
 Also done: a root `atlas.exe` rebuilt by `scripts/build-exe.ps1`, which hot-restarts a running
 instance, and the open window reloads itself on a new build.
 Atlas shares one icon across the sidebar, browser, notifications, and Windows executable.
+Dashboard Due Soon combines recurring reminders and calendar events with persistent check-off for both.
 The dedicated Edge window restores its last saved size, position, and maximized state.
 
 Launch at login is available through the opt-in

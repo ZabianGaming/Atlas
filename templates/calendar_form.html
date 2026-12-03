@@ -16,6 +16,12 @@
     {% endif %}
   {% else %}
     {% include "partials/calendar_event_editor.html" %}
+    {% if let Some((date, url)) = editor.completion %}
+    <form class="form-actions calendar-completion" method="post" action="{{ url }}">
+      <span class="muted">Checked off on {{ date }}</span>
+      <button type="submit">Reopen reminder</button>
+    </form>
+    {% endif %}
   {% endif %}
 </section>
 {% endblock %}

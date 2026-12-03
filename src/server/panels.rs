@@ -268,7 +268,7 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32, select
         let mut week = Vec::with_capacity(7);
         for _ in 0..7 {
             let (n, overdue) = dots.get(&day).copied().unwrap_or_default();
-            let events = snap.events.iter().filter(|e| e.date == day).count().min(3);
+            let events = snap.events.iter().filter(|entry| entry.event.date == day).count().min(3);
             week.push(DayCell {
                 events, day: day.day(), date: day, label: day.format("%A, %B %-d, %Y").to_string(),
                 selectable: (1..=9999).contains(&day.year()), in_month: day.month() == month,
@@ -296,14 +296,9 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32, select
             }))
         })
         .collect();
-    let shows = |e: &&crate::events::Event| {
-        if let Some(date) = selected {
-            return e.date == date;
-        }
-        let days_until = (e.date - today).num_days();
-        (0..=i64::from(e.remind_days.max(7))).contains(&days_until)
-    };
-    for e in snap.events.iter().filter(shows) {
+    for e in snap.events.iter().map(|entry| &entry.event)
+        .filter(|event| selected.map_or_else(|| event.in_reminder_window(today), |date| event.date == date))
+    {
         let when = match e.time {
             Some(t) => format!("{} · {}", e.date.format("%a, %b %-d"), t.format("%-I:%M %p")),
             None => e.date.format("%a, %b %-d").to_string(),
@@ -420,7 +415,7 @@ pub fn glance(snap: &Snapshot, today: NaiveDate) -> Vec<GlanceRow> {
         GlanceRow { label: "Done this cycle", value: count(&|s| s == Status::Done), icon: "circle-check-big", tone: "green" },
         GlanceRow {
             label: "Events (next 7 days)",
-            value: snap.events.iter().filter(|e| e.date >= today && e.date <= today.checked_add_days(Days::new(7)).unwrap_or(today)).count(),
+            value: snap.events.iter().filter(|entry| (0..=7).contains(&(entry.event.date - today).num_days())).count(),
             icon: "calendar",
             tone: "blue",
         },
@@ -530,9 +525,11 @@ mod tests {
 
     #[test]
     fn calendar_shows_events_as_dots_and_upcoming() {
-        let (_t, mut s) = snap();
-        let (events, _) = crate::events::parse_calendar("- 2026-11-27 14:30 | Peds checkup | location: Clinic\n- 2026-11-27 | Pay day\n- 2027-01-01 | Far away\n");
-        s.events = events;
+        let (t, _) = snap();
+        let path = t.path().join("calendar");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("2026.md"), "- 2026-11-27 14:30 | Peds checkup | location: Clinic\n- 2026-11-27 | Pay day\n- 2027-01-01 | Far away\n").unwrap();
+        let s = Store::new(t.path().to_path_buf()).load_all();
         let c = calendar(&s, d(2026, 11, 25), 2026, 11, None);
         let fri = c.weeks.iter().flatten().find(|c| c.in_month && c.day == 27).unwrap();
         assert_eq!(fri.events, 2);
@@ -547,9 +544,11 @@ mod tests {
 
     #[test]
     fn upcoming_honors_long_event_reminders() {
-        let (_t, mut s) = snap();
-        let (events, _) = crate::events::parse_calendar("- 2026-12-05 | Passport appt | remind: 14d\n- 2026-12-06 | Haircut\n");
-        s.events = events;
+        let (t, _) = snap();
+        let path = t.path().join("calendar");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("2026.md"), "- 2026-12-05 | Passport appt | remind: 14d\n- 2026-12-06 | Haircut\n").unwrap();
+        let s = Store::new(t.path().to_path_buf()).load_all();
         let c = calendar(&s, d(2026, 11, 25), 2026, 11, None);
         assert!(c.upcoming.iter().any(|u| u.title == "Passport appt"));
         assert!(!c.upcoming.iter().any(|u| u.title == "Haircut"));

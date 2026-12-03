@@ -10,7 +10,7 @@
     <details class="menu-wrap">
       <summary class="btn icon" title="More">{% call m::ic("ellipsis-vertical", "sm") %}</summary>
       <div class="menu">
-        {% if c.escalated() %}
+        {% if c.can_snooze %}
         <div class="menu-label">Snooze until</div>
         <div class="presets">
           {% for p in vm.snooze_presets %}<button type="button" hx-post="/recurring/{{ c.id }}/snooze" hx-vals='{"until": "{{ p.date }}"}' hx-swap="none">{{ p.label }}</button>{% endfor %}
@@ -20,9 +20,9 @@
           <button type="submit">Set</button>
         </form>
         {% endif %}
-        <a class="menu-item" href="/recurring/{{ c.id }}/edit">{% call m::ic("pencil", "sm") %}Edit</a>
+        <a class="menu-item" href="{{ c.edit_url }}">{% call m::ic("pencil", "sm") %}Edit</a>
       </div>
     </details>
-    <button class="check" title="Mark done" aria-label="Mark {{ c.title }} done" hx-post="/recurring/{{ c.id }}/complete" hx-target="#toasts" hx-swap="beforeend" hx-sync="this:drop" hx-disabled-elt="this">{% call m::ic("check", "sm") %}</button>
+    <button class="check" title="Mark done" aria-label="Mark {{ c.title }} done" hx-post="{{ c.complete_url }}" hx-target="#toasts" hx-swap="beforeend" hx-sync="this:drop" hx-disabled-elt="this">{% call m::ic("check", "sm") %}</button>
   </div>
 </article>

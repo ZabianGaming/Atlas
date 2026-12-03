@@ -17,7 +17,7 @@ async fn dashboard_renders_cards() {
     let resp = get(&st, "/").await;
     assert_eq!(resp.status(), StatusCode::OK);
     let body = body_string(resp).await;
-    for needle in ["Due Soon / Critical", "OVERDUE 177d", "st-overdue", "hx-trigger=\"atlas:changed from:body\"", "Electric", "Wed, Nov 25, 2026", "Monthly Bills", "Finance Overview", "Calendar &amp; Upcoming", "Seasonal / Yearly", "At a Glance", "icons.svg#house"] {
+    for needle in ["Due Soon", "OVERDUE 177d", "st-overdue", "hx-trigger=\"atlas:changed from:body\"", "Electric", "Wed, Nov 25, 2026", "Monthly Bills", "Finance Overview", "Calendar &amp; Upcoming", "Seasonal / Yearly", "At a Glance", "icons.svg#house"] {
         assert!(body.contains(needle), "missing {needle}");
     }
 }
@@ -28,7 +28,7 @@ async fn fragment_renders_without_layout() {
     let st = state(t.path());
     seed(t.path());
     let body = body_string(get(&st, "/fragments/dashboard").await).await;
-    assert!(body.contains("Due Soon / Critical"));
+    assert!(body.contains("Due Soon"));
     assert!(!body.contains("<html"));
 }
 
@@ -163,6 +163,63 @@ async fn check_button_ignores_double_clicks() {
     let body = body_string(get(&st, "/").await).await;
     assert!(body.contains("hx-sync=\"this:drop\""), "check button must drop repeat clicks while a request is in flight");
     assert!(body.contains("hx-disabled-elt=\"this\""));
+}
+
+#[tokio::test]
+async fn due_soon_shows_calendar_reminders_and_can_check_off_and_reopen_one() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let original = concat!(
+        "- 2026-11-25 | Today's appointment\r\n",
+        "- 2026-12-02 14:30 | Dentist | location: Main St | source: phone\r\n",
+        "- 2026-12-09 | Early reminder | remind: 14d\r\n",
+        "- 2026-12-03 | Outside window\r\n",
+        "- 2026-11-24 | Past appointment\r\n",
+    );
+    put(t.path(), "calendar/2026.md", original);
+
+    fn due_soon(page: &str) -> &str {
+        page.split_once("id=\"dashboard-title-attention\"").unwrap().1
+            .split("</section>").next().unwrap()
+    }
+
+    fn action(page: &str, prefix: &str, line: usize) -> String {
+        page.split('"')
+            .find(|value| value.starts_with(prefix) && value.contains(&format!("line={line}&")))
+            .unwrap_or_else(|| panic!("missing {prefix} link for line {line}"))
+            .replace("&#38;", "&").replace("&amp;", "&")
+    }
+
+    let page = body_string(get(&st, "/fragments/dashboard").await).await;
+    let tile = due_soon(&page);
+    for title in ["Download bank", "Today&#39;s appointment", "Dentist", "Main St", "Early reminder"] {
+        assert!(tile.contains(title), "missing {title}");
+    }
+    assert!(!tile.contains("Outside window") && !tile.contains("Past appointment"));
+
+    let complete = action(tile, "/calendar/complete?", 2);
+    let stale = action(tile, "/calendar/complete?", 3);
+    let response = post_form(&st, &complete, "").await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(response.headers()["hx-trigger"], "atlas:changed");
+    assert_eq!(post_form(&st, &stale, "").await.status(), StatusCode::CONFLICT);
+    assert_eq!(read(t.path(), "calendar/2026.md"), original.replace("source: phone", "source: phone | done: 2026-11-25"));
+    assert!(read(t.path(), "INDEX.md").contains("(done 2026-11-25)"));
+
+    let page = body_string(get(&st, "/fragments/dashboard").await).await;
+    assert!(!due_soon(&page).contains("Dentist"));
+    assert!(due_soon(&page).contains("Early reminder"));
+    let calendar = body_string(get(&st, "/calendar?date=2026-12-02").await).await;
+    assert!(calendar.contains("Dentist"));
+    let edit = action(&calendar, "/calendar/edit?", 2);
+    let editor = body_string(get(&st, &edit).await).await;
+    assert!(editor.contains("Reopen reminder"));
+    let reopen = action(&editor, "/calendar/reopen?", 2);
+    assert_eq!(post_form(&st, &reopen, "").await.status(), StatusCode::SEE_OTHER);
+    assert_eq!(read(t.path(), "calendar/2026.md"), original);
+    let page = body_string(get(&st, "/fragments/dashboard").await).await;
+    assert!(due_soon(&page).contains("Dentist"));
 }
 
 #[tokio::test]

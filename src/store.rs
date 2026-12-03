@@ -102,7 +102,7 @@ impl Store {
             }
         }
         let (calendar, calendar_errors) = self.load_calendar();
-        snap.events = calendar.into_iter().map(|entry| entry.event).collect();
+        snap.events = calendar;
         snap.errors.extend(calendar_errors);
         let (notes, note_problems) = crate::notes::scan_notes(&self.root);
         snap.notes = notes;

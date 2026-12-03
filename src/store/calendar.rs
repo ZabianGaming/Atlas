@@ -8,12 +8,13 @@ use chrono::{Datelike, NaiveDate};
 
 use super::{scan_md, write_atomic, Store, StoreError};
 use crate::events::{
-    format_event_line, insert_event_line, parse_calendar_lines, raw_event_line, replace_event_line,
-    Event,
+    event_completion_line, format_event_line, insert_event_line, parse_calendar_lines,
+    raw_event_line, replace_event_line, Event,
 };
 use crate::model::LoadError;
 use crate::notes::text_hash;
 
+#[derive(Debug, Clone)]
 pub struct EventRef {
     pub file: String,
     /// One-based line number in the file.
@@ -21,6 +22,7 @@ pub struct EventRef {
     pub revision: String,
 }
 
+#[derive(Debug, Clone)]
 pub struct CalendarEntry {
     pub source: EventRef,
     pub event: Event,
@@ -96,12 +98,14 @@ impl Store {
             .write()
             .unwrap_or_else(PoisonError::into_inner);
         let (path, text, old) = self.read_event_source(source)?;
-        if old == *event {
+        let mut event = event.clone();
+        event.done_on = old.done_on;
+        if old == event {
             return Ok(());
         }
 
         let raw = raw_event_line(&text, source.line).ok_or(StoreError::Conflict)?;
-        let replacement = format_event_line(event, Some((&old, raw)));
+        let replacement = format_event_line(&event, Some((&old, raw)));
         if (old.date, old.time) == (event.date, event.time) {
             write_atomic(
                 &path,
@@ -113,11 +117,22 @@ impl Store {
         let remaining = replace_event_line(&text, source.line, None);
         let destination = calendar_path(&self.root.join("calendar"), event.date);
         if old.date.year() == event.date.year() || same_year_file(&path, &destination) {
-            write_atomic(&path, &insert_event_line(&remaining, event, &replacement))?;
+            write_atomic(&path, &insert_event_line(&remaining, &event, &replacement))?;
             return Ok(());
         }
 
-        move_event(&path, &text, &remaining, &destination, event, &replacement)
+        move_event(&path, &text, &remaining, &destination, &event, &replacement)
+    }
+
+    pub fn set_event_completion(&self, source: &EventRef, done_on: Option<NaiveDate>) -> Result<(), StoreError> {
+        let _guard = self.calendar_lock.write().unwrap_or_else(PoisonError::into_inner);
+        let (path, text, event) = self.read_event_source(source)?;
+        if event.done_on.is_some() != done_on.is_some() {
+            let raw = raw_event_line(&text, source.line).ok_or(StoreError::Conflict)?;
+            let replacement = event_completion_line(raw, done_on);
+            write_atomic(&path, &replace_event_line(&text, source.line, Some(&replacement)))?;
+        }
+        Ok(())
     }
 
     pub fn delete_event(&self, source: &EventRef) -> Result<(), StoreError> {

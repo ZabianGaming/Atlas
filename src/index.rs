@@ -97,11 +97,13 @@ pub fn render_index(snap: &Snapshot, today: NaiveDate) -> String {
         let _ = writeln!(out, "- lists/{}.md — {}: {} open, {} done{extra}", l.id, l.title, l.open().count(), l.done_count());
     }
     let in_30 = today.checked_add_days(Days::new(30)).unwrap_or(today);
-    let soon: Vec<_> = snap.events.iter().filter(|e| e.date >= today && e.date <= in_30).collect();
+    let soon: Vec<_> = snap.events.iter().filter(|entry| entry.event.date >= today && entry.event.date <= in_30).collect();
     let _ = writeln!(out, "## Events next 30 days ({})", soon.len());
-    for e in soon {
+    for entry in soon {
+        let e = &entry.event;
         let time = e.time.map(|t| format!(" {}", t.format("%H:%M"))).unwrap_or_default();
-        let _ = writeln!(out, "- calendar/{}.md — {}{time} {}", e.date.format("%Y"), e.date, e.title);
+        let done = e.done_on.map(|date| format!(" (done {date})")).unwrap_or_default();
+        let _ = writeln!(out, "- calendar/{} — {}{time} {}{done}", entry.source.file, e.date, e.title);
     }
     let _ = writeln!(out, "## Notes ({})", snap.notes.len());
     for n in &snap.notes {

@@ -48,6 +48,9 @@ pub struct CardVm {
     pub link: Option<String>,
     pub icon: &'static str,
     pub pill_class: &'static str,
+    pub edit_url: String,
+    pub complete_url: String,
+    pub can_snooze: bool,
     target: Option<NaiveDate>,
     days_overdue: i64,
 }
@@ -61,11 +64,6 @@ impl CardVm {
             "pill-green" => "green",
             _ => "violet",
         }
-    }
-
-    /// Escalated items (and snoozed ones) can be snoozed.
-    pub fn escalated(&self) -> bool {
-        matches!(self.status, Status::Overdue | Status::Late | Status::Today | Status::Soon | Status::Snoozed)
     }
 }
 
@@ -188,6 +186,9 @@ pub fn card_for(item: &RecurringItem, e: &Evaluation, today: NaiveDate) -> CardV
         amount: item.amount.map(money),
         link: item.link.clone(),
         icon: super::panels::item_icon(item),
+        edit_url: format!("/recurring/{}/edit", item.id),
+        complete_url: format!("/recurring/{}/complete", item.id),
+        can_snooze: matches!(e.status, Status::Overdue | Status::Late | Status::Today | Status::Soon | Status::Snoozed),
         pill_class: match e.status {
             Status::Overdue | Status::Today => "pill-red",
             Status::Late | Status::Soon => "pill-amber",
@@ -197,6 +198,44 @@ pub fn card_for(item: &RecurringItem, e: &Evaluation, today: NaiveDate) -> CardV
         },
         target: e.target_date,
         days_overdue: e.days_overdue.unwrap_or(0),
+    }
+}
+
+fn calendar_card(entry: &crate::store::CalendarEntry, today: NaiveDate) -> CardVm {
+    let event = &entry.event;
+    let days = (event.date - today).num_days();
+    let (status, status_class, pill_class, badge) = if days == 0 {
+        (Status::Today, "st-today", "pill-red", "Today".into())
+    } else {
+        (Status::Soon, "st-soon", "pill-amber", format!("In {days}d"))
+    };
+    let mut dates_line = short_date(event.date);
+    if let Some(time) = event.time {
+        dates_line.push_str(&format!(" · {}", time.format("%-I:%M %p")));
+    }
+    if let Some(location) = &event.location {
+        dates_line.push_str(&format!(" · {location}"));
+    }
+    let source = super::calendar::event_query(&entry.source);
+    CardVm {
+        id: format!("event-{}-{}", crate::notes::text_hash(&entry.source.file), entry.source.line),
+        title: event.title.clone(),
+        category: "Calendar".into(),
+        schedule: String::new(),
+        status,
+        status_class,
+        badge,
+        dates_line,
+        is_verify: false,
+        amount: None,
+        link: None,
+        icon: "calendar",
+        pill_class,
+        edit_url: format!("/calendar/edit?date={}&{source}", event.date),
+        complete_url: format!("/calendar/complete?{source}"),
+        can_snooze: false,
+        target: Some(event.date),
+        days_overdue: 0,
     }
 }
 
@@ -248,6 +287,9 @@ pub fn build_dashboard(snap: &Snapshot, today: NaiveDate, calendar: super::panel
             _ => {}
         }
     }
+    attention.extend(snap.events.iter()
+        .filter(|entry| entry.event.done_on.is_none() && entry.event.in_reminder_window(today))
+        .map(|entry| calendar_card(entry, today)));
     sort_cards(&mut attention);
     sort_cards(&mut upcoming);
 

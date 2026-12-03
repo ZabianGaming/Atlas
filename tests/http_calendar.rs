@@ -85,7 +85,7 @@ async fn events_create_move_and_delete_with_existing_markdown_intact() {
     let state = state(dir.path());
     let source = "calendar/2026.md";
     let destination = "calendar/2027.md";
-    let original = "\u{feff}- 2026-12-03 | Earlier\r\n\r\n* 2026-12-31 09:15 | Dentist | location: Old St | tag: family  | remind: 3d\r\nA note";
+    let original = "\u{feff}- 2026-12-03 | Earlier\r\n\r\n* 2026-12-31 09:15 | Dentist | location: Old St | tag: family  | remind: 3d | done: 2026-11-25\r\nA note";
     put(dir.path(), source, original);
     put(
         dir.path(),
@@ -115,7 +115,7 @@ async fn events_create_move_and_delete_with_existing_markdown_intact() {
     );
     assert_eq!(
         read(dir.path(), destination),
-        "# 2027 calendar\n\n* 2027-01-01 10:30 | Dentist | tag: family | location: New St | remind: 0d\n- 2027-01-02 | Later\n"
+        "# 2027 calendar\n\n* 2027-01-01 10:30 | Dentist | tag: family | done: 2026-11-25 | location: New St | remind: 0d\n- 2027-01-02 | Later\n"
     );
 
     let add = "/calendar/new?view=week&date=2027-01-01";

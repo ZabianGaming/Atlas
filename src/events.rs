@@ -10,8 +10,15 @@ pub struct Event {
     pub time: Option<NaiveTime>,
     pub title: String,
     pub location: Option<String>,
-    /// Days before the event it shows as upcoming/soon (default 1).
+    /// Reminder lead from the event file (default 1, with a seven-day display minimum).
     pub remind_days: u32,
+    pub done_on: Option<NaiveDate>,
+}
+
+impl Event {
+    pub fn in_reminder_window(&self, today: NaiveDate) -> bool {
+        (0..=i64::from(self.remind_days.max(7))).contains(&(self.date - today).num_days())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +36,7 @@ impl From<&NewEvent> for Event {
             title: event.title.replace('|', "/").split_whitespace().collect::<Vec<_>>().join(" "),
             location: None,
             remind_days: 1,
+            done_on: None,
         }
     }
 }
@@ -84,16 +92,21 @@ pub(crate) fn parse_calendar_lines(text: &str) -> (Vec<(usize, Event)>, Vec<Stri
         }
         let mut location = None;
         let mut remind_days = 1;
+        let mut done_on = None;
         for field in &parts[2..] {
             if let Some((k, v)) = field.split_once(':') {
                 match k.trim().to_lowercase().as_str() {
                     "location" => location = Some(v.trim().to_string()).filter(|v| !v.is_empty()),
                     "remind" => remind_days = v.trim().trim_end_matches('d').parse().unwrap_or(1),
+                    "done" => match NaiveDate::parse_from_str(v.trim(), "%Y-%m-%d") {
+                        Ok(date) => done_on = Some(date),
+                        Err(_) => errors.push(format!("line {n}: bad completion date (use YYYY-MM-DD)")),
+                    },
                     _ => {}
                 }
             }
         }
-        events.push((n, Event { date, time, title, location, remind_days }));
+        events.push((n, Event { date, time, title, location, remind_days, done_on }));
     }
     (events, errors)
 }
@@ -124,6 +137,7 @@ pub(crate) fn format_event_line(e: &Event, previous: Option<(&Event, &str)>) -> 
             let key = field.split_once(':').map_or("", |(key, _)| key.trim());
             if (key.eq_ignore_ascii_case("location") && old.location != e.location)
                 || (key.eq_ignore_ascii_case("remind") && old.remind_days != e.remind_days)
+                || (key.eq_ignore_ascii_case("done") && old.done_on != e.done_on)
             {
                 continue;
             }
@@ -136,6 +150,9 @@ pub(crate) fn format_event_line(e: &Event, previous: Option<(&Event, &str)>) -> 
     }
     if e.remind_days != 1 && previous.is_none_or(|(old, _)| old.remind_days != e.remind_days) {
         line.push_str(&format!(" | remind: {}d", e.remind_days));
+    }
+    if let Some(done) = e.done_on.filter(|_| previous.is_none_or(|(old, _)| old.done_on != e.done_on)) {
+        line.push_str(&format!(" | done: {done}"));
     }
     line
 }
@@ -167,6 +184,19 @@ fn split_bom(text: &str) -> (&str, &str) {
 
 pub(crate) fn raw_event_line(text: &str, line: usize) -> Option<&str> {
     split_bom(text).1.lines().nth(line.checked_sub(1)?)
+}
+
+/// Change the completion field while retaining the original event line's other fields.
+pub(crate) fn event_completion_line(raw: &str, done_on: Option<NaiveDate>) -> String {
+    let line = raw.split('|').enumerate().filter_map(|(index, field)| {
+        let is_done_field = index >= 2 && field.split_once(':')
+            .is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case("done"));
+        (!is_done_field).then_some(field)
+    }).collect::<Vec<_>>().join("|");
+    match done_on {
+        Some(date) => format!("{} | done: {date}", line.trim_end()),
+        None => line.trim_end().into(),
+    }
 }
 
 /// The caller checks that the numbered line is the event it wants to change.

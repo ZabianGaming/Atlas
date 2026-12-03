@@ -7,8 +7,8 @@
 {% endif %}
 <div class="dashboard-grid">
   <section class="panel dashboard-tile" data-tile="attention" aria-labelledby="dashboard-title-attention">
-    {% call m::tile_order("Due Soon / Critical") %}
-    <h2 class="panel-head" id="dashboard-title-attention">{% call m::ic("bell", "red") %}Due Soon / Critical <span class="count">{{ vm.attention.len() }}</span><span class="spacer"></span><a class="link" href="/recurring">View all {% call m::ic("arrow-right", "sm") %}</a></h2>
+    {% call m::tile_order("Due Soon") %}
+    <h2 class="panel-head" id="dashboard-title-attention">{% call m::ic("bell", "red") %}Due Soon <span class="count">{{ vm.attention.len() }}</span><span class="spacer"></span><a class="link" href="/recurring">Recurring {% call m::ic("arrow-right", "sm") %}</a></h2>
     {% if vm.attention.is_empty() %}
     <div class="empty">All clear. Nothing needs attention right now.</div>
     {% else %}

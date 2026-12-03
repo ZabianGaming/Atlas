@@ -95,13 +95,7 @@ impl Period {
     }
 
     fn event_url(self, path: &str, source: &EventRef) -> String {
-        let file: String = form_urlencoded::byte_serialize(source.file.as_bytes()).collect();
-        format!(
-            "{}&file={file}&line={}&revision={}",
-            self.url(path),
-            source.line,
-            source.revision
-        )
+        format!("{}&{}", self.url(path), event_query(source))
     }
 
     fn bounds(self) -> (NaiveDate, NaiveDate) {
@@ -141,6 +135,11 @@ impl Period {
             format!("{}–{}", start.format("%b %-d"), end.format("%-d, %Y"))
         }
     }
+}
+
+pub(super) fn event_query(source: &EventRef) -> String {
+    let file: String = form_urlencoded::byte_serialize(source.file.as_bytes()).collect();
+    format!("file={file}&line={}&revision={}", source.line, source.revision)
 }
 
 struct EventLink {
@@ -336,6 +335,7 @@ impl EventForm {
             date,
             time,
             remind_days,
+            done_on: None,
             title: self.title.trim().into(),
             location: Some(self.location.trim().into())
                 .filter(|location: &String| !location.is_empty()),
@@ -390,6 +390,7 @@ struct EventEditor {
     back_url: String,
     in_dialog: bool,
     error: Option<String>,
+    completion: Option<(NaiveDate, String)>,
 }
 
 fn form_page(
@@ -433,6 +434,14 @@ fn form_page(
         }
         _ => None,
     };
+    let completion = if matches!(mode, FormMode::Edit) && can_save {
+        source.as_ref().and_then(|source| {
+            let done = state.store.read_event(source).ok()?.done_on?;
+            Some((done, period.event_url("/calendar/reopen", source)))
+        })
+    } else {
+        None
+    };
     let editor = EventEditor {
         form,
         action,
@@ -440,6 +449,7 @@ fn form_page(
         back_url: if from_dashboard { format!("/?date={}#cal", period.anchor) } else { period.url("/calendar") },
         in_dialog,
         error: message,
+        completion,
     };
     let response = if in_dialog {
         render(&EventDialog { editor })
@@ -534,6 +544,29 @@ pub async fn update(
     Form(form): Form<EventForm>,
 ) -> Response {
     save(&state, &query, FormMode::Edit, form)
+}
+
+pub async fn complete(State(state): State<AppState>, Query(query): Query<CalendarQuery>) -> Response {
+    let result = query.source().and_then(|source| {
+        state.store.set_event_completion(&source, Some(state.clock.today()))
+    });
+    match result {
+        Ok(()) => {
+            state.notify_changed();
+            ([super::dashboard::CHANGED], StatusCode::NO_CONTENT).into_response()
+        }
+        Err(error) => super::dashboard::store_error(error),
+    }
+}
+
+pub async fn reopen(State(state): State<AppState>, Query(query): Query<CalendarQuery>) -> Response {
+    match query.source().and_then(|source| state.store.set_event_completion(&source, None)) {
+        Ok(()) => {
+            state.notify_changed();
+            Redirect::to(&query.period(state.clock.today()).url("/calendar")).into_response()
+        }
+        Err(error) => super::dashboard::store_error(error),
+    }
 }
 
 pub async fn delete(State(state): State<AppState>, Query(query): Query<CalendarQuery>) -> Response {
