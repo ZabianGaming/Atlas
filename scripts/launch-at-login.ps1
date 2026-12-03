@@ -46,6 +46,7 @@ switch ($Action) {
         $shortcut.WorkingDirectory = $root
         $shortcut.Arguments = ''
         $shortcut.Description = 'Open Atlas'
+        $shortcut.IconLocation = "$exe,0"
         $shortcut.Save()
         Write-Output "Created or updated '$shortcutPath'. Atlas can open at your next Windows sign-in."
     }

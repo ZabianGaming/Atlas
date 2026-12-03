@@ -5,6 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Atlas{% endblock %}</title>
+  <link rel="icon" href="/assets/atlas.ico">
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/assets/app.css">
   <script src="/assets/htmx.min.js" defer></script>
@@ -17,7 +18,7 @@
 <div class="app">
   <aside class="sidebar">
     <a class="brand" href="/">
-      <span class="brand-mark">{% call m::ic("mountain-snow", "lg") %}</span>
+      <img class="brand-mark" src="/assets/atlas.png" width="42" height="42" alt="">
       <span><div class="brand-name">Atlas</div><div class="brand-sub">Life · Home · Finances</div></span>
     </a>
     {% include "partials/shell_nav.html" %}

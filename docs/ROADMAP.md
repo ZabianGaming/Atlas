@@ -18,6 +18,7 @@ feature ships or the priorities change.
 
 Also done: a root `atlas.exe` rebuilt by `scripts/build-exe.ps1`, which hot-restarts a running
 instance, and the open window reloads itself on a new build.
+Atlas shares one icon across the sidebar, browser, notifications, and Windows executable.
 
 Launch at login is available through the opt-in
 [`scripts/launch-at-login.ps1` workflow](superpowers/plans/2026-11-26-atlas-launch-at-login.md).

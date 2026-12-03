@@ -17,7 +17,8 @@ Use the shared root `target/` directory for tests, Clippy, and release builds.
 Clear any inherited `CARGO_TARGET_DIR` override for this workflow. Launch the
 root copy of `atlas.exe` so Windows does not lock Cargo's output. Use the
 development profile's line-table debug info and keep incremental compilation
-enabled for routine work.
+enabled for routine work. Windows MSVC builds use the Windows SDK resource
+compiler to embed the executable icon.
 
 ## Cleanup after validation
 

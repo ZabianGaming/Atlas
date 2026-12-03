@@ -64,6 +64,7 @@
         try {
           summary = new Notification("Atlas · " + total + " overdue " + (total === 1 ? "item" : "items"), {
             body: lines.join("\n"),
+            icon: "/assets/atlas.png",
             tag: "atlas-daily-summary",
           });
         } catch (error) {
