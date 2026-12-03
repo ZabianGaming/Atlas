@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-pub fn app_window_args(url: &str, profile_dir: &Path) -> Vec<String> {
+pub fn app_window_args(port: u16, profile_dir: &Path) -> Vec<String> {
     vec![
-        format!("--app={url}"),
+        // Edge needs an app name without dots to read its saved placement.
+        format!("--app=http://localhost:{port}/launch"),
+        // Fixed bounds override the Edge profile's saved maximized state.
         format!("--user-data-dir={}", profile_dir.display()),
-        "--window-size=1440,900".to_string(),
         "--no-first-run".to_string(),
     ]
 }
@@ -31,15 +32,16 @@ fn profile_dir() -> PathBuf {
 }
 
 /// Open Atlas in a dedicated Edge app window (falls back to the default browser).
-pub fn open_window(url: &str) {
-    let spawned = find_edge().map(|edge| Command::new(edge).args(app_window_args(url, &profile_dir())).spawn());
+pub fn open_window(port: u16) {
+    let spawned = find_edge().map(|edge| Command::new(edge).args(app_window_args(port, &profile_dir())).spawn());
     match spawned {
         Some(Ok(_)) => {}
         other => {
             if let Some(Err(e)) = other {
                 tracing::warn!("couldn't start Edge: {e}; using default browser");
             }
-            let _ = Command::new("cmd").args(["/C", "start", "", url]).spawn();
+            let url = format!("http://127.0.0.1:{port}/");
+            let _ = Command::new("cmd").args(["/C", "start", "", &url]).spawn();
         }
     }
 }
@@ -63,13 +65,12 @@ mod tests {
     use std::path::Path;
 
     #[test]
-    fn app_window_args_exact() {
+    fn app_window_args_leave_placement_to_edge() {
         assert_eq!(
-            app_window_args("http://127.0.0.1:7878/", Path::new("C:/p")),
+            app_window_args(7878, Path::new("C:/p")),
             vec![
-                "--app=http://127.0.0.1:7878/".to_string(),
+                "--app=http://localhost:7878/launch".to_string(),
                 "--user-data-dir=C:/p".to_string(),
-                "--window-size=1440,900".to_string(),
                 "--no-first-run".to_string(),
             ]
         );

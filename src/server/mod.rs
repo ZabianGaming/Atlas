@@ -15,6 +15,8 @@ pub mod watch;
 
 use std::sync::Arc;
 
+use axum::http::{header, uri::Authority, HeaderMap};
+use axum::response::Redirect;
 use axum::routing::{get, post};
 use axum::Router;
 use chrono::NaiveDate;
@@ -87,9 +89,24 @@ impl AppState {
     }
 }
 
+/// Keep browser settings tied to Atlas's existing origin after Edge opens its window.
+async fn launch_redirect(headers: HeaderMap) -> Redirect {
+    let authority = headers.get(header::HOST)
+        .and_then(|host| host.to_str().ok())
+        .and_then(|host| host.parse::<Authority>().ok());
+    match authority {
+        Some(host) => match host.port_u16() {
+            Some(port) => Redirect::temporary(&format!("http://127.0.0.1:{port}/")),
+            None => Redirect::temporary("http://127.0.0.1/"),
+        },
+        None => Redirect::temporary("/"),
+    }
+}
+
 pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(dashboard::index))
+        .route("/launch", get(launch_redirect))
         .route("/daily-summary", get(dashboard::daily_summary))
         .route("/calendar", get(calendar::page))
         .route("/calendar/period", get(calendar::period))

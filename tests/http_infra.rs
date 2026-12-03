@@ -15,6 +15,20 @@ async fn health_ok() {
 }
 
 #[tokio::test]
+async fn edge_launch_redirect_preserves_atlas_origin_and_port() {
+    use axum::{body::Body, http::{header, Request}};
+    use tower::ServiceExt;
+
+    let t = tempfile::tempdir().unwrap();
+    let resp = atlas::server::router(state(t.path()))
+        .oneshot(Request::get("/launch").header(header::HOST, "localhost:9123").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::TEMPORARY_REDIRECT);
+    assert_eq!(resp.headers()[header::LOCATION], "http://127.0.0.1:9123/");
+}
+
+#[tokio::test]
 async fn serves_embedded_css() {
     let t = tempfile::tempdir().unwrap();
     let resp = get(&state(t.path()), "/assets/theme.css").await;

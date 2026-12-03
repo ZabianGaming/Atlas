@@ -60,7 +60,7 @@ async fn main() -> anyhow::Result<()> {
             let port = config.port;
             if tokio::task::spawn_blocking(move || probe_atlas(port)).await? {
                 tracing::info!("Atlas is already running; opening its window");
-                open_window(&url);
+                open_window(port);
                 return Ok(());
             }
             let msg = format!("port {port} is in use by another program");
@@ -76,7 +76,7 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Atlas serving {} from {}", url, config.data_dir.display());
     let state = AppState::new(store, Arc::new(SystemClock));
     if config.open_window && !args.no_window {
-        open_window(&url);
+        open_window(config.port);
     }
     serve(listener, state).await
 }
