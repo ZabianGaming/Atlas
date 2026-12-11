@@ -11,7 +11,7 @@ feature ships or the priorities change.
 |---|---|
 | 1. Foundation | Done |
 | 2. Dashboard + Recurring | Done. Dashboard tiles reflow with the window and can be reordered per browser profile. |
-| 3. Lists + Quick Add | Done |
+| 3. Lists + Quick Add | Done. Edit item text and due dates from Dashboard or Lists, recover removed lists from the trash, and reorder Quick Tasks by Area from the dashboard. |
 | 4. Notes | Done |
 | 5. Calendar | Done. Month and week views, dashboard day details, an Add Event dialog, and `event:` Quick Add. |
 | 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
@@ -64,7 +64,7 @@ Known, accepted for now, and low risk. Fix them opportunistically or when the ar
   both year files.
 
 **Storage and server**
-- Outside Calendar, read-modify-write has no lock and simultaneous edits can lose one update.
+- Recurring and Notes read-modify-write operations can lose updates during simultaneous edits.
 - Writes are atomic (temp file + rename) but not fsynced.
 - A non-htmx request that fails validation gets a bare 422 rather than a page.
 - Two launches at nearly the same moment can race the single-instance check.

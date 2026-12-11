@@ -321,7 +321,7 @@ pub fn build_dashboard(snap: &Snapshot, today: NaiveDate, calendar: super::panel
         bill_month: today.format("%B %Y").to_string(),
         seasonal: super::panels::seasonal(snap, today),
         glance: super::panels::glance(snap, today),
-        lists: super::listviews::dashboard_lists(&snap.lists, today),
+        lists: super::listviews::dashboard_lists(&snap.lists, &snap.dashboard_list_order, today),
         notes: recent_notes(snap, 4),
     }
 }

@@ -70,6 +70,7 @@ pub struct LoadError {
 
 #[derive(Debug, Clone, Default)]
 pub struct Snapshot {
+    pub dashboard_list_order: Vec<String>,
     pub recurring: Vec<RecurringItem>,
     pub lists: Vec<crate::lists::List>,
     pub notes: Vec<crate::notes::NoteRef>,

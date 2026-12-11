@@ -17,7 +17,8 @@ upcoming, with the path of every file. Open only the files you need.
 | `notes/**/*.md` | Freeform notes; folders are notebooks | You / Atlas UI |
 | `calendar/YYYY.md` | Dated events, one per line | You / Atlas UI |
 | `log/YYYY-MM.jsonl` | Append-only completion history | Generated — do not edit |
-| `.trash/` | Deleted items | Atlas |
+| `.trash/` | Removed items and lists | Atlas |
+| `.dashboard-list-order.json` | Custom order for Quick Tasks by Area | Atlas |
 | `.git/` | Automatic local history of this folder | Atlas |
 
 The file name (without `.md`) is the item's id: lowercase letters, digits and `-` only.
@@ -93,7 +94,7 @@ title: Paternity Leave
 color: violet        # optional: violet, blue, green, amber, red, teal
 icon: baby           # optional, from the built-in icon set
 pinned: true         # pinned lists show on the dashboard
-order: 1             # optional sort order
+order: 1             # optional default sort order
 ---
 Any notes you like.
 
@@ -108,6 +109,12 @@ Any notes you like.
 - `(due YYYY-MM-DD)` gives an item a deadline; overdue items are flagged in red.
 - Atlas appends `(done YYYY-MM-DD)` when you check an item off and removes it when you uncheck.
 - "Archive done" moves checked items under `## Done`.
+- Use the pencil on the dashboard or Lists to edit an item's text or due date. In Lists, expand
+  "Archived items" to edit an archived item.
+- "Reorder lists" in Quick Tasks by Area saves a dashboard-specific order in
+  `.dashboard-list-order.json`. The Lists page still uses the default sort.
+- Removing a list moves its file to `.trash/lists/`. To recover it, move the file back to
+  `lists/` and restore its original filename.
 - Quick Add (`Ctrl+K` on the dashboard): `paternity: buy diapers` goes to the list whose name starts
   with "paternity"; anything without a matching `name:` prefix goes to `lists/inbox.md`.
 

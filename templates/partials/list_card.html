@@ -1,25 +1,56 @@
 {% import "macros.html" as m %}
+{% macro move_card(list, neighbor, direction, flag, icon) %}
+<button class="icon" id="list-{{ direction }}-{{ list.id }}" type="button" data-list-focus
+        aria-label="Move {{ list.title }} {{ direction }}" title="Move {{ direction }}"
+        {% if let Some(id) = neighbor %}hx-post="/lists/{{ list.id }}/move" hx-swap="none" hx-sync="#dash:drop"
+        hx-vals='{"neighbor":"{{ id }}","earlier":"{{ flag }}"}'{% else %}aria-disabled="true"{% endif %}>
+  {% call m::ic(icon, "sm") %}
+</button>
+{% endmacro %}
+{% macro item(list, it) %}
+<div class="litem{% if it.done %} done{% endif %}">
+  <form class="ltoggle" hx-post="/lists/{{ list.id }}/items/{{ it.index }}/toggle" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button">
+    <input type="hidden" name="text" value="{{ it.text }}">
+    <input type="hidden" name="done" value="{% if it.done %}false{% else %}true{% endif %}">
+    <button class="box{% if it.done %} on{% endif %} live" type="submit" title="{% if it.done %}Uncheck{% else %}Check off{% endif %}" aria-label="{% if it.done %}Uncheck{% else %}Check off{% endif %} {{ it.text }}">{% call m::ic("check", "sm") %}</button>
+  </form>
+  <div class="lcontent">
+    <span class="ltext">{{ it.text }}</span>
+    {% if let Some(due) = it.due_label %}<span class="due {{ it.due_class }}">{{ due }}</span>{% endif %}
+  </div>
+  <button class="icon" id="list-edit-{{ list.id }}-{{ it.index }}" type="button" data-list-focus
+          data-list-edit="/lists/{{ list.id }}/items/{{ it.index }}/edit" data-text="{{ it.text }}" data-due="{{ it.due_date }}"
+          title="Edit item" aria-label="Edit {{ it.text }}">{% call m::ic("pencil", "sm") %}</button>
+</div>
+{% endmacro %}
 <div class="lcard c-{{ l.color }}">
   <div class="lhead">
     <span class="tile sm {{ l.color }}">{% call m::ic(l.icon, "sm") %}</span>
-    <span class="ltitle">{{ l.title }}</span>
+    <span class="ltitle" title="{{ l.title }}">{{ l.title }}</span>
     <span class="lcount">{{ l.total - l.open_count }} / {{ l.total }}</span>
+    <button class="icon danger" type="button" title="Remove list" aria-label="Remove {{ l.title }}"
+            hx-post="/lists/{{ l.id }}/delete" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="this"
+            hx-confirm="Remove {{ l.title }} and all its items? The list file will move to data/.trash/lists.">{% call m::ic("trash-2", "sm") %}</button>
   </div>
+  {% if l.earlier.is_some() || l.later.is_some() %}
+  <div class="list-order" role="group" aria-label="Reorder {{ l.title }}">
+    {% call move_card(l, l.earlier, "earlier", "true", "chevron-left") %}
+    {% call move_card(l, l.later, "later", "false", "chevron-right") %}
+  </div>
+  {% endif %}
   <div class="litems">
     {% for it in l.items %}
-    <div class="litem{% if it.done %} done{% endif %}">
-      <form class="ltoggle" hx-post="/lists/{{ l.id }}/items/{{ it.index }}/toggle" hx-swap="none" hx-sync="this:drop" hx-disabled-elt="find button">
-        <input type="hidden" name="text" value="{{ it.text }}">
-        <input type="hidden" name="done" value="{% if it.done %}false{% else %}true{% endif %}">
-        <button class="box{% if it.done %} on{% endif %} live" type="submit" title="{% if it.done %}Uncheck{% else %}Check off{% endif %}" aria-label="{% if it.done %}Uncheck{% else %}Check off{% endif %} {{ it.text }}">{% call m::ic("check", "sm") %}</button>
-      </form>
-      <span class="ltext">{{ it.text }}</span>
-      {% if let Some(due) = it.due_label %}<span class="due {{ it.due_class }}">{{ due }}</span>{% endif %}
-    </div>
+      {% call item(l, it) %}
     {% endfor %}
     {% if l.items.is_empty() %}<div class="muted lempty">Nothing here yet.</div>{% endif %}
     {% if l.more > 0 %}<a class="lmore" href="/lists">+{{ l.more }} more</a>{% endif %}
   </div>
+  {% if !l.archived.is_empty() %}
+  <details class="list-archive" id="list-archive-{{ l.id }}">
+    <summary>Archived items ({{ l.archived.len() }})</summary>
+    {% for it in l.archived %}{% call item(l, it) %}{% endfor %}
+  </details>
+  {% endif %}
   <form class="ladd" hx-post="/lists/{{ l.id }}/items" hx-swap="none" hx-on::after-request="if (event.detail.successful) this.reset()">
     <input name="text" placeholder="Add an item…" autocomplete="off" data-keep-focus="add-{{ l.id }}" aria-label="Add to {{ l.title }}">
   </form>

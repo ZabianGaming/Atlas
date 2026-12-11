@@ -150,6 +150,21 @@ pub fn parse_list(id: &str, text: &str) -> Result<List, String> {
     })
 }
 
+/// Put previously arranged lists first, preserving the default order for new lists.
+pub fn dashboard_order<'a>(lists: &'a [List], order: &[String]) -> Vec<&'a List> {
+    let ranks: std::collections::HashMap<_, _> = order.iter().enumerate().map(|(i, id)| (id.as_str(), i)).collect();
+    let mut sorted: Vec<_> = lists.iter().collect();
+    sorted.sort_by_key(|list| ranks.get(list.id.as_str()).copied().unwrap_or(usize::MAX));
+    sorted
+}
+
+/// Include pinned and overdue lists, or show all lists when none qualify.
+pub fn dashboard_visible<'a>(lists: &'a [&List], today: NaiveDate) -> impl Iterator<Item = &'a List> {
+    let qualifies = move |list: &List| list.pinned || list.overdue(today) > 0;
+    let show_all = !lists.iter().any(|list| qualifies(list));
+    lists.iter().copied().filter(move |list| show_all || qualifies(list))
+}
+
 // ---------- Line-preserving edits ----------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -209,6 +224,48 @@ pub fn toggle_item(text: &str, index: usize, expected: &str, today: NaiveDate) -
 /// the state it already has changes nothing, so a stale page can't flip it back.
 pub fn set_item(text: &str, index: usize, expected: &str, done: bool, today: NaiveDate) -> Result<String, ListEditError> {
     edit_item(text, index, expected, Some(done), today)
+}
+
+/// Change the text and deadline without changing the checkbox or completion date.
+pub fn update_item(
+    source: &str,
+    index: usize,
+    expected: (&str, Option<NaiveDate>),
+    replacement: (&str, Option<NaiveDate>),
+) -> Result<String, ListEditError> {
+    let (prefix, mut lines) = split_body(source);
+    let (position, line, rest) = lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &line)| checklist_line(line).map(|(_, rest)| (i, line, rest)))
+        .nth(index)
+        .ok_or(ListEditError::Conflict)?;
+    let (text, due, done_on) = split_annotations(rest);
+    if (text.as_str(), due) != expected {
+        return Err(ListEditError::Conflict);
+    }
+    if expected == replacement {
+        return Ok(source.to_string());
+    }
+    let (text, due) = replacement;
+    let content = if due == expected.1 && !expected.0.is_empty() {
+        // Keep existing annotations verbatim for text-only edits.
+        format!("{text}{}", &rest.trim_start()[expected.0.len()..])
+    } else {
+        let mut new = text.to_string();
+        if let Some(date) = due {
+            new.push_str(&format!(" (due {date})"));
+        }
+        if let Some(date) = done_on {
+            new.push_str(&format!(" (done {date})"));
+        }
+        new
+    };
+    let lead = &line[..line.find('[').ok_or(ListEditError::Conflict)? + 3];
+    let ending = &line[line.trim_end_matches(['\r', '\n']).len()..];
+    let updated = format!("{lead} {content}{ending}");
+    lines[position] = &updated;
+    Ok(format!("{prefix}{}", lines.concat()))
 }
 
 fn edit_item(text: &str, index: usize, expected: &str, want: Option<bool>, today: NaiveDate) -> Result<String, ListEditError> {

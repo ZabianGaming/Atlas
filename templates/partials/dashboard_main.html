@@ -68,11 +68,17 @@
 
   <section class="panel dashboard-tile" data-tile="tasks" aria-labelledby="dashboard-title-tasks">
     {% call m::tile_order("Quick Tasks by Area") %}
-    <h2 class="panel-head" id="dashboard-title-tasks">{% call m::ic("square-check", "blue") %}Quick Tasks by Area<span class="spacer"></span><a class="link" href="/lists">All lists {% call m::ic("arrow-right", "sm") %}</a></h2>
+    <div class="list-panel-head">
+      <h2 class="panel-head" id="dashboard-title-tasks">{% call m::ic("square-check", "blue") %}Quick Tasks by Area</h2>
+      {% if vm.lists.len() > 1 %}
+      <button class="btn outline" type="button" id="reorder-lists" data-list-focus aria-controls="dashboard-list-cards" aria-expanded="false">Reorder lists</button>
+      {% endif %}
+      <a class="link" href="/lists">All lists {% call m::ic("arrow-right", "sm") %}</a>
+    </div>
     {% if vm.lists.is_empty() %}
     <div class="empty">No lists yet. <a href="/lists">Create one</a> (Paternity Leave, AI Project Ideas…) or type into Quick Add above.</div>
     {% else %}
-    <div class="lrow">{% for l in vm.lists %}{% include "partials/list_card.html" %}{% endfor %}</div>
+    <div class="lrow" id="dashboard-list-cards">{% for l in vm.lists %}{% include "partials/list_card.html" %}{% endfor %}</div>
     {% endif %}
   </section>
 

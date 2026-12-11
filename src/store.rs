@@ -3,7 +3,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{Mutex, PoisonError, RwLock};
 
 use chrono::NaiveDate;
 use serde::Deserialize;
@@ -24,6 +24,7 @@ const SEED: &[(&str, &str)] = &[
 ];
 const SEED_MARKER: &str = ".atlas-seeded";
 const DIRS: &[&str] = &["recurring", "lists", "notes", "calendar", "log"];
+const DASHBOARD_LIST_ORDER: &str = ".dashboard-list-order.json";
 
 /// Item ids are file stems: `^[a-z0-9-]{1,80}$`.
 pub fn is_valid_id(id: &str) -> bool {
@@ -49,11 +50,12 @@ struct RawRecurring {
 pub struct Store {
     root: PathBuf,
     calendar_lock: RwLock<()>,
+    lists_lock: Mutex<()>,
 }
 
 impl Store {
     pub fn new(root: PathBuf) -> Store {
-        Store { root, calendar_lock: RwLock::new(()) }
+        Store { root, calendar_lock: RwLock::new(()), lists_lock: Mutex::new(()) }
     }
 
     pub fn root(&self) -> &Path {
@@ -95,10 +97,15 @@ impl Store {
                 Err(message) => snap.errors.push(LoadError { rel_path, message }),
             }
         }
-        for (rel_path, path) in scan_md(&self.root, "lists", &mut snap.errors) {
-            match load_list(&path) {
-                Ok(list) => snap.lists.push(list),
-                Err(message) => snap.errors.push(LoadError { rel_path, message }),
+        {
+            let _guard = self.lists_lock.lock().unwrap_or_else(PoisonError::into_inner);
+            snap.lists = self.load_lists(&mut snap.errors);
+            match self.read_dashboard_list_order() {
+                Ok(order) => snap.dashboard_list_order = order,
+                Err(error) => snap.errors.push(LoadError {
+                    rel_path: DASHBOARD_LIST_ORDER.into(),
+                    message: error.to_string(),
+                }),
             }
         }
         let (calendar, calendar_errors) = self.load_calendar();
@@ -108,13 +115,55 @@ impl Store {
         snap.notes = notes;
         snap.errors.extend(note_problems);
         snap.errors.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
-        snap.lists.sort_by(|a, b| {
+        snap
+    }
+
+    fn load_lists(&self, errors: &mut Vec<LoadError>) -> Vec<crate::lists::List> {
+        let mut lists = Vec::new();
+        for (rel_path, path) in scan_md(&self.root, "lists", errors) {
+            match load_list(&path) {
+                Ok(list) => lists.push(list),
+                Err(message) => errors.push(LoadError { rel_path, message }),
+            }
+        }
+        lists.sort_by(|a, b| {
             a.order
                 .unwrap_or(i32::MAX)
                 .cmp(&b.order.unwrap_or(i32::MAX))
                 .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
         });
-        snap
+        lists
+    }
+
+    fn read_dashboard_list_order(&self) -> io::Result<Vec<String>> {
+        match fs::read_to_string(self.root.join(DASHBOARD_LIST_ORDER)) {
+            Ok(text) => Ok(serde_json::from_str(&text)?),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn move_dashboard_list(&self, id: &str, neighbor: &str, earlier: bool, today: NaiveDate) -> Result<(), StoreError> {
+        let _guard = self.lists_lock.lock().unwrap_or_else(PoisonError::into_inner);
+        self.list_path(id)?;
+        let lists = self.load_lists(&mut Vec::new());
+        let order = self.read_dashboard_list_order()?;
+        let sorted = crate::lists::dashboard_order(&lists, &order);
+        let visible: Vec<_> = crate::lists::dashboard_visible(&sorted, today).map(|list| list.id.as_str()).collect();
+        let pair = if earlier { [neighbor, id] } else { [id, neighbor] };
+        if !visible.windows(2).any(|window| window == pair) {
+            return Err(StoreError::Conflict);
+        }
+        let ids: Vec<_> = sorted
+            .iter()
+            .map(|list| match list.id.as_str() {
+                key if key == id => neighbor,
+                key if key == neighbor => id,
+                key => key,
+            })
+            .collect();
+        write_atomic(&self.root.join(DASHBOARD_LIST_ORDER), &serde_json::to_string_pretty(&ids).map_err(io::Error::from)?)?;
+        Ok(())
     }
 
     fn lists_dir(&self) -> PathBuf {
@@ -130,6 +179,7 @@ impl Store {
     }
 
     fn edit_list(&self, id: &str, f: impl FnOnce(&str) -> Result<String, StoreError>) -> Result<(), StoreError> {
+        let _guard = self.lists_lock.lock().unwrap_or_else(PoisonError::into_inner);
         let p = self.list_path(id)?;
         let text = fs::read_to_string(&p)?;
         let new = f(&text)?;
@@ -144,6 +194,7 @@ impl Store {
         if title.trim().is_empty() {
             return Err(StoreError::Invalid("list name is required".into()));
         }
+        let _guard = self.lists_lock.lock().unwrap_or_else(PoisonError::into_inner);
         fs::create_dir_all(self.lists_dir())?;
         let base = slugify(title);
         let mut id = base.clone();
@@ -163,6 +214,7 @@ impl Store {
 
     /// The `inbox` list, created on first use.
     pub fn ensure_inbox(&self) -> Result<String, StoreError> {
+        let _guard = self.lists_lock.lock().unwrap_or_else(PoisonError::into_inner);
         let p = self.lists_dir().join("inbox.md");
         if !p.exists() {
             fs::create_dir_all(self.lists_dir())?;
@@ -191,6 +243,43 @@ impl Store {
 
     pub fn archive_list(&self, id: &str) -> Result<(), StoreError> {
         self.edit_list(id, |t| Ok(crate::lists::archive_done(t)))
+    }
+
+    pub fn update_list_item(
+        &self,
+        id: &str,
+        index: usize,
+        expected: (&str, Option<NaiveDate>),
+        replacement: (&str, Option<NaiveDate>),
+    ) -> Result<(), StoreError> {
+        let text = replacement.0.trim();
+        if text.is_empty() || text.contains(['\r', '\n']) {
+            return Err(StoreError::Invalid("Enter item text on one line.".into()));
+        }
+        let (_, due, done) = crate::lists::split_annotations(text);
+        if text != expected.0 && (due.is_some() || done.is_some()) {
+            return Err(StoreError::Invalid("Use the Due date field for dates.".into()));
+        }
+        self.edit_list(id, |source| {
+            crate::lists::update_item(source, index, expected, (text, replacement.1)).map_err(|_| StoreError::Conflict)
+        })
+    }
+
+    /// Move the entire list to the trash without changing its contents.
+    pub fn delete_list(&self, id: &str) -> Result<(), StoreError> {
+        let _guard = self.lists_lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let path = self.list_path(id)?;
+        let trash = self.root.join(".trash").join("lists");
+        fs::create_dir_all(&trash)?;
+        let stamp = chrono::Local::now().format("%Y%m%d%H%M%S%9f");
+        let mut name = trash.join(format!("{id}-{stamp}.md"));
+        let mut suffix = 2;
+        while name.exists() {
+            name = trash.join(format!("{id}-{stamp}-{suffix}.md"));
+            suffix += 1;
+        }
+        fs::rename(path, name)?;
+        Ok(())
     }
 
     /// Path of an existing item, or `NotFound` for unknown/invalid ids.

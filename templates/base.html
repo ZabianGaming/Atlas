@@ -12,6 +12,7 @@
   <script src="/assets/app.js" defer></script>
   <script src="/assets/event-dialog.js" defer></script>
   <script src="/assets/daily-summary.js" defer></script>
+  {% if shell.nav == "dashboard" || shell.nav == "lists" %}<script src="/assets/list-controls.js" defer></script>{% endif %}
   {% block scripts %}{% endblock %}
 </head>
 <body>
@@ -41,9 +42,9 @@
     {% block content %}{% endblock %}
   </main>
 </div>
-<dialog id="event-dialog" class="event-dialog" aria-labelledby="event-dialog-title">
+<dialog id="event-dialog" class="atlas-dialog event-dialog" aria-labelledby="event-dialog-title">
   <div class="panel calendar-editor">
-    <header class="event-dialog-header">
+    <header class="dialog-header">
       <h2 id="event-dialog-title">Add event</h2>
       <button class="btn icon" type="button" data-event-dismiss aria-label="Close Add Event"><span aria-hidden="true">&times;</span></button>
     </header>
@@ -51,6 +52,7 @@
     <div id="event-dialog-content"></div>
   </div>
 </dialog>
+{% if shell.nav == "dashboard" || shell.nav == "lists" %}{% include "partials/list_item_dialog.html" %}{% endif %}
 <div id="toasts" aria-live="polite"></div>
 <div hx-get="/fragments/shell?nav={{ shell.nav }}" hx-trigger="atlas:changed from:body" hx-swap="none" hidden></div>
 </body>

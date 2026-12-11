@@ -77,6 +77,82 @@ async fn unknown_list_404() {
 }
 
 #[tokio::test]
+async fn item_edit_preserves_markdown_and_rejects_stale_values() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    let original = "\u{feff}---\r\ntitle: Plans\r\npinned: true\r\n---\r\nA note.\r\n* [ ] Crib (due 2026-11-22)\r\n## Done\r\n  * [X] Car seat (done 2026-11-20)";
+    put(t.path(), "lists/plans.md", original);
+
+    let edit = "/lists/plans/items/0/edit";
+    for uri in ["/", "/lists"] {
+        let page = body_string(get(&st, uri).await).await;
+        assert!(page.contains("id=\"list-item-dialog\"") && page.contains(edit));
+    }
+    let body = "expected_text=Crib&expected_due=2026-11-22&text=Assemble+crib&due=2026-11-27";
+    let response = post_form(&st, edit, body).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(response.headers()["hx-trigger"], "atlas:changed");
+    assert_eq!(post_form(&st, edit, body).await.status(), StatusCode::CONFLICT);
+    assert_eq!(post_form(&st, edit, "expected_text=Assemble+crib&expected_due=2026-11-27&text=+&due=").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(post_form(&st, edit, "expected_text=Assemble+crib&expected_due=2026-11-27&text=Assemble+crib&due=").await.status(), StatusCode::NO_CONTENT);
+    let page = body_string(get(&st, "/lists").await).await;
+    assert!(page.contains("Archived items (1)") && page.contains("/lists/plans/items/1/edit"));
+    let body = "expected_text=Car+seat&expected_due=&text=Install+car+seat&due=";
+    assert_eq!(post_form(&st, "/lists/plans/items/1/edit", body).await.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        read(t.path(), "lists/plans.md"),
+        original.replace("Crib (due 2026-11-22)", "Assemble crib").replace("Car seat", "Install car seat")
+    );
+}
+
+#[tokio::test]
+async fn removal_trashes_the_whole_list_and_updates_both_views() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let list = "lists/paternity-leave.md";
+    let original = read(t.path(), list);
+    let delete = "/lists/paternity-leave/delete";
+    for uri in ["/", "/lists"] {
+        let page = body_string(get(&st, uri).await).await;
+        assert!(page.contains(delete) && page.contains("hx-confirm"));
+    }
+    assert_eq!(post_form(&st, delete, "").await.status(), StatusCode::NO_CONTENT);
+    assert!(!t.path().join(list).exists());
+    let trashed = std::fs::read_dir(t.path().join(".trash/lists")).unwrap().next().unwrap().unwrap().path();
+    assert_eq!(std::fs::read_to_string(trashed).unwrap(), original);
+    assert_eq!(post_form(&st, delete, "").await.status(), StatusCode::NOT_FOUND);
+    for uri in ["/fragments/dashboard", "/lists"] {
+        assert!(!body_string(get(&st, uri).await).await.contains(delete));
+    }
+    assert!(!read(t.path(), "INDEX.md").contains(list));
+}
+
+#[tokio::test]
+async fn dashboard_reorder_survives_restart_and_preserves_lists_order() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    put(t.path(), "lists/alpha.md", "---\npinned: true\norder: 1\n---\n- [ ] First task\n");
+    put(t.path(), "lists/hidden.md", "---\norder: 2\n---\n- [ ] Hidden task\n");
+    put(t.path(), "lists/zeta.md", "---\npinned: true\norder: 3\n---\n- [ ] Last task\n");
+
+    let initial = body_string(get(&st, "/").await).await;
+    assert!(initial.contains("Reorder lists") && initial.contains("/lists/zeta/move"));
+    let reorder = "/lists/zeta/move";
+    assert_eq!(post_form(&st, reorder, "neighbor=hidden&earlier=true").await.status(), StatusCode::CONFLICT);
+    assert_eq!(post_form(&st, reorder, "neighbor=alpha&earlier=true").await.status(), StatusCode::NO_CONTENT);
+    assert_eq!(post_form(&st, reorder, "neighbor=alpha&earlier=true").await.status(), StatusCode::CONFLICT);
+
+    let reopened = state(t.path());
+    let dashboard = body_string(get(&reopened, "/fragments/dashboard").await).await;
+    assert!(dashboard.find("Last task").unwrap() < dashboard.find("First task").unwrap());
+    assert!(!dashboard.contains("Hidden task"));
+    let lists = body_string(get(&reopened, "/lists").await).await;
+    assert!(lists.find("First task").unwrap() < lists.find("Last task").unwrap());
+    assert!(lists.contains("Hidden task"));
+}
+
+#[tokio::test]
 async fn lists_show_on_dashboard_and_lists_page() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());

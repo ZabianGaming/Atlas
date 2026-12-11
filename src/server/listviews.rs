@@ -11,6 +11,7 @@ pub struct ListItemVm {
     pub text: String,
     pub done: bool,
     pub due_label: Option<String>,
+    pub due_date: String,
     /// `due-overdue`, `due-soon` or `due-later`.
     pub due_class: &'static str,
 }
@@ -26,6 +27,9 @@ pub struct ListCardVm {
     /// Done share 0-100 for the progress bar.
     pub pct: u32,
     pub items: Vec<ListItemVm>,
+    pub archived: Vec<ListItemVm>,
+    pub earlier: Option<String>,
+    pub later: Option<String>,
     /// Items not shown because of the per-card limit.
     pub more: usize,
     pub overdue: usize,
@@ -83,18 +87,19 @@ fn item_vm(item: &crate::lists::ListItem, today: NaiveDate) -> ListItemVm {
         text: item.text.clone(),
         done: item.done,
         due_label: item.due.map(short_date),
+        due_date: item.due.map(|date| date.to_string()).unwrap_or_default(),
         due_class,
     }
 }
 
 /// A card: open items first (overdue/soonest due first), then checked ones.
-pub fn list_card(list: &List, position: usize, today: NaiveDate, limit: usize) -> ListCardVm {
+pub fn list_card(list: &List, position: usize, today: NaiveDate, limit: Option<usize>) -> ListCardVm {
     let mut open: Vec<_> = list.open().collect();
     open.sort_by_key(|i| (i.due.is_none(), i.due, i.index));
     let done: Vec<_> = list.items.iter().filter(|i| i.done && !i.archived).collect();
     let all: Vec<ListItemVm> = open.iter().chain(done.iter()).map(|i| item_vm(i, today)).collect();
     let total = open.len() + done.len();
-    let shown = all.len().min(limit);
+    let shown = all.len().min(limit.unwrap_or(usize::MAX));
     ListCardVm {
         id: list.id.clone(),
         title: list.title.clone(),
@@ -104,17 +109,36 @@ pub fn list_card(list: &List, position: usize, today: NaiveDate, limit: usize) -
         total,
         pct: if total == 0 { 0 } else { (done.len() * 100 / total) as u32 },
         more: all.len() - shown,
-        items: all.into_iter().take(limit).collect(),
+        items: all.into_iter().take(shown).collect(),
+        archived: if limit.is_none() {
+            list.items.iter().filter(|item| item.archived).map(|item| item_vm(item, today)).collect()
+        } else {
+            Vec::new()
+        },
+        earlier: None,
+        later: None,
         overdue: list.overdue(today),
     }
 }
 
-/// Pinned lists for the dashboard (all lists if none are pinned).
-pub fn dashboard_lists(lists: &[List], today: NaiveDate) -> Vec<ListCardVm> {
-    // Pinned lists, plus any list with an overdue item so it can't be buried.
-    let shown: Vec<&List> = lists.iter().filter(|l| l.pinned || l.overdue(today) > 0).collect();
-    let chosen: Vec<&List> = if shown.is_empty() { lists.iter().collect() } else { shown };
-    chosen.iter().enumerate().map(|(i, l)| list_card(l, i, today, 6)).collect()
+pub fn dashboard_lists(lists: &[List], order: &[String], today: NaiveDate) -> Vec<ListCardVm> {
+    let default: Vec<_> = lists.iter().collect();
+    let positions: std::collections::HashMap<_, _> = crate::lists::dashboard_visible(&default, today)
+        .enumerate()
+        .map(|(i, list)| (list.id.as_str(), i))
+        .collect();
+    let sorted = crate::lists::dashboard_order(lists, order);
+    let visible: Vec<_> = crate::lists::dashboard_visible(&sorted, today).collect();
+    visible
+        .iter()
+        .enumerate()
+        .map(|(i, list)| {
+            let mut card = list_card(list, positions[list.id.as_str()], today, Some(6));
+            card.earlier = i.checked_sub(1).map(|prev| visible[prev].id.clone());
+            card.later = visible.get(i + 1).map(|next| next.id.clone());
+            card
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -133,7 +157,7 @@ mod tests {
             "---\ntitle: Paternity Leave\n---\n- [ ] no due\n- [ ] later (due 2026-12-20)\n- [x] done one\n- [ ] overdue (due 2026-11-01)\n- [ ] soon (due 2026-11-27)\n## Done\n- [x] old\n",
         )
         .unwrap();
-        let c = list_card(&l, 0, d(2026, 11, 25), 4);
+        let c = list_card(&l, 0, d(2026, 11, 25), Some(4));
         let got: Vec<_> = c.items.iter().map(|i| (i.text.as_str(), i.due_class)).collect();
         assert_eq!(got, [("overdue", "due-overdue"), ("soon", "due-soon"), ("later", "due-later"), ("no due", "due-later")]);
         assert_eq!((c.open_count, c.total, c.more, c.pct, c.overdue), (4, 5, 1, 20, 1));
@@ -153,7 +177,7 @@ mod tests {
         let a = parse_list("a", "---\ntitle: A\npinned: true\n---\n").unwrap();
         let b = parse_list("b", "---\ntitle: B\n---\n- [ ] late (due 2026-01-01)\n").unwrap();
         let c = parse_list("c", "---\ntitle: C\n---\n- [ ] fine\n").unwrap();
-        let ids: Vec<_> = dashboard_lists(&[a, b, c], d(2026, 2, 1)).into_iter().map(|l| l.id).collect();
+        let ids: Vec<_> = dashboard_lists(&[a, b, c], &[], d(2026, 2, 1)).into_iter().map(|l| l.id).collect();
         assert_eq!(ids, ["a", "b"]);
     }
 
@@ -161,7 +185,7 @@ mod tests {
     fn dashboard_shows_pinned_or_all() {
         let a = parse_list("a", "---\ntitle: A\npinned: true\n---\n").unwrap();
         let b = parse_list("b", "---\ntitle: B\n---\n").unwrap();
-        assert_eq!(dashboard_lists(&[a.clone(), b.clone()], d(2026, 1, 1)).len(), 1);
-        assert_eq!(dashboard_lists(&[b], d(2026, 1, 1)).len(), 1);
+        assert_eq!(dashboard_lists(&[a.clone(), b.clone()], &[], d(2026, 1, 1)).len(), 1);
+        assert_eq!(dashboard_lists(&[b], &[], d(2026, 1, 1)).len(), 1);
     }
 }

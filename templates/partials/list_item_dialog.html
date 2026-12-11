@@ -1,0 +1,16 @@
+<dialog id="list-item-dialog" class="atlas-dialog" aria-labelledby="list-item-dialog-title">
+  <form id="list-item-form" class="panel list-editor">
+    <header class="dialog-header"><h2 id="list-item-dialog-title">Edit list item</h2></header>
+    <input type="hidden" name="expected_text">
+    <input type="hidden" name="expected_due">
+    <label for="list-item-text">Item</label>
+    <input id="list-item-text" name="text" type="text" required autofocus>
+    <label for="list-item-due">Due date <span class="muted">(optional)</span></label>
+    <input id="list-item-due" name="due" type="date">
+    <p id="list-item-error" role="alert" hidden></p>
+    <div class="list-editor-actions">
+      <button type="button" data-cancel-list-edit>Cancel</button>
+      <button class="primary" type="submit">Save changes</button>
+    </div>
+  </form>
+</dialog>
