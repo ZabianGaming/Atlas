@@ -76,7 +76,12 @@ pub fn create_section(root: &Path, parent: &str, name: &str) -> Result<String, N
     if !folder_path(root, parent)?.is_dir() {
         return Err(NoteError::NotFound);
     }
-    fs::create_dir(path)?;
+    if let Err(error) = fs::create_dir(path) {
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            return Err(NoteError::Invalid("That name is already in use here.".into()));
+        }
+        return Err(error.into());
+    }
     Ok(folder)
 }
 

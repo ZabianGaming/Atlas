@@ -6,6 +6,9 @@
   const status = document.getElementById("note-save-status");
   const retry = document.getElementById("note-save-retry");
   const linkDialog = document.getElementById("note-link-dialog");
+  const fontSize = document.getElementById("note-font-size");
+  const paragraph = document.getElementById("note-paragraph");
+  const alignment = document.getElementById("note-alignment");
   const converter = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
   converter.use(turndownPluginGfm.gfm);
   converter.addRule("paragraphDiv", {
@@ -20,6 +23,69 @@
       return "\n\n" + fence + "\n" + text.replace(/\n$/, "") + "\n" + fence + "\n\n";
     }
   });
+  const rgbHex = value => {
+    if (/^#[\da-f]{6}$/i.test(value)) return value.toLowerCase();
+    const rgb = value?.match(/^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)$/);
+    return rgb ? "#" + rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, "0")).join("") : null;
+  };
+  function inlineStyles(node) {
+    const values = [];
+    const size = node.style.fontSize;
+    if (/^\d+pt$/.test(size) && parseInt(size, 10) >= 8 && parseInt(size, 10) <= 72) values.push("font-size:" + size);
+    const color = rgbHex(node.style.color || node.getAttribute("color"));
+    const highlight = rgbHex(node.style.backgroundColor);
+    if (color) values.push("color:" + color);
+    if (highlight) values.push("background-color:" + highlight);
+    return values;
+  }
+  function layoutStyles(node) {
+    const values = [];
+    const align = node.style.textAlign || node.getAttribute("align");
+    const margin = node.style.marginLeft || node.style.marginInlineStart;
+    if (["left", "center", "right", "justify"].includes(align)) values.push("text-align:" + align);
+    if (/^\d+px$/.test(margin) && parseInt(margin, 10) <= 240) values.push("margin-left:" + margin);
+    return values;
+  }
+  function styled(content, styles) {
+    return content && styles.length ? '<span style="' + styles.join(";") + '">' + content + "</span>" : content;
+  }
+  converter.addRule("inlineFormatting", {
+    filter: ["span", "font", "u", "sub", "sup", "b", "strong", "i", "em", "s", "strike", "del"],
+    replacement: (content, node) => {
+      if (!content) return "";
+      const tag = node.nodeName.toLowerCase();
+      const layout = layoutStyles(node);
+      const styles = inlineStyles(node).concat(layout.length ? ["display:block", ...layout] : []);
+      let result = styled(content, styles);
+      if (["u", "sub", "sup"].includes(tag)) result = "<" + tag + ">" + result + "</" + tag + ">";
+      if (["b", "strong"].includes(tag)) result = "**" + result + "**";
+      if (["i", "em"].includes(tag)) result = "*" + result + "*";
+      if (tag !== "u" && node.style.textDecorationLine.includes("underline")) result = "<u>" + result + "</u>";
+      if (["s", "strike", "del"].includes(tag) || node.style.textDecorationLine.includes("line-through")) result = "~~" + result + "~~";
+      return result;
+    }
+  });
+  converter.addRule("paragraphLayout", {
+    filter: node => /^(P|DIV|BLOCKQUOTE|H[1-6])$/.test(node.nodeName) && layoutStyles(node).length > 0,
+    replacement: (content, node) => {
+      if (!content.trim()) return "";
+      const heading = /^H[1-6]$/.test(node.nodeName) ? "#".repeat(Number(node.nodeName[1])) + " " : "";
+      const parts = content.trim().split(/\n{2,}/).map(part => styled(part, ["display:block", ...layoutStyles(node)]));
+      return "\n\n" + heading + parts.join("\n\n") + "\n\n";
+    }
+  });
+
+  // Restore block layout onto the actual paragraph so native alignment
+  // commands can replace it instead of styling an outer wrapper.
+  for (const span of editor.querySelectorAll('span[style*="display:block"]')) {
+    const parent = span.parentElement;
+    if (parent.matches("p,h1,h2,h3,h4,h5,h6") && parent.childElementCount === 1 &&
+        parent.textContent.trim() === span.textContent.trim() && inlineStyles(span).length === 0) {
+      parent.style.textAlign = span.style.textAlign;
+      parent.style.marginLeft = span.style.marginLeft;
+      span.replaceWith(...span.childNodes);
+    }
+  }
   editor.querySelectorAll('input[type="checkbox"]').forEach(input => { input.disabled = false; });
   const original = new Map([...editor.children].map(block => [
     block.dataset.noteBlock, { html: block.innerHTML, prefix: block.dataset.prefix, markdown: block.dataset.markdown }
@@ -31,6 +97,15 @@
   let timer;
   let saving;
   let selection;
+  let lastRange;
+  let pendingSize = "11";
+
+  function normalizeSize() {
+    for (const font of editor.querySelectorAll('font[size="7"]')) {
+      font.style.fontSize = pendingSize + "pt";
+      font.removeAttribute("size");
+    }
+  }
 
   function markdown() {
     const parts = [];
@@ -144,9 +219,11 @@
 
   function editorRange() {
     const current = window.getSelection();
-    if (current.rangeCount && editor.contains(current.anchorNode) && editor.contains(current.focusNode)) {
+    if (current.rangeCount && editor.contains(current.anchorNode) && editor.contains(current.focusNode) &&
+        (editor.contains(document.activeElement) || document.activeElement === editor)) {
       return current.getRangeAt(0).cloneRange();
     }
+    if (lastRange && editor.contains(lastRange.commonAncestorContainer)) return lastRange.cloneRange();
     const range = document.createRange();
     range.selectNodeContents(editor);
     range.collapse(false);
@@ -161,10 +238,59 @@
   }
 
   const commands = {
-    paragraph: ["formatBlock", "p"], heading: ["formatBlock", "h2"],
-    bold: ["bold"], italic: ["italic"], list: ["insertUnorderedList"], code: ["formatBlock", "pre"],
+    bold: ["bold"], italic: ["italic"], underline: ["underline"], strikeThrough: ["strikeThrough"],
+    subscript: ["subscript"], superscript: ["superscript"],
+    list: ["insertUnorderedList"], numbered: ["insertOrderedList"], indent: ["indent"], outdent: ["outdent"],
+    clear: ["removeFormat"], code: ["formatBlock", "pre"],
     table: ["insertHTML", "<table><thead><tr><th>Column</th><th>Column</th></tr></thead><tbody><tr><td>Value</td><td>Value</td></tr></tbody></table><p><br></p>"]
   };
+  function applyCommand(command, value) {
+    restoreSelection(editorRange());
+    document.execCommand(command, false, value);
+    normalizeSize();
+    queueSave();
+  }
+
+  function adjustIndent(range, direction) {
+    const blocks = [...editor.querySelectorAll("p,h1,h2,h3,h4,h5,h6")].filter(block => range.intersectsNode(block));
+    if (!blocks.length || blocks.some(block => block.closest("li"))) {
+      document.execCommand(direction === 1 ? "indent" : "outdent");
+      return;
+    }
+    for (const block of blocks) {
+      const margin = parseInt(block.style.marginLeft, 10) || 0;
+      const next = Math.max(0, Math.min(240, margin + 24 * direction));
+      block.style.marginLeft = next ? next + "px" : "";
+    }
+  }
+  fontSize.addEventListener("change", () => {
+    pendingSize = fontSize.value || "11";
+    document.execCommand("styleWithCSS", false, false);
+    applyCommand("fontSize", "7");
+  });
+  paragraph.addEventListener("change", () => applyCommand("formatBlock", paragraph.value));
+  alignment.addEventListener("change", () => applyCommand("justify" + alignment.value, null));
+  const textColor = document.getElementById("note-color");
+  const highlight = document.getElementById("note-highlight");
+  textColor.addEventListener("change", () => applyCommand("foreColor", textColor.value));
+  highlight.addEventListener("change", () => applyCommand("hiliteColor", highlight.value));
+
+  document.addEventListener("selectionchange", () => {
+    const current = window.getSelection();
+    if ((document.activeElement !== editor && !editor.contains(document.activeElement)) ||
+        !current.rangeCount || !editor.contains(current.anchorNode) || !editor.contains(current.focusNode)) return;
+    lastRange = current.getRangeAt(0).cloneRange();
+    const element = current.anchorNode.nodeType === Node.ELEMENT_NODE ? current.anchorNode : current.anchorNode.parentElement;
+    const size = Math.round(parseFloat(getComputedStyle(element).fontSize) * .75);
+    fontSize.value = [...fontSize.options].some(option => option.value === String(size)) ? String(size) : "";
+    paragraph.value = element.closest("h1,h2,h3")?.nodeName.toLowerCase() || "p";
+    const block = element.closest("p,h1,h2,h3,div,li");
+    const align = block ? getComputedStyle(block).textAlign : "";
+    alignment.value = ["center", "right", "justify"].includes(align) ? align : "left";
+    for (const button of shell.querySelectorAll("[data-note-format][aria-pressed]")) {
+      button.setAttribute("aria-pressed", String(document.queryCommandState(commands[button.dataset.noteFormat][0])));
+    }
+  });
   shell.querySelectorAll("[data-note-format]").forEach(button => {
     // Keep the selection when clicking a toolbar button with a mouse.
     button.addEventListener("mousedown", event => event.preventDefault());
@@ -182,6 +308,8 @@
         const label = document.createElement("span");
         label.textContent = range.toString() || "Task";
         document.execCommand("insertHTML", false, "<ul><li><input type='checkbox'> " + label.innerHTML + "</li></ul>");
+      } else if (command === "indent" || command === "outdent") {
+        adjustIndent(range, command === "indent" ? 1 : -1);
       } else {
         const [action, value] = commands[command];
         document.execCommand(action, false, value);
@@ -231,7 +359,10 @@
     queueSave();
   });
   editor.addEventListener("drop", event => event.preventDefault());
-  editor.addEventListener("input", queueSave);
+  editor.addEventListener("input", () => {
+    normalizeSize();
+    queueSave();
+  });
   title?.addEventListener("input", queueSave);
   title?.addEventListener("keydown", event => {
     if (event.key !== "Enter" || event.isComposing) return;

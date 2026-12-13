@@ -53,4 +53,9 @@
 <symbol id="wifi" viewBox="0 0 24 24"><path d="M12 20h.01" /> <path d="M2 8.82a15 15 0 0 1 20 0" /> <path d="M5 12.859a10 10 0 0 1 14 0" /> <path d="M8.5 16.429a5 5 0 0 1 7 0" /></symbol>
 <symbol id="wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" /></symbol>
 <symbol id="zap" viewBox="0 0 24 24"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" /></symbol>
+<symbol id="list-bullets" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+<symbol id="list-numbered" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 4v4M3 4h1M3 8h2M3 12h2l-2 3h2M3 18h2l-1 1 1 1H3"/></symbol>
+<symbol id="indent-less" viewBox="0 0 24 24"><path d="M4 5h16M9 10h11M9 14h11M4 19h16M6 10l-2 2 2 2"/></symbol>
+<symbol id="indent-more" viewBox="0 0 24 24"><path d="M4 5h16M9 10h11M9 14h11M4 19h16M4 10l2 2-2 2"/></symbol>
+<symbol id="format-clear" viewBox="0 0 24 24"><path d="M4 5h13M11 5l-4 14M4 19h6M15 15l5 5m0-5-5 5"/></symbol>
 </svg>

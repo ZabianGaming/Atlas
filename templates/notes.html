@@ -44,15 +44,20 @@
 <nav class="notes-notebooks" aria-label="Notebooks">
   {% for book in notebooks %}<a href="{{ book.href }}" data-page-destination="{{ book.path }}" {% if book.selected && !inbox %}aria-current="true"{% endif %}>{{ book.label }}</a>{% endfor %}
   <a href="/notes?inbox=true" {% if inbox %}aria-current="page"{% endif %}>{% call m::ic("inbox", "sm") %}Quick Notes Inbox</a>
-  <details class="note-create-folder">
-    <summary>New notebook</summary>
-    <form class="new-note-form" method="post" action="/notes/sections" data-note-action>
-      <input type="hidden" name="parent" value="">
-      <label>Notebook name <input name="name" required autocomplete="off"></label>
-      <button class="primary">Create notebook</button>
-    </form>
-  </details>
+  <button class="btn outline note-create-folder" type="button" id="new-notebook" aria-haspopup="dialog">{% call m::ic("plus", "sm") %}New notebook</button>
 </nav>
+<dialog class="atlas-dialog" id="new-notebook-dialog" aria-labelledby="new-notebook-title">
+    <form class="panel new-note-form" method="post" action="/notes/sections" data-note-action>
+      <header class="dialog-header"><h2 id="new-notebook-title">New notebook</h2></header>
+      <input type="hidden" name="parent" value="">
+      <label>Notebook name <input name="name" required autocomplete="off" autofocus></label>
+      <p class="note-action-error" role="alert" hidden></p>
+      <div class="list-editor-actions">
+        <button type="button" data-cancel-notebook>Cancel</button>
+        <button class="primary" type="submit">Create</button>
+      </div>
+    </form>
+</dialog>
 
 {% if !inbox && !breadcrumbs.is_empty() %}
 <nav class="notes-breadcrumbs" aria-label="Section path">
@@ -175,15 +180,45 @@
         <button id="note-save-retry" type="button" hidden>Retry</button>
       </div>
       <div class="note-format" role="group" aria-label="Text formatting">
-        <button type="button" data-note-format="paragraph">Text</button>
-        <button type="button" data-note-format="heading">Heading</button>
-        <button type="button" data-note-format="bold"><strong>Bold</strong></button>
-        <button type="button" data-note-format="italic"><em>Italic</em></button>
-        <button type="button" data-note-format="list">List</button>
-        <button type="button" data-note-format="checklist">Checklist</button>
-        <button type="button" data-note-format="link">Link</button>
-        <button type="button" data-note-format="table">Table</button>
-        <button type="button" data-note-format="code">Code</button>
+        <div class="note-format-group">
+          <select id="note-paragraph" aria-label="Paragraph style" title="Paragraph style">
+            <option value="p">Text</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option>
+          </select>
+          <select id="note-font-size" aria-label="Font size" title="Font size">
+            <option value="">Default</option><option value="8">8 pt</option><option value="10">10 pt</option><option value="11">11 pt</option>
+            <option value="12">12 pt</option><option value="14">14 pt</option><option value="16">16 pt</option><option value="18">18 pt</option>
+            <option value="20">20 pt</option><option value="24">24 pt</option><option value="28">28 pt</option><option value="32">32 pt</option>
+            <option value="36">36 pt</option><option value="48">48 pt</option><option value="72">72 pt</option>
+          </select>
+        </div>
+        <div class="note-format-group">
+          <button type="button" class="icon" data-note-format="bold" aria-label="Bold" title="Bold" aria-pressed="false"><strong>B</strong></button>
+          <button type="button" class="icon" data-note-format="italic" aria-label="Italic" title="Italic" aria-pressed="false"><em>I</em></button>
+          <button type="button" class="icon" data-note-format="underline" aria-label="Underline" title="Underline" aria-pressed="false"><u>U</u></button>
+          <button type="button" class="icon" data-note-format="strikeThrough" aria-label="Strikethrough" title="Strikethrough" aria-pressed="false"><s>S</s></button>
+          <button type="button" class="icon" data-note-format="subscript" aria-label="Subscript" title="Subscript" aria-pressed="false">x₂</button>
+          <button type="button" class="icon" data-note-format="superscript" aria-label="Superscript" title="Superscript" aria-pressed="false">x²</button>
+        </div>
+        <div class="note-format-group">
+          <button type="button" class="icon" data-note-format="list" aria-label="Bulleted list" title="Bulleted list" aria-pressed="false">{% call m::ic("list-bullets", "sm") %}</button>
+          <button type="button" class="icon" data-note-format="numbered" aria-label="Numbered list" title="Numbered list" aria-pressed="false">{% call m::ic("list-numbered", "sm") %}</button>
+          <button type="button" class="icon" data-note-format="checklist" aria-label="Checklist" title="Checklist">{% call m::ic("list-checks", "sm") %}</button>
+          <button type="button" class="icon" data-note-format="outdent" aria-label="Decrease indent" title="Decrease indent">{% call m::ic("indent-less", "sm") %}</button>
+          <button type="button" class="icon" data-note-format="indent" aria-label="Increase indent" title="Increase indent">{% call m::ic("indent-more", "sm") %}</button>
+          <select id="note-alignment" aria-label="Text alignment" title="Text alignment">
+            <option value="left">Align left</option><option value="center">Center</option><option value="right">Align right</option><option value="justify">Justify</option>
+          </select>
+        </div>
+        <div class="note-format-group">
+          <label class="note-color">Color <input id="note-color" type="color" value="#eceefb"></label>
+          <label class="note-color">Highlight <input id="note-highlight" type="color" value="#80611a"></label>
+          <button type="button" class="icon" data-note-format="clear" aria-label="Clear formatting" title="Clear formatting">{% call m::ic("format-clear", "sm") %}</button>
+        </div>
+        <div class="note-format-group">
+          <button type="button" data-note-format="link">Link</button>
+          <button type="button" data-note-format="table">Table</button>
+          <button type="button" data-note-format="code">Code</button>
+        </div>
       </div>
       <div class="md note-writing" id="note-text" role="textbox" aria-label="Page text" aria-multiline="true" spellcheck="true">{% for block in e.blocks %}<div data-note-block="{{ loop.index0 }}" data-prefix="{{ block.prefix }}" data-markdown="{{ block.source }}">{{ block.html|safe }}</div>{% endfor %}</div>
       <dialog class="atlas-dialog" id="note-link-dialog" aria-labelledby="note-link-title">

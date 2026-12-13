@@ -2,6 +2,11 @@
   "use strict";
   const status = document.getElementById("note-workspace-status");
   const editor = document.getElementById("note-editor");
+  const newNotebook = document.getElementById("new-notebook");
+  const notebookDialog = document.getElementById("new-notebook-dialog");
+  const notebookForm = notebookDialog.querySelector("form");
+  const notebookCancel = notebookDialog.querySelector("[data-cancel-notebook]");
+  const notebookError = notebookDialog.querySelector("[role=alert]");
   let dragging;
   let cutPage;
   let marker;
@@ -14,6 +19,22 @@
     status.textContent = text;
     status.classList.toggle("note-action-error", failed);
   }
+
+  function showNotebookError(text) {
+    notebookError.textContent = text;
+    notebookError.hidden = !text;
+  }
+
+  newNotebook.addEventListener("click", () => {
+    notebookForm.reset();
+    showNotebookError("");
+    notebookDialog.showModal();
+  });
+  notebookCancel.addEventListener("click", () => notebookDialog.close());
+  notebookDialog.addEventListener("close", () => newNotebook.focus());
+  notebookDialog.addEventListener("cancel", event => {
+    if (notebookCancel.disabled) event.preventDefault();
+  });
 
   function pageData(row) {
     const { notePage: path, noteId: id, noteFolder: folder } = row.dataset;
@@ -69,7 +90,6 @@
         location.assign(result.href);
       } else {
         if (keepFocus) focusId = page.id;
-        showStatus("Page order saved.");
       }
     } catch {
       showStatus("Could not reach Atlas. Try moving the page again.", true);
@@ -179,25 +199,32 @@
       return;
     }
     event.preventDefault();
-    const button = form.querySelector("button");
+    const button = form.querySelector('button[type="submit"], button:not([type])');
     if (button.disabled) return;
     const body = new URLSearchParams(new FormData(form));
     button.disabled = true;
     if (editor) editor.inert = true;
-    showStatus("");
+    const creatingNotebook = form === notebookForm;
+    const report = creatingNotebook ? showNotebookError : text => showStatus(text, Boolean(text));
+    if (creatingNotebook) notebookCancel.disabled = true;
+    report("");
     try {
-      if (await window.atlasSaveNote?.() === false) return;
+      if (await window.atlasSaveNote?.() === false) {
+        report("Resolve the unsaved changes on the open page, then try again.");
+        return;
+      }
       const response = await fetch(form.action, { method: "POST", body });
       if (response.ok && response.redirected) {
         location.assign(response.url);
       } else {
-        showStatus((await response.text()).slice(0, 250) || "Atlas could not save this change.", true);
+        report((await response.text()).slice(0, 250) || "Atlas could not save this change.");
       }
     } catch {
-      showStatus("Atlas is not responding. Try again.", true);
+      report("Atlas is not responding. Try again.");
     } finally {
       button.disabled = false;
       if (editor) editor.inert = false;
+      if (creatingNotebook) notebookCancel.disabled = false;
     }
   });
 })();

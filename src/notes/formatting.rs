@@ -1,0 +1,64 @@
+use pulldown_cmark::{CowStr, Event};
+
+/// Recognize only the inline formatting that the Atlas editor writes. Match
+/// tags before rendering so stray or unclosed markup cannot affect the page.
+pub(super) fn render(events: Vec<Event<'_>>) -> String {
+    let mut allowed = vec![None; events.len()];
+    let mut pending = Vec::new();
+    for (i, event) in events.iter().enumerate() {
+        if matches!(event, Event::End(end) if !matches!(end, pulldown_cmark::TagEnd::Emphasis | pulldown_cmark::TagEnd::Strong | pulldown_cmark::TagEnd::Strikethrough | pulldown_cmark::TagEnd::Link | pulldown_cmark::TagEnd::Image)) {
+            pending.clear();
+        }
+        let Event::InlineHtml(raw) = event else { continue };
+        if let Some(closing) = raw.strip_prefix("</").and_then(|raw| raw.strip_suffix('>')) {
+            if pending.last().is_some_and(|(_, tag, _)| *tag == closing) {
+                let (start, tag, opening) = pending.pop().unwrap();
+                allowed[start] = Some(opening);
+                allowed[i] = Some(format!("</{tag}>"));
+            }
+        } else if let Some((tag, html)) = opening(raw) {
+            pending.push((i, tag, html));
+        }
+    }
+    let events = events.into_iter().zip(allowed).map(|(event, html)| {
+        html.map_or_else(|| super::safe_markdown_event(event), |html| Event::InlineHtml(CowStr::from(html)))
+    });
+    let mut html = String::new();
+    pulldown_cmark::html::push_html(&mut html, events);
+    html
+}
+
+fn opening(raw: &str) -> Option<(&'static str, String)> {
+    match raw {
+        "<u>" => return Some(("u", raw.into())),
+        "<sub>" => return Some(("sub", raw.into())),
+        "<sup>" => return Some(("sup", raw.into())),
+        _ => {}
+    }
+    let style = raw.strip_prefix("<span style=\"")?.strip_suffix("\">")?;
+    let mut safe = Vec::new();
+    for declaration in style.split(';').filter(|declaration| !declaration.trim().is_empty()) {
+        let (property, value) = declaration.split_once(':')?;
+        let value = value.trim();
+        let property = property.trim();
+        let valid = match property {
+            "font-size" => bounded_unit(value, "pt", 8..=72),
+            "color" | "background-color" => {
+                value.len() == 7 && value.strip_prefix('#').is_some_and(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))
+            }
+            "text-align" => matches!(value, "left" | "center" | "right" | "justify"),
+            "display" => value == "block",
+            "margin-left" => bounded_unit(value, "px", 0..=240),
+            _ => false,
+        };
+        if !valid {
+            return None;
+        }
+        safe.push(format!("{property}:{value}"));
+    }
+    (!safe.is_empty()).then(|| ("span", format!("<span style=\"{}\">", safe.join(";"))))
+}
+
+fn bounded_unit(value: &str, unit: &str, range: std::ops::RangeInclusive<u16>) -> bool {
+    value.strip_suffix(unit).and_then(|value| value.parse().ok()).is_some_and(|number| range.contains(&number))
+}

@@ -142,6 +142,8 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
 - New Page starts a blank page in the open section. Its title and visually formatted content
   save automatically to Markdown. Drag a page between rows to reorder it, or drop it on
   a notebook or section to move it there.
+- The visual editor stores font size, colors, alignment, and a few other text styles as
+  allowlisted inline HTML alongside ordinary Markdown.
 - The app's editor refuses to save over a note that changed on disk since it was opened.
 
 ## Calendar (`calendar/YYYY.md`)

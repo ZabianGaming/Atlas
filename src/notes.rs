@@ -15,6 +15,7 @@ const MAX_FOLDERS: usize = 5;
 pub const INBOX: &str = "Inbox.md";
 static EDITS: Mutex<()> = Mutex::new(());
 
+mod formatting;
 mod workspace;
 pub use workspace::*;
 
@@ -402,12 +403,10 @@ pub fn search(root: &Path, notes: &[NoteRef], query: &str) -> Vec<NoteRef> {
         .collect()
 }
 
-/// Markdown → HTML. Raw HTML in the note is shown as text, never executed.
+/// Markdown → HTML, with only Atlas's supported inline formatting rendered.
 pub fn render_markdown(text: &str) -> String {
     let (_, body) = frontmatter::split(text);
-    let mut out = String::new();
-    pulldown_cmark::html::push_html(&mut out, markdown_parser(body).map(safe_markdown_event));
-    out
+    formatting::render(markdown_parser(body).collect())
 }
 
 fn markdown_parser(body: &str) -> pulldown_cmark::Parser<'_> {
@@ -448,7 +447,7 @@ pub struct EditorBlock {
 /// Track the original Markdown for each editable block. Reference definitions
 /// and other non-rendered text remain available when the browser saves edits.
 pub fn editor_blocks(body: &str) -> (Vec<EditorBlock>, String) {
-    use pulldown_cmark::{html, Event};
+    use pulldown_cmark::Event;
     let mut blocks = Vec::new();
     let mut events = Vec::new();
     let (mut depth, mut start, mut end) = (0, 0, 0);
@@ -466,7 +465,7 @@ pub fn editor_blocks(body: &str) -> (Vec<EditorBlock>, String) {
             _ => (),
         }
         end = end.max(range.end);
-        events.push(safe_markdown_event(event));
+        events.push(event);
     }
     if !events.is_empty() {
         push_editor_block(body, &mut blocks, &mut events, start, end);
@@ -479,8 +478,7 @@ pub fn editor_blocks(body: &str) -> (Vec<EditorBlock>, String) {
         end: usize,
     ) {
         let last_end = blocks.last().map_or(0, |block| block.end);
-        let mut rendered = String::new();
-        html::push_html(&mut rendered, events.drain(..));
+        let rendered = formatting::render(std::mem::take(events));
         blocks.push(EditorBlock {
             prefix: body[last_end..start].into(), source: body[start..end].into(), html: rendered, end,
         });
@@ -602,6 +600,19 @@ mod tests {
         let html = render_markdown("[x](javascript:alert(1)) [y](JavaScript:alert(2)) ![i](data:text/html,hi) [ok](https://example.com)");
         assert!(!html.to_lowercase().contains("javascript:") && !html.contains("data:text"), "{html}");
         assert!(html.contains("href=\"https://example.com\""));
+    }
+
+    #[test]
+    fn rich_inline_formatting_renders_only_paired_allowlisted_tags() {
+        let markdown = "<span style=\"font-size:24pt;color:#3dbbf1\">**Large**</span> <u>Line</u> H<sub>2</sub>O x<sup>2</sup>\n\n<span style=\"display:block;text-align:center\">Centered</span>\n\n<span style=\"position:fixed\">No</span> <u onclick=\"alert(1)\">Blocked</u> <u>Unclosed\n\nNext";
+        let html = render_markdown(markdown);
+        assert!(html.contains("<span style=\"font-size:24pt;color:#3dbbf1\"><strong>Large</strong></span>"));
+        assert!(html.contains("<u>Line</u> H<sub>2</sub>O x<sup>2</sup>"));
+        assert!(html.contains("<span style=\"display:block;text-align:center\">Centered</span>"));
+        assert!(html.contains("&lt;span style=") && html.contains("&lt;u&gt;Unclosed"));
+        assert!(!html.contains("<u onclick="));
+        let (blocks, _) = editor_blocks(markdown);
+        assert!(blocks[0].html.contains("font-size:24pt"));
     }
 
     #[test]
