@@ -1,7 +1,16 @@
 mod common;
 
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
 use common::*;
+use serde_json::json;
+use tower::ServiceExt;
+
+async fn post_json(st: &atlas::server::AppState, path: &str, value: serde_json::Value) -> axum::response::Response {
+    atlas::server::router(st.clone()).oneshot(
+        Request::post(path).header("content-type", "application/json").body(Body::from(value.to_string())).unwrap()
+    ).await.unwrap()
+}
 
 fn seed(dir: &std::path::Path) {
     put(dir, "notes/General.md", "# Household to-dos\nBuy filters\n");
@@ -21,9 +30,64 @@ async fn notes_page_lists_and_opens_a_note() {
     let resp = get(&st, "/notes?path=Projects%2FAI%20ideas.md").await;
     assert_eq!(resp.status(), StatusCode::OK);
     let page = body_string(resp).await;
-    assert!(page.contains("<textarea") && page.contains("Dashboard v2"));
+    assert!(page.contains("role=\"textbox\"") && page.contains("Dashboard v2"));
+    assert!(!page.contains("id=\"note-preview\"") && !page.contains("Organize page"));
     let hash = atlas::notes::text_hash(&read(t.path(), "notes/Projects/AI ideas.md"));
     assert!(page.contains(&hash), "editor carries the base hash");
+}
+
+#[tokio::test]
+async fn new_pages_open_blank_in_the_current_section_and_autosave_title_and_content() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let created = post_form(&st, "/notes", "folder=Projects").await;
+    assert_eq!(created.status(), StatusCode::SEE_OTHER);
+    let location = created.headers()["location"].to_str().unwrap();
+    assert!(location.ends_with("&new=true"));
+    let page = body_string(get(&st, location).await).await;
+    assert!(page.contains("placeholder=\"Untitled\" value=\"\"") && page.contains("autofocus"));
+    let rel = "Projects/Untitled.md";
+    let initial = read(t.path(), "notes/Projects/Untitled.md");
+    let base = atlas::notes::text_hash(&initial);
+    let changes = json!({"path": rel, "base": base, "title": "Lab Notes", "text": "**Bold**\n"});
+    let saved = post_json(&st, "/notes/autosave", changes.clone()).await;
+    assert_eq!(saved.status(), StatusCode::OK);
+    let revision: serde_json::Value = serde_json::from_str(&body_string(saved).await).unwrap();
+    let updated = read(t.path(), "notes/Projects/Untitled.md");
+    assert!(updated.contains("title: \"Lab Notes\"") && updated.ends_with("**Bold**\n"));
+    assert_eq!(post_json(&st, "/notes/autosave", changes).await.status(), StatusCode::CONFLICT);
+    assert_eq!(post_json(&st, "/notes/autosave", json!({"path": rel, "base": revision["base"], "title": "New title"})).await.status(), StatusCode::OK);
+    let refreshed = body_string(get(&st, location).await).await;
+    assert!(refreshed.contains("value=\"New title\"") && refreshed.contains("<strong>Bold</strong>"));
+    let retitled = read(t.path(), "notes/Projects/Untitled.md");
+    assert_eq!(retitled, updated.replace("Lab Notes", "New title"));
+}
+
+#[tokio::test]
+async fn page_placement_reorders_multiple_positions_and_keeps_links_when_moved() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    put(t.path(), "notes/Work/Alpha.md", "# Alpha page\n");
+    put(t.path(), "notes/Work/Bravo.md", "# Bravo page\n");
+    put(t.path(), "notes/Work/Charlie.md", "# Charlie page\n");
+    put(t.path(), "notes/Home/Charlie.md", "# Existing page\n");
+    let id = atlas::notes::text_hash("Work/Charlie.md");
+    let place = "/notes/pages/place";
+    let reorder = json!({"path": "Work/Charlie.md", "id": id, "folder": "Work", "anchor": "Work/Alpha.md", "after": false});
+    assert_eq!(post_json(&st, place, reorder).await.status(), StatusCode::OK);
+    let workspace = body_string(get(&st, "/notes?folder=Work").await).await;
+    assert!(workspace.find("Charlie page").unwrap() < workspace.find("Alpha page").unwrap());
+    let moved = post_json(&st, place, json!({"path": "Work/Charlie.md", "id": id, "folder": "Home", "after": false})).await;
+    assert_eq!(moved.status(), StatusCode::OK);
+    let moved: serde_json::Value = serde_json::from_str(&body_string(moved).await).unwrap();
+    assert_eq!(moved["moved"], true);
+    assert!(read(t.path(), "notes/Home/Charlie 2.md").ends_with("# Charlie page\n"));
+    assert_eq!(read(t.path(), "notes/Home/Charlie.md"), "# Existing page\n");
+    assert!(!t.path().join("notes/Work/Charlie.md").exists());
+    let reopened = state(t.path());
+    let page = body_string(get(&reopened, moved["href"].as_str().unwrap()).await).await;
+    assert!(page.contains("data-path=\"Home/Charlie 2.md\""));
 }
 
 #[tokio::test]

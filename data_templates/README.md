@@ -139,7 +139,9 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   in a notebook and remove the original capture. Any additional text in the Inbox stays in that file.
 - Notebook and section moves preserve Markdown content. Atlas adds a page ID to legacy notes when moving
   them; the notes editor changes the page body while retaining front matter.
-- The toolbar inserts Markdown for headings, emphasis, checklists, links, tables, and code.
+- New Page starts a blank page in the open section. Its title and visually formatted content
+  save automatically to Markdown. Drag a page between rows to reorder it, or drop it on
+  a notebook or section to move it there.
 - The app's editor refuses to save over a note that changed on disk since it was opened.
 
 ## Calendar (`calendar/YYYY.md`)

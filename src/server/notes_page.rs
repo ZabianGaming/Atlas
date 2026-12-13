@@ -2,8 +2,8 @@ use askama::Template;
 use axum::extract::{Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use axum::Form;
-use serde::Deserialize;
+use axum::{Form, Json};
+use serde::{Deserialize, Serialize};
 
 use super::dashboard::render;
 use super::views::Shell;
@@ -47,6 +47,8 @@ fn neighbors(paths: &[String], path: &str) -> Neighbors {
 
 struct NoteRow {
     href: String,
+    id: String,
+    path: String,
     title: String,
     folder: String,
     selected: bool,
@@ -56,6 +58,8 @@ impl NoteRow {
     fn new(note: &NoteRef, selected: &str) -> Self {
         Self {
             href: page_href(&note.id),
+            id: note.id.clone(),
+            path: note.path.clone(),
             title: note.title.clone(),
             folder: note.folder.clone(),
             selected: note.path == selected,
@@ -65,6 +69,7 @@ impl NoteRow {
 
 struct FolderLink {
     href: String,
+    path: String,
     label: String,
     selected: bool,
 }
@@ -73,6 +78,7 @@ impl FolderLink {
     fn new(path: &str, selected: &str, home: &str) -> Self {
         Self {
             href: folder_href(path),
+            path: path.into(),
             label: if path.is_empty() { home.into() } else { notes::basename(path).into() },
             selected: path == selected,
         }
@@ -83,11 +89,11 @@ struct Editor {
     path: String,
     id: String,
     title: String,
-    text: String,
     base: String,
-    preview: String,
-    order: Neighbors,
+    blocks: Vec<notes::EditorBlock>,
+    unrendered: String,
     inbox: bool,
+    focus_title: bool,
 }
 
 #[derive(Template)]
@@ -117,7 +123,6 @@ struct NotesPage {
 struct Saved {
     base: String,
     title: String,
-    organize: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -128,6 +133,7 @@ pub struct PageQuery {
     folder: String,
     q: String,
     inbox: bool,
+    new: bool,
 }
 
 fn note_error(e: NoteError) -> Response {
@@ -188,15 +194,17 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
         None
     } else {
         let text = notes::read_note(root, selected)?;
+        let (blocks, unrendered) = notes::editor_blocks(crate::frontmatter::split(&text).1);
+        let title = note.map_or_else(|| notes::basename(selected), |note| note.title.as_str());
         Some(Editor {
             path: selected.into(),
             id: note.map(|note| note.id.clone()).unwrap_or_else(|| notes::text_hash(selected)),
-            title: note.map(|note| note.title.clone()).unwrap_or_else(|| notes::basename(selected).into()),
+            title: notes::editor_title(&text, title),
             base: notes::text_hash(&text),
-            preview: notes::render_markdown(&text),
-            text: crate::frontmatter::split(&text).1.to_string(),
-            order: neighbors(&current.pages, selected),
+            blocks,
+            unrendered,
             inbox,
+            focus_title: q.new && !inbox,
         })
     };
 
@@ -253,7 +261,7 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
 #[serde(default)]
 pub struct NewNote {
     folder: String,
-    title: String,
+    title: Option<String>,
 }
 
 fn redirect(state: &AppState, result: Result<String, NoteError>) -> Response {
@@ -268,9 +276,11 @@ fn redirect(state: &AppState, result: Result<String, NoteError>) -> Response {
 
 pub async fn create(State(state): State<AppState>, Form(f): Form<NewNote>) -> Response {
     let root = state.store.root();
-    let result = notes::create_note(root, &f.folder, &f.title)
-        .and_then(|path| notes::page_id(root, &path))
-        .map(|id| page_href(&id));
+    let result = match f.title {
+        Some(title) => notes::create_note(root, &f.folder, &title)
+            .and_then(|path| notes::page_id(root, &path)).map(|id| page_href(&id)),
+        None => notes::create_blank_page(root, &f.folder).map(|id| format!("{}&new=true", page_href(&id))),
+    };
     redirect(&state, result)
 }
 
@@ -296,6 +306,32 @@ pub struct OrganizePage {
 pub async fn organize_page(State(state): State<AppState>, Form(form): Form<OrganizePage>) -> Response {
     let result = notes::move_page(state.store.root(), &form.path, &form.folder, &form.title, &form.base).map(|id| page_href(&id));
     redirect(&state, result)
+}
+
+#[derive(Deserialize)]
+pub struct PlacePage {
+    path: String,
+    id: String,
+    folder: String,
+    anchor: Option<String>,
+    after: bool,
+}
+
+#[derive(Serialize)]
+struct Placement {
+    href: String,
+    moved: bool,
+}
+
+pub async fn place_page(State(state): State<AppState>, Json(form): Json<PlacePage>) -> Response {
+    let anchor = form.anchor.as_deref().map(|path| (path, form.after));
+    match notes::place_page(state.store.root(), &form.path, &form.id, &form.folder, anchor) {
+        Ok(moved) => {
+            state.notify_changed();
+            Json(Placement { href: page_href(&form.id), moved }).into_response()
+        }
+        Err(error) => note_error(error),
+    }
 }
 
 #[derive(Deserialize)]
@@ -363,9 +399,33 @@ pub async fn save(State(state): State<AppState>, Form(f): Form<SaveForm>) -> Res
         Err(error) => return note_error(error),
     };
     state.notify_changed();
-    let organize = !f.path.eq_ignore_ascii_case(notes::INBOX);
     let title = notes::scan_notes(root).0.into_iter().find(|n| n.path == f.path).map(|n| n.title).unwrap_or(f.path);
-    render(&Saved { base, organize, title })
+    render(&Saved { base, title })
+}
+
+#[derive(Deserialize)]
+pub struct AutomaticSave {
+    path: String,
+    base: String,
+    title: Option<String>,
+    text: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Revision {
+    base: String,
+}
+
+pub async fn autosave(State(state): State<AppState>, Json(form): Json<AutomaticSave>) -> Response {
+    match notes::autosave_page(state.store.root(), &form.path, form.title.as_deref(), form.text.as_deref(), &form.base) {
+        Ok(base) => {
+            if base != form.base {
+                state.notify_changed();
+            }
+            Json(Revision { base }).into_response()
+        }
+        Err(error) => note_error(error),
+    }
 }
 
 #[derive(Deserialize, Default)]

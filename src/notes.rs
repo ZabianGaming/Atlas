@@ -125,11 +125,11 @@ fn parse_note(rel: &str, text: &str, modified: Option<DateTime<Local>>) -> Resul
     };
     let heading = body.lines().find_map(|l| l.trim().strip_prefix("# ").map(|h| h.trim().to_string()));
     let stem = rel.rsplit('/').next().unwrap_or(rel).trim_end_matches(".md").to_string();
-    let title = raw
-        .title
-        .filter(|t| !t.trim().is_empty())
-        .or_else(|| heading.clone())
-        .unwrap_or(stem);
+    let title = match raw.title {
+        Some(title) if title.trim().is_empty() => "Untitled".into(),
+        Some(title) => title,
+        None => heading.unwrap_or(stem),
+    };
     let mut snippet_parts = Vec::new();
     for line in body.lines() {
         let l = line.trim();
@@ -234,6 +234,46 @@ pub fn page_id(root: &Path, rel: &str) -> Result<String, NoteError> {
     parse_note(rel, &text, None).map(|note| note.id).map_err(NoteError::Invalid)
 }
 
+pub fn editor_title(text: &str, fallback: &str) -> String {
+    let (yaml, _) = frontmatter::split(text);
+    yaml.and_then(|yaml| serde_yaml_ng::from_str::<RawNote>(yaml).ok())
+        .and_then(|note| note.title)
+        .unwrap_or_else(|| fallback.into())
+}
+
+pub fn autosave_page(root: &Path, rel: &str, title: Option<&str>, body: Option<&str>, base: &str) -> Result<String, NoteError> {
+    let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
+    let current = read_note(root, rel)?;
+    if text_hash(&current) != base {
+        return Err(NoteError::Conflict);
+    }
+    let mut updated = match body {
+        Some(body) => replace_note_body(&current, body),
+        None => current.clone(),
+    };
+    if let Some(title) = title.filter(|_| !rel.eq_ignore_ascii_case(INBOX)) {
+        if title.contains(['\r', '\n']) {
+            return Err(NoteError::Invalid("Enter a page title on one line.".into()));
+        }
+        updated = frontmatter::set_field(&updated, "title", &frontmatter::yaml_str(title.trim()));
+        parse_note(rel, &updated, None).map_err(NoteError::Invalid)?;
+    }
+    if updated != current {
+        write_atomic(&checked_path(root, rel)?, &updated)?;
+    }
+    Ok(text_hash(&updated))
+}
+
+fn replace_note_body(current: &str, body: &str) -> String {
+    let nl = if current.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut body = body.replace("\r\n", "\n").replace('\n', nl);
+    let (yaml, previous) = frontmatter::split(current);
+    if yaml.is_some() && previous.is_empty() && !current.ends_with('\n') && !body.is_empty() {
+        body.insert_str(0, nl);
+    }
+    frontmatter::set_body(current, &body)
+}
+
 /// Save `text`, but only if the file still hashes to `base_hash`.
 pub fn save_note(root: &Path, rel: &str, text: &str, base_hash: &str) -> Result<String, NoteError> {
     save(root, rel, text, base_hash, false)
@@ -249,20 +289,13 @@ fn save(root: &Path, rel: &str, text: &str, base_hash: &str, body_only: bool) ->
     if text_hash(&current) != base_hash {
         return Err(NoteError::Conflict);
     }
-    // Browsers submit CRLF; keep the file's own line endings.
-    let text = if current.contains("\r\n") { text.replace("\r\n", "\n").replace('\n', "\r\n") } else { text.replace("\r\n", "\n") };
     if body_only {
-        let (yaml, body) = frontmatter::split(&current);
-        let body = if yaml.is_some() && body.is_empty() && !current.ends_with('\n') && !text.is_empty() {
-            let nl = if current.contains("\r\n") { "\r\n" } else { "\n" };
-            format!("{nl}{text}")
-        } else {
-            text
-        };
-        let updated = frontmatter::set_body(&current, &body);
+        let updated = replace_note_body(&current, text);
         write_atomic(&checked_path(root, rel)?, &updated)?;
         return Ok(text_hash(&updated));
     }
+    // Browsers submit CRLF; keep the file's own line endings.
+    let text = if current.contains("\r\n") { text.replace("\r\n", "\n").replace('\n', "\r\n") } else { text.replace("\r\n", "\n") };
     let id = parse_note(rel, &current, None).ok().map(|note| note.id);
     let text = match id {
         Some(id) if parse_note(rel, &text, None).is_ok_and(|note| note.id != id) => {
@@ -285,6 +318,22 @@ pub fn create_note(root: &Path, folder: &str, title: &str) -> Result<String, Not
     create_page(root, folder, title, "", None)
 }
 
+pub fn create_blank_page(root: &Path, folder: &str) -> Result<String, NoteError> {
+    let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
+    fs::create_dir_all(notes_dir(root))?;
+    if !workspace::folder_path(root, folder)?.is_dir() {
+        return Err(NoteError::NotFound);
+    }
+    let rel = vacant_page_path(root, folder, "Untitled")?;
+    let id = new_page_id(&rel);
+    write_atomic(&checked_path(root, &rel)?, &format!("---\natlas_id: \"{id}\"\ntitle: \"\"\n---\n"))?;
+    Ok(id)
+}
+
+fn new_page_id(rel: &str) -> String {
+    text_hash(&format!("{rel}:{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()))
+}
+
 fn create_page(root: &Path, folder: &str, title: &str, body: &str, captured_on: Option<NaiveDate>) -> Result<String, NoteError> {
     let name = clean_title(title);
     if name.is_empty() {
@@ -295,8 +344,19 @@ fn create_page(root: &Path, folder: &str, title: &str, body: &str, captured_on: 
         return Err(NoteError::Invalid("folder name has unsupported characters".into()));
     }
     checked_path(root, folder)?;
+    let rel = vacant_page_path(root, folder, &name)?;
+    let path = checked_path(root, &rel)?;
+    fs::create_dir_all(path.parent().unwrap_or(&notes_dir(root)))?;
+    let id = new_page_id(&rel);
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let date = captured_on.map(|date| format!("captured_on: {date}\n")).unwrap_or_default();
+    write_atomic(&path, &format!("---\natlas_id: \"{id}\"\n{date}---\n# {title}\n\n{body}"))?;
+    Ok(rel)
+}
+
+fn vacant_page_path(root: &Path, folder: &str, name: &str) -> Result<String, NoteError> {
     let join = |n: &str| if folder.is_empty() { format!("{n}.md") } else { format!("{folder}/{n}.md") };
-    let mut rel = join(&name);
+    let mut rel = join(name);
     let mut n = 2;
     while rel.eq_ignore_ascii_case(INBOX) || abs(root, &rel).exists() {
         rel = join(&format!("{name} {n}"));
@@ -305,12 +365,6 @@ fn create_page(root: &Path, folder: &str, title: &str, body: &str, captured_on: 
     if !valid_note_path(&rel) {
         return Err(NoteError::Invalid("folder name has unsupported characters".into()));
     }
-    let path = checked_path(root, &rel)?;
-    fs::create_dir_all(path.parent().unwrap_or(&notes_dir(root)))?;
-    let id = text_hash(&format!("{rel}:{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()));
-    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-    let date = captured_on.map(|date| format!("captured_on: {date}\n")).unwrap_or_default();
-    write_atomic(&path, &format!("---\natlas_id: \"{id}\"\n{date}---\n# {title}\n\n{body}"))?;
     Ok(rel)
 }
 
@@ -350,10 +404,20 @@ pub fn search(root: &Path, notes: &[NoteRef], query: &str) -> Vec<NoteRef> {
 
 /// Markdown → HTML. Raw HTML in the note is shown as text, never executed.
 pub fn render_markdown(text: &str) -> String {
-    use pulldown_cmark::{html, Event, Options, Parser};
     let (_, body) = frontmatter::split(text);
+    let mut out = String::new();
+    pulldown_cmark::html::push_html(&mut out, markdown_parser(body).map(safe_markdown_event));
+    out
+}
+
+fn markdown_parser(body: &str) -> pulldown_cmark::Parser<'_> {
+    use pulldown_cmark::{Options, Parser};
     let opts = Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH;
-    use pulldown_cmark::{CowStr, Tag};
+    Parser::new_ext(body, opts)
+}
+
+fn safe_markdown_event(event: pulldown_cmark::Event<'_>) -> pulldown_cmark::Event<'_> {
+    use pulldown_cmark::{CowStr, Event, Tag};
     let safe = |url: CowStr<'_>| -> CowStr<'static> {
         let lower = url.trim().to_ascii_lowercase();
         if lower.starts_with("javascript:") || lower.starts_with("vbscript:") || lower.starts_with("data:") {
@@ -362,7 +426,7 @@ pub fn render_markdown(text: &str) -> String {
             CowStr::Boxed(url.to_string().into_boxed_str())
         }
     };
-    let events = Parser::new_ext(body, opts).map(|e| match e {
+    match event {
         Event::Html(s) | Event::InlineHtml(s) => Event::Text(s),
         Event::Start(Tag::Link { link_type, dest_url, title, id }) => {
             Event::Start(Tag::Link { link_type, dest_url: safe(dest_url), title, id })
@@ -371,10 +435,57 @@ pub fn render_markdown(text: &str) -> String {
             Event::Start(Tag::Image { link_type, dest_url: safe(dest_url), title, id })
         }
         other => other,
-    });
-    let mut out = String::new();
-    html::push_html(&mut out, events);
-    out
+    }
+}
+
+pub struct EditorBlock {
+    pub prefix: String,
+    pub source: String,
+    pub html: String,
+    end: usize,
+}
+
+/// Track the original Markdown for each editable block. Reference definitions
+/// and other non-rendered text remain available when the browser saves edits.
+pub fn editor_blocks(body: &str) -> (Vec<EditorBlock>, String) {
+    use pulldown_cmark::{html, Event};
+    let mut blocks = Vec::new();
+    let mut events = Vec::new();
+    let (mut depth, mut start, mut end) = (0, 0, 0);
+    for (event, range) in markdown_parser(body).into_offset_iter() {
+        if events.is_empty() {
+            start = range.start.max(end);
+        }
+        if depth == 0 && range.start >= end && !events.is_empty() {
+            push_editor_block(body, &mut blocks, &mut events, start, end);
+            start = range.start;
+        }
+        match event {
+            Event::Start(_) => depth += 1,
+            Event::End(_) => depth -= 1,
+            _ => (),
+        }
+        end = end.max(range.end);
+        events.push(safe_markdown_event(event));
+    }
+    if !events.is_empty() {
+        push_editor_block(body, &mut blocks, &mut events, start, end);
+    }
+    fn push_editor_block<'a>(
+        body: &'a str,
+        blocks: &mut Vec<EditorBlock>,
+        events: &mut Vec<Event<'a>>,
+        start: usize,
+        end: usize,
+    ) {
+        let last_end = blocks.last().map_or(0, |block| block.end);
+        let mut rendered = String::new();
+        html::push_html(&mut rendered, events.drain(..));
+        blocks.push(EditorBlock {
+            prefix: body[last_end..start].into(), source: body[start..end].into(), html: rendered, end,
+        });
+    }
+    (blocks, body[end..].into())
 }
 
 #[cfg(test)]
@@ -491,6 +602,17 @@ mod tests {
         let html = render_markdown("[x](javascript:alert(1)) [y](JavaScript:alert(2)) ![i](data:text/html,hi) [ok](https://example.com)");
         assert!(!html.to_lowercase().contains("javascript:") && !html.contains("data:text"), "{html}");
         assert!(html.contains("href=\"https://example.com\""));
+    }
+
+    #[test]
+    fn editor_blocks_keep_markdown_and_reference_definitions() {
+        let body = "# Title\n\n[docs][atlas]\n\n[atlas]: https://example.com\n\n- [x] Done\n";
+        let (blocks, tail) = editor_blocks(body);
+        assert_eq!(blocks.len(), 3);
+        assert!(blocks[1].html.contains("href=\"https://example.com\""));
+        assert!(blocks[2].html.contains("checkbox"));
+        let recovered: String = blocks.iter().flat_map(|block| [&block.prefix, &block.source]).map(String::as_str).collect();
+        assert_eq!(recovered + &tail, body);
     }
 
     #[test]

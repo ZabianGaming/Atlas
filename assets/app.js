@@ -55,7 +55,7 @@
           if (box) {
             const t = document.createElement("div");
             t.className = "toast";
-            t.textContent = "Atlas was updated. Save your note, then refresh (F5) to load the new version.";
+            t.textContent = "Atlas was updated. Wait for your note to finish saving, then refresh to load the new version.";
             box.appendChild(t);
           }
         } else if (changed) location.reload();
@@ -185,52 +185,5 @@ document.addEventListener("keydown", function (evt) {
       }
     });
     saved = null;
-  });
-})();
-
-// Notes editor: Ctrl+S saves, an "Unsaved changes" marker, and a warning
-// before leaving the page with unsaved text.
-(function () {
-  "use strict";
-  let dirty = false;
-  function setDirty(v) {
-    dirty = v;
-    const m = document.getElementById("unsaved");
-    if (m) m.hidden = !v;
-  }
-  document.addEventListener("input", function (evt) {
-    if (evt.target && evt.target.id === "note-text") setDirty(true);
-  });
-  document.addEventListener("keydown", function (evt) {
-    if ((evt.ctrlKey || evt.metaKey) && evt.key.toLowerCase() === "s") {
-      const form = document.querySelector("form.editor");
-      if (form) {
-        evt.preventDefault();
-        htmx.trigger(form, "submit");
-      }
-    }
-  });
-  let submitted = null;
-  document.addEventListener("htmx:beforeRequest", function (evt) {
-    const el = evt.detail.elt;
-    if (el && el.matches && el.matches("form.editor")) {
-      const ta = document.getElementById("note-text");
-      submitted = ta ? ta.value : null;
-    }
-  });
-  document.addEventListener("htmx:afterRequest", function (evt) {
-    const el = evt.detail.elt;
-    if (el && el.matches && el.matches("form.editor") && evt.detail.successful) {
-      // Only clean if nothing was typed while the save was in flight.
-      const ta = document.getElementById("note-text");
-      if (ta && ta.value === submitted) setDirty(false);
-    }
-  });
-  window.atlasHasUnsaved = function () { return dirty; };
-  window.addEventListener("beforeunload", function (evt) {
-    if (dirty) {
-      evt.preventDefault();
-      evt.returnValue = "";
-    }
   });
 })();

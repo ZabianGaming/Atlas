@@ -14,7 +14,7 @@ fn child(parent: &str, name: &str) -> String {
     if parent.is_empty() { name.into() } else { format!("{parent}/{name}") }
 }
 
-fn folder_path(root: &Path, folder: &str) -> Result<PathBuf, NoteError> {
+pub(super) fn folder_path(root: &Path, folder: &str) -> Result<PathBuf, NoteError> {
     if !valid_folder(folder) {
         return Err(NoteError::Invalid("Enter a valid folder, up to five levels deep.".into()));
     }
@@ -88,10 +88,50 @@ pub fn reorder(root: &Path, path: &str, neighbor: &str, earlier: bool, section: 
     let pair = if earlier { [neighbor, path] } else { [path, neighbor] };
     let i = chosen.windows(2).position(|items| items == pair).ok_or(NoteError::Conflict)?;
     chosen.swap(i, i + 1);
+    save_order(root, folder, &entries)
+}
+
+fn save_order(root: &Path, folder: &str, entries: &Directory) -> Result<(), NoteError> {
     let order: Vec<_> = entries.sections.iter().chain(&entries.pages).map(|path| basename(path)).collect();
     let text = serde_json::to_string_pretty(&order).map_err(|error| NoteError::Invalid(error.to_string()))?;
-    write_atomic(&folder_path(root, folder)?.join(ORDER), &text)?;
+    write_atomic(&checked_path(root, &child(folder, ORDER))?, &text)?;
     Ok(())
+}
+
+/// Place a page beside an existing page or at the end of a notebook or section.
+pub fn place_page(root: &Path, path: &str, id: &str, folder: &str, anchor: Option<(&str, bool)>) -> Result<bool, NoteError> {
+    let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
+    if path.eq_ignore_ascii_case(INBOX) || page_id(root, path)? != id {
+        return Err(NoteError::Conflict);
+    }
+    let mut entries = directory(root, folder)?;
+    let moved = parent(path) != folder;
+    let target = if moved {
+        let name = basename(path).trim_end_matches(".md");
+        vacant_page_path(root, folder, name)?
+    } else {
+        entries.pages.retain(|page| page != path);
+        path.into()
+    };
+    let index = match anchor {
+        Some((neighbor, after)) => entries.pages.iter().position(|page| page == neighbor)
+            .map(|index| index + usize::from(after)).ok_or(NoteError::Conflict)?,
+        None => entries.pages.len(),
+    };
+    entries.pages.insert(index, target.clone());
+    let from = checked_path(root, path)?;
+    let to = checked_path(root, &target)?;
+    if moved {
+        stamp_page(root, path)?;
+        fs::rename(&from, &to)?;
+    }
+    if let Err(error) = save_order(root, folder, &entries) {
+        if moved {
+            fs::rename(to, from)?;
+        }
+        return Err(error);
+    }
+    Ok(moved)
 }
 
 fn stamp_page(root: &Path, rel: &str) -> Result<(), NoteError> {
