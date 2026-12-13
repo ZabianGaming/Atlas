@@ -107,7 +107,7 @@ pub fn list_card(list: &List, position: usize, today: NaiveDate, limit: Option<u
         color: list_color(list, position),
         open_count: open.len(),
         total,
-        pct: if total == 0 { 0 } else { (done.len() * 100 / total) as u32 },
+        pct: (done.len() * 100).checked_div(total).unwrap_or(0) as u32,
         more: all.len() - shown,
         items: all.into_iter().take(shown).collect(),
         archived: if limit.is_none() {

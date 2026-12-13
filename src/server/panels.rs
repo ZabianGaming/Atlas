@@ -165,7 +165,7 @@ pub fn finance(snap: &Snapshot, today: NaiveDate) -> FinanceVm {
         }
     }
     let total = paid + remaining;
-    let pct = if total_count == 0 { 0 } else { (paid_count * 100 / total_count) as u32 };
+    let pct = (paid_count * 100).checked_div(total_count).unwrap_or(0) as u32;
     FinanceVm {
         paid_count,
         total_count,

@@ -91,8 +91,7 @@ impl FormInput {
     }
 
     /// Parse into store input, collecting per-field errors.
-    #[allow(clippy::result_large_err)] // local, short-lived; boxing adds noise
-    fn parse(&self) -> Result<NewRecurring, FieldErrors> {
+    fn parse(&self) -> Result<NewRecurring, Box<FieldErrors>> {
         let mut errors = FieldErrors::default();
         let target = match self.target.trim() {
             "" => 0,
@@ -122,7 +121,7 @@ impl FormInput {
             },
         };
         if errors.any() {
-            return Err(errors);
+            return Err(Box::new(errors));
         }
         Ok(NewRecurring {
             title: self.title.clone(),
@@ -196,7 +195,7 @@ pub async fn list(State(state): State<AppState>) -> Response {
         .into_iter()
         .map(|(cat, mut cards)| {
             sort_cards(&mut cards);
-            cards.sort_by(|a, b| a.title.to_lowercase().cmp(&b.title.to_lowercase()));
+            cards.sort_by_cached_key(|card| card.title.to_lowercase());
             (cat, cards)
         })
         .collect();
@@ -212,8 +211,8 @@ pub async fn new_form(State(state): State<AppState>) -> Response {
 pub async fn create(State(state): State<AppState>, Form(form): Form<FormInput>) -> Response {
     let result = form.parse().and_then(|new| match state.store.create(&new) {
         Ok(_) => Ok(()),
-        Err(StoreError::Invalid(msg)) => Err(field_error(msg)),
-        Err(e) => Err(FieldErrors { general: Some(e.to_string()), ..Default::default() }),
+        Err(StoreError::Invalid(msg)) => Err(Box::new(field_error(msg))),
+        Err(e) => Err(Box::new(FieldErrors { general: Some(e.to_string()), ..Default::default() })),
     });
     match result {
         Ok(()) => {
@@ -221,7 +220,7 @@ pub async fn create(State(state): State<AppState>, Form(form): Form<FormInput>) 
             redirect_to_list()
         }
         Err(errors) => {
-            let page = form_page(&state, true, "/recurring".into(), form, errors);
+            let page = form_page(&state, true, "/recurring".into(), form, *errors);
             (StatusCode::UNPROCESSABLE_ENTITY, render(&page)).into_response()
         }
     }
@@ -243,8 +242,8 @@ pub async fn update(State(state): State<AppState>, Path(id): Path<String>, Form(
     }
     let result = form.parse().and_then(|new| match state.store.update(&id, &new) {
         Ok(()) => Ok(()),
-        Err(StoreError::Invalid(msg)) => Err(field_error(msg)),
-        Err(e) => Err(FieldErrors { general: Some(e.to_string()), ..Default::default() }),
+        Err(StoreError::Invalid(msg)) => Err(Box::new(field_error(msg))),
+        Err(e) => Err(Box::new(FieldErrors { general: Some(e.to_string()), ..Default::default() })),
     });
     match result {
         Ok(()) => {
@@ -252,7 +251,7 @@ pub async fn update(State(state): State<AppState>, Path(id): Path<String>, Form(
             redirect_to_list()
         }
         Err(errors) => {
-            let page = form_page(&state, false, format!("/recurring/{id}"), form, errors);
+            let page = form_page(&state, false, format!("/recurring/{id}"), form, *errors);
             (StatusCode::UNPROCESSABLE_ENTITY, render(&page)).into_response()
         }
     }
