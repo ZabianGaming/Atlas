@@ -7,12 +7,24 @@
   const notebookForm = notebookDialog.querySelector("form");
   const notebookCancel = notebookDialog.querySelector("[data-cancel-notebook]");
   const notebookError = notebookDialog.querySelector("[role=alert]");
+  const top = document.getElementById("notes-top");
+  const editorControls = document.getElementById("notes-editor-controls");
   let dragging;
   let cutPage;
   let marker;
   let placing = false;
   let refreshPending = false;
   let focusId;
+
+  function sizeStickyControls() {
+    const topHeight = top.offsetHeight;
+    document.documentElement.style.setProperty("--notes-top-height", topHeight + "px");
+    document.documentElement.style.scrollPaddingTop = (topHeight + (editorControls?.offsetHeight ?? 0) + 8) + "px";
+  }
+  const stickyResize = new ResizeObserver(sizeStickyControls);
+  stickyResize.observe(top);
+  if (editorControls) stickyResize.observe(editorControls);
+  sizeStickyControls();
 
   function showStatus(text, failed = false) {
     status.hidden = !text;

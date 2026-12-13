@@ -476,8 +476,22 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 /* ---------- Notes ---------- */
 
 .notes-layout { display: grid; gap: 16px; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); align-items: start; }
-@media (max-width: 1000px) { .notes-layout { grid-template-columns: 1fr; } }
-.notes-side { display: grid; gap: 12px; position: sticky; top: 16px; max-height: calc(100vh - 140px); overflow-y: auto; }
+.notes-top {
+  position: sticky; top: 0; z-index: 4;
+  background: var(--bg); margin-top: -12px; padding-top: 12px;
+  max-height: 42dvh; overflow: auto; scrollbar-width: thin;
+}
+.notes-top .topbar { flex-wrap: wrap; }
+.notes-side {
+  display: grid; gap: 12px; position: sticky;
+  top: calc(var(--notes-top-height, 0px) + 8px);
+  max-height: calc(100dvh - var(--notes-top-height, 0px) - 16px);
+  overflow-y: auto;
+}
+@media (max-width: 1000px) {
+  .notes-layout { grid-template-columns: minmax(0, 1fr); }
+  .notes-side { position: static; max-height: 42dvh; }
+}
 .note-search { display: flex; align-items: center; gap: 8px; padding: 2px 10px; border-radius: 11px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--muted); margin: 0; }
 .note-search:focus-within { border-color: var(--accent); box-shadow: var(--glow-accent); }
 .note-search input { flex: 1; border: 0; background: transparent; padding: 8px 0; }
@@ -548,6 +562,12 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 .notes-empty { display: grid; place-items: center; gap: 8px; text-align: center; padding: 80px 20px; color: var(--muted); }
 .notes-empty .i.lg { width: 34px; height: 34px; color: var(--accent); }
 .editor { display: grid; gap: 12px; margin: 0; }
+.notes-editor-controls {
+  position: sticky; top: var(--notes-top-height, 0px); z-index: 2;
+  display: grid; gap: 12px; padding-top: 4px;
+  background: var(--surface); max-height: 36dvh; overflow: auto;
+  scrollbar-width: thin;
+}
 .editor [hidden] { display: none; }
 .editor-head { display: flex; align-items: center; gap: 12px; }
 .editor-head .spacer { flex: 1; }

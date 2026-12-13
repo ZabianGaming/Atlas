@@ -40,25 +40,12 @@
 </div>
 {% endif %}
 {% endmacro %}
-{% block content %}
+{% block top_navigation %}
 <nav class="notes-notebooks" aria-label="Notebooks">
   {% for book in notebooks %}<a href="{{ book.href }}" data-page-destination="{{ book.path }}" {% if book.selected && !inbox %}aria-current="true"{% endif %}>{{ book.label }}</a>{% endfor %}
   <a href="/notes?inbox=true" {% if inbox %}aria-current="page"{% endif %}>{% call m::ic("inbox", "sm") %}Quick Notes Inbox</a>
   <button class="btn outline note-create-folder" type="button" id="new-notebook" aria-haspopup="dialog">{% call m::ic("plus", "sm") %}New notebook</button>
 </nav>
-<dialog class="atlas-dialog" id="new-notebook-dialog" aria-labelledby="new-notebook-title">
-    <form class="panel new-note-form" method="post" action="/notes/sections" data-note-action>
-      <header class="dialog-header"><h2 id="new-notebook-title">New notebook</h2></header>
-      <input type="hidden" name="parent" value="">
-      <label>Notebook name <input name="name" required autocomplete="off" autofocus></label>
-      <p class="note-action-error" role="alert" hidden></p>
-      <div class="list-editor-actions">
-        <button type="button" data-cancel-notebook>Cancel</button>
-        <button class="primary" type="submit">Create</button>
-      </div>
-    </form>
-</dialog>
-
 {% if !inbox && !breadcrumbs.is_empty() %}
 <nav class="notes-breadcrumbs" aria-label="Section path">
   {% for crumb in breadcrumbs %}<a href="{{ crumb.href }}" data-page-destination="{{ crumb.path }}" {% if crumb.selected %}aria-current="location"{% endif %}>{{ crumb.label }}</a>{% endfor %}
@@ -71,7 +58,21 @@
   {% endfor %}
 </nav>
 {% endif %}
+{% endblock %}
 
+{% block content %}
+<dialog class="atlas-dialog" id="new-notebook-dialog" aria-labelledby="new-notebook-title">
+  <form class="panel new-note-form" method="post" action="/notes/sections" data-note-action>
+    <header class="dialog-header"><h2 id="new-notebook-title">New notebook</h2></header>
+    <input type="hidden" name="parent" value="">
+    <label>Notebook name <input name="name" required autocomplete="off" autofocus></label>
+    <p class="note-action-error" role="alert" hidden></p>
+    <div class="list-editor-actions">
+      <button type="button" data-cancel-notebook>Cancel</button>
+      <button class="primary" type="submit">Create</button>
+    </div>
+  </form>
+</dialog>
 {% if !errors.is_empty() %}
 <details class="panel error notes-errors">
   <summary>Couldn't read {{ errors.len() }} notes or folders</summary>
@@ -170,6 +171,7 @@
   <section class="panel notes-main">
     {% if let Some(e) = editor %}
     <div class="editor" id="note-editor" data-path="{{ e.path }}" data-id="{{ e.id }}" data-base="{{ e.base }}" data-unrendered="{{ e.unrendered }}">
+      <div class="notes-editor-controls" id="notes-editor-controls">
       <div class="editor-head">
         {% if e.inbox %}
         <h2 class="editor-title">{{ e.title }}</h2>
@@ -219,6 +221,7 @@
           <button type="button" data-note-format="table">Table</button>
           <button type="button" data-note-format="code">Code</button>
         </div>
+      </div>
       </div>
       <div class="md note-writing" id="note-text" role="textbox" aria-label="Page text" aria-multiline="true" spellcheck="true">{% for block in e.blocks %}<div data-note-block="{{ loop.index0 }}" data-prefix="{{ block.prefix }}" data-markdown="{{ block.source }}">{{ block.html|safe }}</div>{% endfor %}</div>
       <dialog class="atlas-dialog" id="note-link-dialog" aria-labelledby="note-link-title">

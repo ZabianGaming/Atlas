@@ -32,6 +32,7 @@
     <div class="sidebar-foot">Data lives in plain files in <span class="mono">data/</span></div>
   </aside>
   <main class="main">
+    {% if shell.nav == "notes" %}<div class="notes-top" id="notes-top">{% endif %}
     <header class="topbar">
       <div>
         <h1>{% block heading %}Atlas{% endblock %}</h1>
@@ -39,6 +40,8 @@
       </div>
       {% include "partials/shell_right.html" %}
     </header>
+    {% block top_navigation %}{% endblock %}
+    {% if shell.nav == "notes" %}</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
 </div>
