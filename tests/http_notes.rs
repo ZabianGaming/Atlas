@@ -18,6 +18,26 @@ fn seed(dir: &std::path::Path) {
 }
 
 #[tokio::test]
+async fn notebook_root_shows_overview_only_after_a_section_is_added() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    put(t.path(), "notes/Work/Root page.md", "# Root page\n");
+
+    let root = body_string(get(&st, "/notes?folder=Work").await).await;
+    assert!(root.contains("Root page") && root.contains("Organize notebook"));
+    assert!(!root.contains("aria-label=\"Section path\"") && !root.contains(">Overview</a>"));
+    assert!(root.contains("name=\"folder\" value=\"Work\""));
+
+    assert_eq!(post_form(&st, "/notes/sections", "parent=Work&name=Research").await.status(), StatusCode::SEE_OTHER);
+    let root = body_string(get(&st, "/notes?folder=Work").await).await;
+    assert!(root.contains("aria-current=\"page\">Overview</a>") && root.contains(">Research</a>"));
+    assert!(!root.contains("aria-label=\"Section path\""));
+
+    let section = body_string(get(&st, "/notes?folder=Work%2FResearch").await).await;
+    assert!(section.contains("aria-label=\"Section path\"") && section.contains(">Overview</a>"));
+}
+
+#[tokio::test]
 async fn notes_page_lists_and_opens_a_note() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());

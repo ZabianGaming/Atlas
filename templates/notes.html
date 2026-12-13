@@ -46,7 +46,7 @@
   <a href="/notes?inbox=true" {% if inbox %}aria-current="page"{% endif %}>{% call m::ic("inbox", "sm") %}Quick Notes Inbox</a>
   <button class="btn outline note-create-folder" type="button" id="new-notebook" aria-haspopup="dialog">{% call m::ic("plus", "sm") %}New notebook</button>
 </nav>
-{% if !inbox && !breadcrumbs.is_empty() %}
+{% if !inbox && breadcrumbs.len() > 1 %}
 <nav class="notes-breadcrumbs" aria-label="Section path">
   {% for crumb in breadcrumbs %}<a href="{{ crumb.href }}" data-page-destination="{{ crumb.path }}" {% if crumb.selected %}aria-current="location"{% endif %}>{{ crumb.label }}</a>{% endfor %}
 </nav>

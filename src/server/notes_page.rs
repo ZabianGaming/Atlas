@@ -219,7 +219,7 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
         .map(|path| FolderLink::new(path, notebook, "General")).collect();
     let section_parent = if folder == notebook { notebook } else { notes::parent(&folder) };
     let siblings = notes::directory(root, section_parent)?.sections;
-    let sections = if notebook.is_empty() {
+    let sections = if notebook.is_empty() || siblings.is_empty() {
         Vec::new()
     } else {
         let mut overview = FolderLink::new(section_parent, &folder, "Overview");
