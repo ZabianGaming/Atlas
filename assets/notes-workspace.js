@@ -2,11 +2,10 @@
   "use strict";
   const status = document.getElementById("note-workspace-status");
   const editor = document.getElementById("note-editor");
-  const newNotebook = document.getElementById("new-notebook");
-  const notebookDialog = document.getElementById("new-notebook-dialog");
-  const notebookForm = notebookDialog.querySelector("form");
-  const notebookCancel = notebookDialog.querySelector("[data-cancel-notebook]");
-  const notebookError = notebookDialog.querySelector("[role=alert]");
+  const folderDialog = document.getElementById("new-folder-dialog");
+  const folderForm = folderDialog.querySelector("form");
+  const folderCancel = folderDialog.querySelector("[data-cancel-folder]");
+  const folderError = folderDialog.querySelector("[role=alert]");
   const top = document.getElementById("notes-top");
   const editorControls = document.getElementById("notes-editor-controls");
   let dragging;
@@ -15,6 +14,7 @@
   let placing = false;
   let refreshPending = false;
   let focusId;
+  let folderOpener;
 
   function sizeStickyControls() {
     const topHeight = top.offsetHeight;
@@ -32,20 +32,27 @@
     status.classList.toggle("note-action-error", failed);
   }
 
-  function showNotebookError(text) {
-    notebookError.textContent = text;
-    notebookError.hidden = !text;
+  function showFolderError(text) {
+    folderError.textContent = text;
+    folderError.hidden = !text;
   }
 
-  newNotebook.addEventListener("click", () => {
-    notebookForm.reset();
-    showNotebookError("");
-    notebookDialog.showModal();
+  document.querySelectorAll("[data-new-folder]").forEach(button => {
+    button.addEventListener("click", () => {
+      folderOpener = button;
+      const section = button.dataset.folderKind === "section";
+      folderForm.reset();
+      folderForm.elements.parent.value = button.dataset.newFolder;
+      document.getElementById("new-folder-title").textContent = section ? "New section" : "New notebook";
+      document.getElementById("new-folder-label").textContent = section ? "Section name" : "Notebook name";
+      showFolderError("");
+      folderDialog.showModal();
+    });
   });
-  notebookCancel.addEventListener("click", () => notebookDialog.close());
-  notebookDialog.addEventListener("close", () => newNotebook.focus());
-  notebookDialog.addEventListener("cancel", event => {
-    if (notebookCancel.disabled) event.preventDefault();
+  folderCancel.addEventListener("click", () => folderDialog.close());
+  folderDialog.addEventListener("close", () => folderOpener?.focus());
+  folderDialog.addEventListener("cancel", event => {
+    if (folderCancel.disabled) event.preventDefault();
   });
 
   function pageData(row) {
@@ -216,9 +223,9 @@
     const body = new URLSearchParams(new FormData(form));
     button.disabled = true;
     if (editor) editor.inert = true;
-    const creatingNotebook = form === notebookForm;
-    const report = creatingNotebook ? showNotebookError : text => showStatus(text, Boolean(text));
-    if (creatingNotebook) notebookCancel.disabled = true;
+    const creatingFolder = form === folderForm;
+    const report = creatingFolder ? showFolderError : text => showStatus(text, Boolean(text));
+    if (creatingFolder) folderCancel.disabled = true;
     report("");
     try {
       if (await window.atlasSaveNote?.() === false) {
@@ -236,7 +243,7 @@
     } finally {
       button.disabled = false;
       if (editor) editor.inert = false;
-      if (creatingNotebook) notebookCancel.disabled = false;
+      if (creatingFolder) folderCancel.disabled = false;
     }
   });
 })();

@@ -44,31 +44,27 @@
 <nav class="notes-notebooks" aria-label="Notebooks">
   {% for book in notebooks %}<a href="{{ book.href }}" data-page-destination="{{ book.path }}" {% if book.selected && !inbox %}aria-current="true"{% endif %}>{{ book.label }}</a>{% endfor %}
   <a href="/notes?inbox=true" {% if inbox %}aria-current="page"{% endif %}>{% call m::ic("inbox", "sm") %}Quick Notes Inbox</a>
-  <button class="btn outline note-create-folder" type="button" id="new-notebook" aria-haspopup="dialog">{% call m::ic("plus", "sm") %}New notebook</button>
+  <button class="btn outline note-create-folder" type="button" id="new-notebook" data-new-folder="" data-folder-kind="notebook" aria-haspopup="dialog">{% call m::ic("plus", "sm") %}New notebook</button>
 </nav>
-{% if !inbox && breadcrumbs.len() > 1 %}
-<nav class="notes-breadcrumbs" aria-label="Section path">
-  {% for crumb in breadcrumbs %}<a href="{{ crumb.href }}" data-page-destination="{{ crumb.path }}" {% if crumb.selected %}aria-current="location"{% endif %}>{{ crumb.label }}</a>{% endfor %}
-</nav>
-{% endif %}
-{% if !inbox && !sections.is_empty() %}
+{% if !inbox && !notebook.is_empty() %}
 <nav class="notes-tabs" aria-label="Sections">
   {% for section in sections %}
   <a href="{{ section.href }}" data-page-destination="{{ section.path }}" {% if section.selected %}aria-current="page"{% endif %}>{{ section.label }}</a>
   {% endfor %}
+  <button class="icon" type="button" data-new-folder="{{ notebook }}" data-folder-kind="section" aria-haspopup="dialog" aria-label="New section" title="New section">{% call m::ic("plus", "sm") %}</button>
 </nav>
 {% endif %}
 {% endblock %}
 
 {% block content %}
-<dialog class="atlas-dialog" id="new-notebook-dialog" aria-labelledby="new-notebook-title">
+<dialog class="atlas-dialog" id="new-folder-dialog" aria-labelledby="new-folder-title">
   <form class="panel new-note-form" method="post" action="/notes/sections" data-note-action>
-    <header class="dialog-header"><h2 id="new-notebook-title">New notebook</h2></header>
+    <header class="dialog-header"><h2 id="new-folder-title">New notebook</h2></header>
     <input type="hidden" name="parent" value="">
-    <label>Notebook name <input name="name" required autocomplete="off" autofocus></label>
+    <label><span id="new-folder-label">Notebook name</span> <input name="name" required autocomplete="off" autofocus></label>
     <p class="note-action-error" role="alert" hidden></p>
     <div class="list-editor-actions">
-      <button type="button" data-cancel-notebook>Cancel</button>
+        <button type="button" data-cancel-folder>Cancel</button>
       <button class="primary" type="submit">Create</button>
     </div>
   </form>
@@ -126,29 +122,22 @@
     {% if !folder.is_empty() %}
     <div class="note-section-actions">
       <details>
-        <summary>New section</summary>
-        <form class="new-note-form" method="post" action="/notes/sections" data-note-action>
-          <input type="hidden" name="parent" value="{{ folder }}">
-          <label>Section name <input name="name" required autocomplete="off"></label>
-          <button class="primary">Create section</button>
-        </form>
-      </details>
-      <details>
-        <summary>Organize {% if breadcrumbs.len() == 1 %}notebook{% else %}section{% endif %}</summary>
+        <summary>Organize {% if folder == notebook %}notebook{% else %}section{% endif %}</summary>
         <form class="new-note-form" method="post" action="/notes/sections/move" data-note-action>
           <input type="hidden" name="path" value="{{ folder }}">
           <label>Name <input name="name" value="{{ folder_name }}" required></label>
-          <label>Parent folder <select name="parent">{% call destinations(folders, crate::notes::parent(folder)) %}</select></label>
+          {% if folder == notebook %}
+          <input type="hidden" name="parent" value="">
+          {% else %}
+          <label>Notebook <select name="parent">
+            {% for book in notebooks %}{% if !book.path.is_empty() %}<option value="{{ book.path }}" {% if book.selected %}selected{% endif %}>{{ book.label }}</option>{% endif %}{% endfor %}
+          </select></label>
+          {% endif %}
           <button>Save location</button>
         </form>
         {% call order_buttons(folder, folder_order, "true", "") %}
       </details>
     </div>
-    {% endif %}
-    {% if !children.is_empty() %}
-    <nav class="note-children" aria-label="Subsections">
-      {% for section in children %}<a href="{{ section.href }}" data-page-destination="{{ section.path }}">{{ section.label }} {% call m::ic("chevron-right", "sm") %}</a>{% endfor %}
-    </nav>
     {% endif %}
     {% else %}
     <a class="link" href="/notes">Clear search</a>

@@ -121,7 +121,8 @@ Any notes you like.
 
 ## Notes (`notes/**/*.md`)
 
-Plain Markdown. Top-level folders are notebooks and nested folders appear as sections
+Plain Markdown. Top-level folders are notebooks, and their direct subfolders are sections.
+Older nested folders remain accessible as tabs with their relative paths in the labels
 (up to five levels deep). General shows pages at the notes root. Optional front matter:
 
 ```markdown

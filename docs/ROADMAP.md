@@ -12,7 +12,7 @@ feature ships or the priorities change.
 | 1. Foundation | Done |
 | 2. Dashboard + Recurring | Done. Dashboard tiles reflow with the window and can be reordered per browser profile. |
 | 3. Lists + Quick Add | Done. Edit item text and due dates from Dashboard or Lists, recover removed lists from the trash, and reorder Quick Tasks by Area from the dashboard. |
-| 4. Notes | Notebook workspace, Quick Notes Inbox, full-width visual editing with pinned navigation and formatting controls, autosave, and drag-and-drop page placement available. Breadcrumbs appear inside sections, and Overview appears once a notebook has a section. |
+| 4. Notes | Notebook workspace, Quick Notes Inbox, full-width visual editing with pinned navigation and formatting controls, autosave, and drag-and-drop page placement available. Sections are peer tabs above the page list, with Overview for pages stored directly in the notebook. |
 | 5. Calendar | Done. Month and week views, dashboard day details, an Add Event dialog, and `event:` Quick Add. |
 | 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
 

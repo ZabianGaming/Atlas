@@ -509,25 +509,24 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 .nrow .nd { font-size: 11.5px; color: var(--faint); }
 .nrow .ns { grid-column: 1 / -1; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notes-main { min-height: 70vh; }
-.notes-notebooks, .notes-tabs, .notes-breadcrumbs, .note-format, .note-order {
+.notes-notebooks, .notes-tabs, .note-format, .note-order {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
 }
 .notes-notebooks { margin-bottom: 12px; }
-.notes-tabs { margin-bottom: 12px; padding: 0 0 8px; border-bottom: 1px solid var(--border); }
-.notes-notebooks a, .notes-tabs a, .note-children a {
+.notes-tabs { margin-bottom: 12px; padding: 3px 3px 0; border-bottom: 1px solid var(--border-strong); }
+.notes-notebooks a, .notes-tabs a {
   display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent;
   border-radius: 8px; padding: 6px 10px; color: var(--text);
 }
 .notes-notebooks a[aria-current], .notes-tabs a[aria-current] {
   background: var(--accent-wash); border-color: var(--accent); text-decoration: none;
 }
-.notes-breadcrumbs { font-size: 13px; margin: 0 0 8px; }
-.notes-breadcrumbs a + a::before { content: "/"; color: var(--muted); margin-right: 6px; }
+.notes-tabs a { border-radius: 8px 8px 0 0; background: var(--surface); }
+.notes-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .note-create-folder { margin-left: auto; }
 .note-section-actions summary, .note-capture summary {
   cursor: pointer; padding: 5px 0; font-weight: 600;
 }
-.note-children { display: grid; }
 .new-note-form label { display: grid; gap: 4px; font-size: 13px; }
 .new-note-form select { width: 100%; }
 .note-order { margin-top: 8px; }
@@ -539,8 +538,8 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 .note-format button[aria-pressed="true"] { color: var(--text); background: var(--accent-wash); border-color: var(--accent); }
 .note-color { display: inline-flex; align-items: center; gap: 3px; padding-inline: 3px; font-size: 12px; }
 .note-color input { width: 24px; height: 26px; padding: 2px; cursor: pointer; }
-#new-notebook-dialog .new-note-form { margin: 0; }
-#new-notebook-dialog .dialog-header { margin-bottom: 4px; }
+#new-folder-dialog .new-note-form { margin: 0; }
+#new-folder-dialog .dialog-header { margin-bottom: 4px; }
 .note-action-error { color: var(--red); font-size: 13px; margin: 4px 0 0; }
 .note-workspace-status { margin: 0 0 12px; }
 [data-note-page] { cursor: grab; }

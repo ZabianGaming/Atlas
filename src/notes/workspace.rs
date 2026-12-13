@@ -67,6 +67,9 @@ pub fn directory(root: &Path, folder: &str) -> Result<Directory, NoteError> {
 
 pub fn create_section(root: &Path, parent: &str, name: &str) -> Result<String, NoteError> {
     let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
+    if parent.contains('/') {
+        return Err(NoteError::Invalid("Sections go directly inside notebooks.".into()));
+    }
     if !valid_segment(name) {
         return Err(NoteError::Invalid("Enter a folder name without slashes or leading dots.".into()));
     }
@@ -209,6 +212,10 @@ pub fn move_section(root: &Path, folder: &str, destination: &str, name: &str) ->
     let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
     if folder.is_empty() || !valid_segment(name) {
         return Err(NoteError::Invalid("Enter a valid section name.".into()));
+    }
+    let moving_notebook = !folder.contains('/');
+    if destination.contains('/') || moving_notebook != destination.is_empty() {
+        return Err(NoteError::Invalid("Sections go directly inside notebooks. Notebooks stay at the top level.".into()));
     }
     let from = folder_path(root, folder)?;
     let parent = folder_path(root, destination)?;

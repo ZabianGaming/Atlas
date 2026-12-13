@@ -344,7 +344,10 @@ fn create_page(root: &Path, folder: &str, title: &str, body: &str, captured_on: 
     if !valid_folder(folder) {
         return Err(NoteError::Invalid("folder name has unsupported characters".into()));
     }
-    checked_path(root, folder)?;
+    let destination = checked_path(root, folder)?;
+    if folder.matches('/').count() > 1 && !destination.is_dir() {
+        return Err(NoteError::Invalid("Sections go directly inside notebooks.".into()));
+    }
     let rel = vacant_page_path(root, folder, &name)?;
     let path = checked_path(root, &rel)?;
     fs::create_dir_all(path.parent().unwrap_or(&notes_dir(root)))?;

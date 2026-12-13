@@ -103,9 +103,8 @@ struct NotesPage {
     query: String,
     folders: Vec<String>,
     notebooks: Vec<FolderLink>,
+    notebook: String,
     sections: Vec<FolderLink>,
-    children: Vec<FolderLink>,
-    breadcrumbs: Vec<FolderLink>,
     pages: Vec<NoteRow>,
     pages_url: String,
     folder: String,
@@ -217,25 +216,20 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     let notebook_dir = notes::directory(root, "")?;
     let notebooks = std::iter::once("").chain(notebook_dir.sections.iter().map(String::as_str))
         .map(|path| FolderLink::new(path, notebook, "General")).collect();
-    let section_parent = if folder == notebook { notebook } else { notes::parent(&folder) };
-    let siblings = notes::directory(root, section_parent)?.sections;
-    let sections = if notebook.is_empty() || siblings.is_empty() {
-        Vec::new()
-    } else {
-        let mut overview = FolderLink::new(section_parent, &folder, "Overview");
+    // Older nested folders remain accessible as flat tabs without moving files.
+    let prefix = format!("{notebook}/");
+    let mut sections: Vec<_> = folders.iter().filter_map(|path| {
+        let label = path.strip_prefix(&prefix)?;
+        let mut section = FolderLink::new(path, &folder, "");
+        section.label = label.replace('/', " / ");
+        Some(section)
+    }).collect();
+    if !sections.is_empty() {
+        let mut overview = FolderLink::new(notebook, &folder, "");
         overview.label = "Overview".into();
-        std::iter::once(overview).chain(siblings.iter().map(|path| FolderLink::new(path, &folder, ""))).collect()
-    };
-    let children = if folder == notebook { Vec::new() } else {
-        current.sections.iter().map(|path| FolderLink::new(path, &folder, "")).collect()
-    };
-    let mut breadcrumbs = Vec::new();
-    let mut crumb = folder.as_str();
-    while !crumb.is_empty() {
-        breadcrumbs.push(FolderLink::new(crumb, &folder, ""));
-        crumb = notes::parent(crumb);
+        sections.insert(0, overview);
     }
-    breadcrumbs.reverse();
+    let notebook = notebook.to_string();
     let folder_order = if folder.is_empty() {
         Neighbors::default()
     } else {
@@ -252,7 +246,7 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     let (capture_base, captures) = if inbox { notes::quick_notes(root) } else { Default::default() };
     Ok(NotesPage {
         shell: Shell::new("notes", &snap, today),
-        query: q.q, folders, notebooks, sections, children, breadcrumbs, pages, pages_url, folder, folder_name,
+        query: q.q, folders, notebooks, notebook, sections, pages, pages_url, folder, folder_name,
         folder_order, editor, inbox, captures, capture_base, errors,
     })
 }

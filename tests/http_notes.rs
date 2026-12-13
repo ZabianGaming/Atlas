@@ -34,7 +34,19 @@ async fn notebook_root_shows_overview_only_after_a_section_is_added() {
     assert!(!root.contains("aria-label=\"Section path\""));
 
     let section = body_string(get(&st, "/notes?folder=Work%2FResearch").await).await;
-    assert!(section.contains("aria-label=\"Section path\"") && section.contains(">Overview</a>"));
+    let tabs = section.find("aria-label=\"Sections\"").unwrap();
+    assert!(tabs < section.find("aria-label=\"Pages\"").unwrap());
+    assert!(section.contains(">Overview</a>") && section.contains("aria-current=\"page\">Research</a>"));
+    assert!(section.contains("data-new-folder=\"Work\" data-folder-kind=\"section\""));
+    assert!(section.contains("name=\"folder\" value=\"Work/Research\""));
+    assert_eq!(post_form(&st, "/notes/sections", "parent=Work%2FResearch&name=Nested").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(post_form(&st, "/notes/sections/move", "path=Work%2FResearch&parent=Work%2FResearch&name=Nested").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(post_form(&st, "/notes", "folder=Work%2FResearch%2FNested&title=A+page").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    put(t.path(), "notes/Work/Research/Old/Legacy.md", "# An older page\n");
+    let legacy = body_string(get(&st, "/notes?folder=Work%2FResearch%2FOld").await).await;
+    assert!(legacy.contains(">Research / Old</a>") && legacy.contains("An older page"));
+    assert!(!legacy.contains("aria-label=\"Subsections\""));
 }
 
 #[tokio::test]
