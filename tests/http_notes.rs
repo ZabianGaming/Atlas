@@ -18,6 +18,30 @@ fn seed(dir: &std::path::Path) {
 }
 
 #[tokio::test]
+async fn general_supports_sections_without_moving_root_pages() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    put(t.path(), "notes/Loose.md", "# Loose page\n");
+    let general = body_string(get(&st, "/notes").await).await;
+    assert!(general.contains("data-new-folder=\".general\"") && general.contains("Loose page"));
+    assert!(!general.contains(">Overview</a>"));
+
+    let response = post_form(&st, "/notes/sections", "parent=.general&name=Ideas").await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let section = response.headers()["location"].to_str().unwrap();
+    assert_eq!(section, "/notes?folder=.general%2FIdeas");
+    let response = post_form(&st, "/notes", "folder=.general%2FIdeas&title=Section+page").await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let page = response.headers()["location"].to_str().unwrap();
+    let view = body_string(get(&st, page).await).await;
+    assert!(view.contains("aria-current=\"page\">Ideas</a>") && view.contains("Section page"));
+    assert!(!view.contains("Loose page") && !view.contains(">.general</a>"));
+    let general = body_string(get(&st, "/notes").await).await;
+    assert!(general.contains("aria-current=\"page\">Overview</a>") && general.contains("Loose page"));
+    assert_eq!(read(t.path(), "notes/Loose.md"), "# Loose page\n");
+}
+
+#[tokio::test]
 async fn notebook_root_shows_overview_only_after_a_section_is_added() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());

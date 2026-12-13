@@ -10,6 +10,11 @@ pub fn basename(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+pub fn folder_label(path: &str) -> String {
+    path.strip_prefix(GENERAL_SECTIONS).and_then(|rest| rest.strip_prefix('/'))
+        .map_or_else(|| path.into(), |section| format!("General/{section}"))
+}
+
 fn child(parent: &str, name: &str) -> String {
     if parent.is_empty() { name.into() } else { format!("{parent}/{name}") }
 }
@@ -40,14 +45,14 @@ pub fn directory(root: &Path, folder: &str) -> Result<Directory, NoteError> {
                     continue;
                 }
                 let kind = entry.file_type()?;
-                if kind.is_dir() && valid_folder(&rel) {
+                if kind.is_dir() && rel != GENERAL_SECTIONS && valid_folder(&rel) {
                     sections.push(rel);
                 } else if kind.is_file() && valid_note_path(&rel) && !rel.eq_ignore_ascii_case(INBOX) {
                     pages.push(rel);
                 }
             }
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound && folder.is_empty() => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound && (folder.is_empty() || folder == GENERAL_SECTIONS) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(NoteError::NotFound),
         Err(error) => return Err(error.into()),
     }
@@ -76,7 +81,10 @@ pub fn create_section(root: &Path, parent: &str, name: &str) -> Result<String, N
     let folder = child(parent, name);
     let path = folder_path(root, &folder)?;
     fs::create_dir_all(notes_dir(root))?;
-    if !folder_path(root, parent)?.is_dir() {
+    let parent_path = folder_path(root, parent)?;
+    if parent == GENERAL_SECTIONS {
+        fs::create_dir_all(parent_path)?;
+    } else if !parent_path.is_dir() {
         return Err(NoteError::NotFound);
     }
     if let Err(error) = fs::create_dir(path) {
@@ -210,7 +218,7 @@ pub fn move_page(root: &Path, rel: &str, folder: &str, title: &str, base: &str) 
 
 pub fn move_section(root: &Path, folder: &str, destination: &str, name: &str) -> Result<String, NoteError> {
     let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
-    if folder.is_empty() || !valid_segment(name) {
+    if folder.is_empty() || folder == GENERAL_SECTIONS || !valid_segment(name) {
         return Err(NoteError::Invalid("Enter a valid section name.".into()));
     }
     let moving_notebook = !folder.contains('/');
@@ -219,7 +227,7 @@ pub fn move_section(root: &Path, folder: &str, destination: &str, name: &str) ->
     }
     let from = folder_path(root, folder)?;
     let parent = folder_path(root, destination)?;
-    if !from.is_dir() || !parent.is_dir() {
+    if !from.is_dir() || (destination != GENERAL_SECTIONS && !parent.is_dir()) {
         return Err(NoteError::NotFound);
     }
     let next = child(destination, name);
@@ -241,6 +249,9 @@ pub fn move_section(root: &Path, folder: &str, destination: &str, name: &str) ->
     }
     for note in notes.iter().filter(|note| note.path.starts_with(&prefix)) {
         stamp_page(root, &note.path)?;
+    }
+    if destination == GENERAL_SECTIONS {
+        fs::create_dir_all(parent)?;
     }
     fs::rename(from, to)?;
     Ok(next)

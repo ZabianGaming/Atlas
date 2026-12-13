@@ -13,6 +13,9 @@ use crate::store::write_atomic;
 
 const MAX_FOLDERS: usize = 5;
 pub const INBOX: &str = "Inbox.md";
+/// Storage for sections of the built-in General notebook. Its loose pages
+/// continue to live at the notes root.
+pub const GENERAL_SECTIONS: &str = ".general";
 static EDITS: Mutex<()> = Mutex::new(());
 
 mod formatting;
@@ -66,12 +69,13 @@ fn valid_segment(s: &str) -> bool {
 
 /// A safe note path: `.md`, `/`-separated, at most 5 folders, no traversal.
 pub fn valid_note_path(p: &str) -> bool {
-    let segs: Vec<&str> = p.split('/').collect();
-    p.ends_with(".md") && segs.len() <= MAX_FOLDERS + 1 && segs.iter().all(|s| valid_segment(s) && *s != "..")
+    let (folder, name) = p.rsplit_once('/').unwrap_or(("", p));
+    !p.starts_with('/') && p.ends_with(".md") && valid_segment(name) && valid_folder(folder) && folder != GENERAL_SECTIONS
 }
 
 fn valid_folder(folder: &str) -> bool {
-    folder.is_empty() || (folder.split('/').count() <= MAX_FOLDERS && folder.split('/').all(valid_segment))
+    folder.is_empty() || (folder.split('/').count() <= MAX_FOLDERS && folder.split('/').enumerate()
+        .all(|(i, segment)| valid_segment(segment) || (i == 0 && segment == GENERAL_SECTIONS)))
 }
 
 fn notes_dir(root: &Path) -> PathBuf {
@@ -165,7 +169,7 @@ pub fn scan_notes(root: &Path) -> (Vec<NoteRef>, Vec<LoadError>) {
     let mut notes = Vec::new();
     let mut problems = Vec::new();
     match checked_path(root, "") {
-        Ok(dir) => walk(&dir, "", 0, &mut notes, &mut problems),
+        Ok(dir) => walk(&dir, "", &mut notes, &mut problems),
         Err(error) => problems.push(LoadError { rel_path: "notes/".into(), message: format!("{error:?}") }),
     }
     notes.sort_by_key(|n| n.path.to_lowercase());
@@ -173,11 +177,11 @@ pub fn scan_notes(root: &Path) -> (Vec<NoteRef>, Vec<LoadError>) {
     (notes, problems)
 }
 
-fn walk(dir: &Path, prefix: &str, depth: usize, notes: &mut Vec<NoteRef>, problems: &mut Vec<LoadError>) {
+fn walk(dir: &Path, prefix: &str, notes: &mut Vec<NoteRef>, problems: &mut Vec<LoadError>) {
     let Ok(rd) = fs::read_dir(dir) else { return };
     for entry in rd.filter_map(|e| e.ok()) {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') || name.ends_with(".tmp") {
+        if (name.starts_with('.') && !(prefix.is_empty() && name == GENERAL_SECTIONS)) || name.ends_with(".tmp") {
             continue;
         }
         let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
@@ -188,10 +192,10 @@ fn walk(dir: &Path, prefix: &str, depth: usize, notes: &mut Vec<NoteRef>, proble
             continue;
         }
         if path.is_dir() {
-            if depth >= MAX_FOLDERS || !valid_segment(&name) {
+            if !valid_folder(&rel) {
                 problems.push(problem("folder not read: too deep or unsupported characters in its name"));
             } else {
-                walk(&path, &rel, depth + 1, notes, problems);
+                walk(&path, &rel, notes, problems);
             }
             continue;
         }

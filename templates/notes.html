@@ -12,7 +12,7 @@
 {% endblock %}
 {% macro destinations(folders, selected) %}
 <option value="" {% if selected.is_empty() %}selected{% endif %}>General</option>
-{% for name in folders %}<option value="{{ name }}" {% if selected == name.as_str() %}selected{% endif %}>{{ name }}</option>{% endfor %}
+{% for name in folders %}<option value="{{ name }}" {% if selected == name.as_str() %}selected{% endif %}>{{ crate::notes::folder_label(name) }}</option>{% endfor %}
 {% endmacro %}
 {% macro order_buttons(path, order, section, id) %}
 {% if order.previous.is_some() || order.next.is_some() %}
@@ -46,12 +46,12 @@
   <a href="/notes?inbox=true" {% if inbox %}aria-current="page"{% endif %}>{% call m::ic("inbox", "sm") %}Quick Notes Inbox</a>
   <button class="btn outline note-create-folder" type="button" id="new-notebook" data-new-folder="" data-folder-kind="notebook" aria-haspopup="dialog">{% call m::ic("plus", "sm") %}New notebook</button>
 </nav>
-{% if !inbox && !notebook.is_empty() %}
+{% if !inbox %}
 <nav class="notes-tabs" aria-label="Sections">
   {% for section in sections %}
   <a href="{{ section.href }}" data-page-destination="{{ section.path }}" {% if section.selected %}aria-current="page"{% endif %}>{{ section.label }}</a>
   {% endfor %}
-  <button class="icon" type="button" data-new-folder="{{ notebook }}" data-folder-kind="section" aria-haspopup="dialog" aria-label="New section" title="New section">{% call m::ic("plus", "sm") %}</button>
+  <button class="icon" type="button" data-new-folder="{{ section_parent }}" data-folder-kind="section" aria-haspopup="dialog" aria-label="New section" title="New section">{% call m::ic("plus", "sm") %}</button>
 </nav>
 {% endif %}
 {% endblock %}
@@ -130,7 +130,7 @@
           <input type="hidden" name="parent" value="">
           {% else %}
           <label>Notebook <select name="parent">
-            {% for book in notebooks %}{% if !book.path.is_empty() %}<option value="{{ book.path }}" {% if book.selected %}selected{% endif %}>{{ book.label }}</option>{% endif %}{% endfor %}
+            {% for book in notebooks %}<option value="{% if book.path.is_empty() %}{{ crate::notes::GENERAL_SECTIONS }}{% else %}{{ book.path }}{% endif %}" {% if book.selected %}selected{% endif %}>{{ book.label }}</option>{% endfor %}
           </select></label>
           {% endif %}
           <button>Save location</button>
@@ -149,7 +149,7 @@
          {% if page.path != crate::notes::INBOX %}draggable="true" data-note-page="{{ page.path }}" data-note-id="{{ page.id }}" data-note-folder="{{ page.folder }}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Control+X"{% endif %}
          {% if page.selected %}aria-current="page"{% endif %}>
         <span class="nt">{{ page.title }}</span>
-        {% if !query.is_empty() && !page.folder.is_empty() %}<span class="ns">{{ page.folder }}</span>{% endif %}
+        {% if !query.is_empty() && !page.folder.is_empty() %}<span class="ns">{{ crate::notes::folder_label(page.folder) }}</span>{% endif %}
       </a>
       {% endfor %}
     </nav>

@@ -104,6 +104,7 @@ struct NotesPage {
     folders: Vec<String>,
     notebooks: Vec<FolderLink>,
     notebook: String,
+    section_parent: String,
     sections: Vec<FolderLink>,
     pages: Vec<NoteRow>,
     pages_url: String,
@@ -180,7 +181,7 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     };
     let selected = note.map(|note| note.path.as_str()).unwrap_or(&q.path);
     let inbox = q.inbox || selected.eq_ignore_ascii_case(notes::INBOX);
-    let folder = if inbox {
+    let folder = if inbox || (selected.is_empty() && q.folder == notes::GENERAL_SECTIONS) {
         String::new()
     } else if !selected.is_empty() {
         notes::parent(selected).to_string()
@@ -209,15 +210,18 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
 
     let mut folders = Vec::new();
     let mut errors: Vec<_> = snap.errors.iter().filter(|error| error.rel_path.starts_with("notes/")).cloned().collect();
-    if let Err(error) = folders_under(root, "", &mut folders) {
-        errors.push(LoadError { rel_path: "notes/".into(), message: format!("{error:?}") });
+    for parent in ["", notes::GENERAL_SECTIONS] {
+        if let Err(error) = folders_under(root, parent, &mut folders) {
+            errors.push(LoadError { rel_path: format!("notes/{parent}"), message: format!("{error:?}") });
+        }
     }
-    let notebook = folder.split('/').next().unwrap_or_default();
+    let notebook = folder.split('/').next().filter(|name| *name != notes::GENERAL_SECTIONS).unwrap_or_default().to_string();
+    let section_parent = if notebook.is_empty() { notes::GENERAL_SECTIONS.into() } else { notebook.clone() };
     let notebook_dir = notes::directory(root, "")?;
     let notebooks = std::iter::once("").chain(notebook_dir.sections.iter().map(String::as_str))
-        .map(|path| FolderLink::new(path, notebook, "General")).collect();
+        .map(|path| FolderLink::new(path, &notebook, "General")).collect();
     // Older nested folders remain accessible as flat tabs without moving files.
-    let prefix = format!("{notebook}/");
+    let prefix = format!("{section_parent}/");
     let mut sections: Vec<_> = folders.iter().filter_map(|path| {
         let label = path.strip_prefix(&prefix)?;
         let mut section = FolderLink::new(path, &folder, "");
@@ -225,11 +229,10 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
         Some(section)
     }).collect();
     if !sections.is_empty() {
-        let mut overview = FolderLink::new(notebook, &folder, "");
+        let mut overview = FolderLink::new(&notebook, &folder, "");
         overview.label = "Overview".into();
         sections.insert(0, overview);
     }
-    let notebook = notebook.to_string();
     let folder_order = if folder.is_empty() {
         Neighbors::default()
     } else {
@@ -246,7 +249,7 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     let (capture_base, captures) = if inbox { notes::quick_notes(root) } else { Default::default() };
     Ok(NotesPage {
         shell: Shell::new("notes", &snap, today),
-        query: q.q, folders, notebooks, notebook, sections, pages, pages_url, folder, folder_name,
+        query: q.q, folders, notebooks, notebook, section_parent, sections, pages, pages_url, folder, folder_name,
         folder_order, editor, inbox, captures, capture_base, errors,
     })
 }

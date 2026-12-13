@@ -123,7 +123,8 @@ Any notes you like.
 
 Plain Markdown. Top-level folders are notebooks, and their direct subfolders are sections.
 Older nested folders remain accessible as tabs with their relative paths in the labels
-(up to five levels deep). General shows pages at the notes root. Optional front matter:
+(up to five levels deep). General's Overview shows pages at the notes root, and its sections
+live under `notes/.general/`. Optional front matter:
 
 ```markdown
 ---
