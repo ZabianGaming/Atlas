@@ -1,0 +1,8 @@
+# Atlas notebook workspace
+
+1. Render dashboard Quick Notes from dated captures in the existing Inbox. Let users file a capture into a notebook as a page.
+2. Build notebook, section, and page navigation from the Markdown tree. Support empty sections, renaming, moving, and manual order. Keep existing content and stable page links.
+3. Add a Markdown formatting toolbar and retain live preview and conflict detection.
+4. Verify the existing notes, nested navigation, capture filing, ordering, and links across moves.
+
+A visual, Markdown-backed editor, local attachments, and a sample OneNote migration are follow-up work. Pages use a flowing document layout.

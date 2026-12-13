@@ -12,7 +12,7 @@ feature ships or the priorities change.
 | 1. Foundation | Done |
 | 2. Dashboard + Recurring | Done. Dashboard tiles reflow with the window and can be reordered per browser profile. |
 | 3. Lists + Quick Add | Done. Edit item text and due dates from Dashboard or Lists, recover removed lists from the trash, and reorder Quick Tasks by Area from the dashboard. |
-| 4. Notes | Done |
+| 4. Notes | Notebook workspace and Quick Notes Inbox available. Visual editing and local attachments are next. |
 | 5. Calendar | Done. Month and week views, dashboard day details, an Add Event dialog, and `event:` Quick Add. |
 | 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
 
@@ -34,6 +34,7 @@ from the sidebar and allow browser notifications. Atlas checks while a window is
    fields and the check-off log in `log/*.jsonl` (spec §10).
 2. **Phone capture.** Bind to the Tailscale interface, add a token and a mobile-friendly capture
    page (spec §10). No data model change.
+3. **Notes editing.** Add visual Markdown editing, local attachments, and test importing one OneNote notebook.
 
 Later polish (phase 6): a system-tray icon (open / quit), then visual polish against
 `docs/design/ref-*.png`.
@@ -64,7 +65,8 @@ Known, accepted for now, and low risk. Fix them opportunistically or when the ar
   both year files.
 
 **Storage and server**
-- Recurring and Notes read-modify-write operations can lose updates during simultaneous edits.
+- Recurring read-modify-write operations can lose updates during simultaneous edits.
+- A process interruption while filing a Quick Note can leave the capture in the inbox and a copy in its new page.
 - Writes are atomic (temp file + rename) but not fsynced.
 - A non-htmx request that fails validation gets a bare 422 rather than a page.
 - Two launches at nearly the same moment can race the single-instance check.

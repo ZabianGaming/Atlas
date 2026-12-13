@@ -83,17 +83,16 @@
   </section>
 
   <section class="panel dashboard-tile" data-tile="notes" aria-labelledby="dashboard-title-notes">
-    {% call m::tile_order("Notes") %}
-    <h2 class="panel-head" id="dashboard-title-notes">{% call m::ic("file-text", "") %}Notes<span class="spacer"></span><a class="link" href="/notes">{% call m::ic("plus", "sm") %}New note</a></h2>
-    {% if vm.notes.is_empty() %}
-    <div class="empty">No notes yet. <a href="/notes">Start one</a>, or type <span class="mono">note: …</span> into Quick Add.</div>
+    {% call m::tile_order("Quick Notes") %}
+    <h2 class="panel-head" id="dashboard-title-notes">{% call m::ic("file-text", "") %}Quick Notes<span class="spacer"></span><a class="link" href="/notes?inbox=true">Open inbox {% call m::ic("arrow-right", "sm") %}</a></h2>
+    {% if vm.quick_notes.is_empty() %}
+    <div class="empty">Inbox is empty. Type <span class="mono">note: …</span> into Quick Add.</div>
     {% else %}
     <div class="rows">
-      {% for n in vm.notes %}
-      <a class="srow note-row" href="{{ n.href }}">
-        <span class="tile sm {% if n.pinned %}violet{% else %}blue{% endif %}">{% call m::ic("file-text", "sm") %}</span>
-        <div class="body"><div class="title">{{ n.title }}</div><div class="sub">{{ n.snippet }}</div></div>
-        <span class="muted" style="font-size:12px">{{ n.date_label }}</span>
+      {% for n in vm.quick_notes %}
+      <a class="srow note-row" href="/notes?inbox=true#capture-{{ n.line }}">
+        <div class="body"><div class="title">{{ n.text }}</div></div>
+        <time class="muted" datetime="{{ n.date }}">{{ n.date.format("%b %-d") }}</time>
       </a>
       {% endfor %}
     </div>

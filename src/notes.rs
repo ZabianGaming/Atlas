@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use chrono::{DateTime, Local, NaiveDate};
 use serde::Deserialize;
@@ -11,9 +12,15 @@ use crate::model::LoadError;
 use crate::store::write_atomic;
 
 const MAX_FOLDERS: usize = 5;
+pub const INBOX: &str = "Inbox.md";
+static EDITS: Mutex<()> = Mutex::new(());
+
+mod workspace;
+pub use workspace::*;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteRef {
+    pub id: String,
     /// Relative to `data/notes/`, `/`-separated, e.g. `Projects/AI ideas.md`.
     pub path: String,
     pub title: String,
@@ -42,6 +49,7 @@ impl From<std::io::Error> for NoteError {
 
 #[derive(Debug, Default, Deserialize)]
 struct RawNote {
+    atlas_id: Option<String>,
     title: Option<String>,
     tags: Option<Vec<String>>,
     pinned: Option<bool>,
@@ -61,12 +69,36 @@ pub fn valid_note_path(p: &str) -> bool {
     p.ends_with(".md") && segs.len() <= MAX_FOLDERS + 1 && segs.iter().all(|s| valid_segment(s) && *s != "..")
 }
 
+fn valid_folder(folder: &str) -> bool {
+    folder.is_empty() || (folder.split('/').count() <= MAX_FOLDERS && folder.split('/').all(valid_segment))
+}
+
 fn notes_dir(root: &Path) -> PathBuf {
     root.join("notes")
 }
 
 fn abs(root: &Path, rel: &str) -> PathBuf {
     rel.split('/').fold(notes_dir(root), |p, s| p.join(s))
+}
+
+// Resolve existing components against the data root before following them.
+// A junction in a notebook should never redirect an Atlas write.
+fn checked_path(root: &Path, rel: &str) -> Result<PathBuf, NoteError> {
+    let path = abs(root, rel);
+    let canonical_root = root.canonicalize()?;
+    for candidate in path.ancestors().take_while(|candidate| *candidate != root) {
+        match candidate.canonicalize() {
+            Ok(actual) => {
+                let expected = canonical_root.join(candidate.strip_prefix(root).map_err(|_| NoteError::NotFound)?);
+                if actual != expected {
+                    return Err(NoteError::Invalid("Linked notes and folders cannot be opened.".into()));
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(path)
 }
 
 /// FNV-1a hash of the text, used to detect edits made behind the editor's back.
@@ -116,6 +148,7 @@ fn parse_note(rel: &str, text: &str, modified: Option<DateTime<Local>>) -> Resul
     }
     let folder = rel.rsplit_once('/').map(|(f, _)| f.to_string()).unwrap_or_default();
     Ok(NoteRef {
+        id: raw.atlas_id.unwrap_or_else(|| text_hash(rel)),
         path: rel.to_string(),
         title,
         folder,
@@ -130,7 +163,10 @@ fn parse_note(rel: &str, text: &str, modified: Option<DateTime<Local>>) -> Resul
 pub fn scan_notes(root: &Path) -> (Vec<NoteRef>, Vec<LoadError>) {
     let mut notes = Vec::new();
     let mut problems = Vec::new();
-    walk(&notes_dir(root), "", 0, &mut notes, &mut problems);
+    match checked_path(root, "") {
+        Ok(dir) => walk(&dir, "", 0, &mut notes, &mut problems),
+        Err(error) => problems.push(LoadError { rel_path: "notes/".into(), message: format!("{error:?}") }),
+    }
     notes.sort_by_key(|n| n.path.to_lowercase());
     problems.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
     (notes, problems)
@@ -146,6 +182,10 @@ fn walk(dir: &Path, prefix: &str, depth: usize, notes: &mut Vec<NoteRef>, proble
         let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
         let problem = |msg: &str| LoadError { rel_path: format!("notes/{rel}"), message: msg.to_string() };
         let path = entry.path();
+        if redirected(&entry) {
+            problems.push(problem("linked notes and folders are skipped"));
+            continue;
+        }
         if path.is_dir() {
             if depth >= MAX_FOLDERS || !valid_segment(&name) {
                 problems.push(problem("folder not read: too deep or unsupported characters in its name"));
@@ -170,23 +210,68 @@ fn walk(dir: &Path, prefix: &str, depth: usize, notes: &mut Vec<NoteRef>, proble
     }
 }
 
+fn redirected(entry: &fs::DirEntry) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        entry.metadata().is_ok_and(|metadata| metadata.file_attributes() & 0x400 != 0)
+    }
+    #[cfg(not(windows))]
+    {
+        entry.file_type().is_ok_and(|kind| kind.is_symlink())
+    }
+}
+
 pub fn read_note(root: &Path, rel: &str) -> Result<String, NoteError> {
     if !valid_note_path(rel) {
         return Err(NoteError::NotFound);
     }
-    fs::read_to_string(abs(root, rel)).map_err(|_| NoteError::NotFound)
+    fs::read_to_string(checked_path(root, rel)?).map_err(|_| NoteError::NotFound)
+}
+
+pub fn page_id(root: &Path, rel: &str) -> Result<String, NoteError> {
+    let text = read_note(root, rel)?;
+    parse_note(rel, &text, None).map(|note| note.id).map_err(NoteError::Invalid)
 }
 
 /// Save `text`, but only if the file still hashes to `base_hash`.
-pub fn save_note(root: &Path, rel: &str, text: &str, base_hash: &str) -> Result<(), NoteError> {
+pub fn save_note(root: &Path, rel: &str, text: &str, base_hash: &str) -> Result<String, NoteError> {
+    save(root, rel, text, base_hash, false)
+}
+
+pub fn save_note_body(root: &Path, rel: &str, text: &str, base_hash: &str) -> Result<String, NoteError> {
+    save(root, rel, text, base_hash, true)
+}
+
+fn save(root: &Path, rel: &str, text: &str, base_hash: &str, body_only: bool) -> Result<String, NoteError> {
+    let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
     let current = read_note(root, rel)?;
     if text_hash(&current) != base_hash {
         return Err(NoteError::Conflict);
     }
     // Browsers submit CRLF; keep the file's own line endings.
     let text = if current.contains("\r\n") { text.replace("\r\n", "\n").replace('\n', "\r\n") } else { text.replace("\r\n", "\n") };
-    write_atomic(&abs(root, rel), &text)?;
-    Ok(())
+    if body_only {
+        let (yaml, body) = frontmatter::split(&current);
+        let body = if yaml.is_some() && body.is_empty() && !current.ends_with('\n') && !text.is_empty() {
+            let nl = if current.contains("\r\n") { "\r\n" } else { "\n" };
+            format!("{nl}{text}")
+        } else {
+            text
+        };
+        let updated = frontmatter::set_body(&current, &body);
+        write_atomic(&checked_path(root, rel)?, &updated)?;
+        return Ok(text_hash(&updated));
+    }
+    let id = parse_note(rel, &current, None).ok().map(|note| note.id);
+    let text = match id {
+        Some(id) if parse_note(rel, &text, None).is_ok_and(|note| note.id != id) => {
+            frontmatter::set_field(&text, "atlas_id", &frontmatter::yaml_str(&id))
+        }
+        _ => text,
+    };
+    write_atomic(&checked_path(root, rel)?, &text)?;
+    Ok(text_hash(&text))
 }
 
 fn clean_title(title: &str) -> String {
@@ -196,31 +281,44 @@ fn clean_title(title: &str) -> String {
 
 /// Create `folder/<title>.md` with a heading. Returns its path.
 pub fn create_note(root: &Path, folder: &str, title: &str) -> Result<String, NoteError> {
+    let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
+    create_page(root, folder, title, "", None)
+}
+
+fn create_page(root: &Path, folder: &str, title: &str, body: &str, captured_on: Option<NaiveDate>) -> Result<String, NoteError> {
     let name = clean_title(title);
     if name.is_empty() {
         return Err(NoteError::Invalid("note title is required".into()));
     }
     let folder = folder.trim().trim_matches('/');
+    if !valid_folder(folder) {
+        return Err(NoteError::Invalid("folder name has unsupported characters".into()));
+    }
+    checked_path(root, folder)?;
     let join = |n: &str| if folder.is_empty() { format!("{n}.md") } else { format!("{folder}/{n}.md") };
     let mut rel = join(&name);
     let mut n = 2;
-    while abs(root, &rel).exists() {
+    while rel.eq_ignore_ascii_case(INBOX) || abs(root, &rel).exists() {
         rel = join(&format!("{name} {n}"));
         n += 1;
     }
     if !valid_note_path(&rel) {
         return Err(NoteError::Invalid("folder name has unsupported characters".into()));
     }
-    let path = abs(root, &rel);
+    let path = checked_path(root, &rel)?;
     fs::create_dir_all(path.parent().unwrap_or(&notes_dir(root)))?;
-    write_atomic(&path, &format!("# {}\n\n", title.trim()))?;
+    let id = text_hash(&format!("{rel}:{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()));
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let date = captured_on.map(|date| format!("captured_on: {date}\n")).unwrap_or_default();
+    write_atomic(&path, &format!("---\natlas_id: \"{id}\"\n{date}---\n# {title}\n\n{body}"))?;
     Ok(rel)
 }
 
 /// Append a dated line to `notes/Inbox.md` (created on first use).
 pub fn append_inbox(root: &Path, text: &str, today: NaiveDate) -> Result<String, NoteError> {
-    let rel = "Inbox.md";
-    let path = abs(root, rel);
+    let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
+    let rel = INBOX;
+    let path = checked_path(root, rel)?;
     fs::create_dir_all(notes_dir(root))?;
     let mut current = match fs::read_to_string(&path) {
         Ok(t) => t,
@@ -354,7 +452,8 @@ mod tests {
         assert_eq!(create_note(t.path(), "Projects", "Server improvements").unwrap(), "Projects/Server improvements.md");
         assert_eq!(create_note(t.path(), "Projects", "Server improvements").unwrap(), "Projects/Server improvements 2.md");
         assert_eq!(create_note(t.path(), "", "a/b:c?").unwrap(), "a b c.md");
-        assert_eq!(fs::read_to_string(t.path().join("notes/Projects/Server improvements.md")).unwrap(), "# Server improvements\n\n");
+        let page = fs::read_to_string(t.path().join("notes/Projects/Server improvements.md")).unwrap();
+        assert_eq!(frontmatter::split(&page).1, "# Server improvements\n\n");
         assert!(create_note(t.path(), "../up", "x").is_err());
         assert!(create_note(t.path(), "", "  ").is_err());
     }

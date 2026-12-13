@@ -14,7 +14,8 @@ upcoming, with the path of every file. Open only the files you need.
 | `README.md` | This guide | You |
 | `recurring/*.md` | One recurring obligation per file | You / Atlas UI |
 | `lists/*.md` | Checklists, one category per file | You / Atlas UI |
-| `notes/**/*.md` | Freeform notes; folders are notebooks | You / Atlas UI |
+| `notes/**/*.md` | Markdown notebook pages | You / Atlas UI |
+| `notes/**/.order.json` | Custom page and section order within a folder | Atlas |
 | `calendar/YYYY.md` | Dated events, one per line | You / Atlas UI |
 | `log/YYYY-MM.jsonl` | Append-only completion history | Generated — do not edit |
 | `.trash/` | Removed items and lists | Atlas |
@@ -120,18 +121,25 @@ Any notes you like.
 
 ## Notes (`notes/**/*.md`)
 
-Plain Markdown. Folders are notebooks (up to 5 deep). Optional front matter:
+Plain Markdown. Top-level folders are notebooks and nested folders appear as sections
+(up to five levels deep). General shows pages at the notes root. Optional front matter:
 
 ```markdown
 ---
 title: AI Ideas        # else the first "# Heading", else the file name
 tags: [ai, home]
-pinned: true           # pinned notes lead the dashboard Notes panel
+atlas_id: example-id   # Atlas assigns and preserves this for stable page links
+captured_on: 2026-12-13 # kept when filing a Quick Note
 ---
 ```
 
 - File and folder names may use letters, digits, spaces and `_ . ( ) & , ' -`.
 - Quick Add `note: text` appends `- YYYY-MM-DD — text` to `notes/Inbox.md`.
+- Dashboard Quick Notes shows recent inbox captures. File a capture from the Inbox to create a page
+  in a notebook and remove the original capture. Any additional text in the Inbox stays in that file.
+- Notebook and section moves preserve Markdown content. Atlas adds a page ID to legacy notes when moving
+  them; the notes editor changes the page body while retaining front matter.
+- The toolbar inserts Markdown for headings, emphasis, checklists, links, tables, and code.
 - The app's editor refuses to save over a note that changed on disk since it was opened.
 
 ## Calendar (`calendar/YYYY.md`)

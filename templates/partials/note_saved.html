@@ -1,2 +1,3 @@
 <input type="hidden" id="note-base" name="base" value="{{ base }}" hx-swap-oob="true">
+{% if organize %}<input type="hidden" id="note-organize-base" name="base" value="{{ base }}" hx-swap-oob="true">{% endif %}
 <div class="toast"><span class="ok">✓</span><span>Saved <strong>{{ title }}</strong></span></div>

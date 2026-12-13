@@ -1,70 +1,206 @@
 {% extends "base.html" %}
 {% block title %}Notes · Atlas{% endblock %}
 {% block heading %}Notes{% endblock %}
-{% block subheading %}Your notebook. Each note is a Markdown file in data/notes/; folders are notebooks.{% endblock %}
+{% block subheading %}{% endblock %}
+{% block scripts %}<script defer src="/assets/notes-workspace.js"></script>{% endblock %}
+{% macro destinations(folders, selected) %}
+<option value="" {% if selected.is_empty() %}selected{% endif %}>General</option>
+{% for name in folders %}<option value="{{ name }}" {% if selected == name.as_str() %}selected{% endif %}>{{ name }}</option>{% endfor %}
+{% endmacro %}
+{% macro order_buttons(path, order, section, id) %}
+{% if order.previous.is_some() || order.next.is_some() %}
+<div class="note-order">
+  {% if let Some(neighbor) = order.previous %}
+  <form action="/notes/order" method="post" data-note-action>
+    <input type="hidden" name="path" value="{{ path }}">
+    <input type="hidden" name="id" value="{{ id }}">
+    <input type="hidden" name="neighbor" value="{{ neighbor }}">
+    <input type="hidden" name="section" value="{{ section }}">
+    <input type="hidden" name="earlier" value="true">
+    <button type="submit">Move earlier</button>
+  </form>
+  {% endif %}
+  {% if let Some(neighbor) = order.next %}
+  <form action="/notes/order" method="post" data-note-action>
+    <input type="hidden" name="path" value="{{ path }}">
+    <input type="hidden" name="id" value="{{ id }}">
+    <input type="hidden" name="neighbor" value="{{ neighbor }}">
+    <input type="hidden" name="section" value="{{ section }}">
+    <input type="hidden" name="earlier" value="false">
+    <button type="submit">Move later</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
 {% block content %}
-<div class="notes-layout">
-  <aside class="panel notes-side">
-    <form class="note-search" method="get" action="/notes">
-      {% call m::ic("search", "sm") %}
-      <input name="q" value="{{ query }}" placeholder="Search {{ total }} notes…" autocomplete="off" aria-label="Search notes">
-      {% if !editor.is_none() %}{% if let Some(e) = editor %}<input type="hidden" name="path" value="{{ e.path }}">{% endif %}{% endif %}
+<nav class="notes-notebooks" aria-label="Notebooks">
+  {% for book in notebooks %}<a href="{{ book.href }}" {% if book.selected && !inbox %}aria-current="true"{% endif %}>{{ book.label }}</a>{% endfor %}
+  <a href="/notes?inbox=true" {% if inbox %}aria-current="page"{% endif %}>{% call m::ic("inbox", "sm") %}Quick Notes Inbox</a>
+  <details class="note-create-folder">
+    <summary>New notebook</summary>
+    <form class="new-note-form" method="post" action="/notes/sections" data-note-action>
+      <input type="hidden" name="parent" value="">
+      <label>Notebook name <input name="name" required autocomplete="off"></label>
+      <button class="primary">Create notebook</button>
     </form>
-    <details class="new-note" {% if total == 0 %}open{% endif %}>
-      <summary class="btn primary">{% call m::ic("plus", "sm") %}New note</summary>
-      <form method="post" action="/notes" class="new-note-form">
-        <input name="title" placeholder="Title" required autocomplete="off">
-        <input name="folder" placeholder="Notebook (optional)" list="note-folders" autocomplete="off">
-        <datalist id="note-folders">{% for f in folder_names %}<option value="{{ f }}">{% endfor %}</datalist>
-        <button class="primary" type="submit">Create</button>
+  </details>
+</nav>
+
+{% if !inbox && !breadcrumbs.is_empty() %}
+<nav class="notes-breadcrumbs" aria-label="Section path">
+  {% for crumb in breadcrumbs %}<a href="{{ crumb.href }}" {% if crumb.selected %}aria-current="location"{% endif %}>{{ crumb.label }}</a>{% endfor %}
+</nav>
+{% endif %}
+{% if !inbox && !sections.is_empty() %}
+<nav class="notes-tabs" aria-label="Sections">
+  {% for section in sections %}
+  <a href="{{ section.href }}" {% if section.selected %}aria-current="page"{% endif %}>{{ section.label }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+{% if !errors.is_empty() %}
+<details class="panel error notes-errors">
+  <summary>Couldn't read {{ errors.len() }} notes or folders</summary>
+  <ul>{% for e in errors %}<li>{{ e.rel_path }} — {{ e.message }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
+
+{% if inbox && editor.is_none() %}
+<section class="panel note-captures">
+  <div class="editor-head">
+    <h2>Quick Notes Inbox</h2>
+    <span class="spacer"></span>
+    {% if !capture_base.is_empty() %}<a class="btn outline" href="/notes?path=Inbox.md">Edit inbox</a>{% endif %}
+  </div>
+  {% if captures.is_empty() %}
+  <p class="muted">Type <kbd>note:</kbd> followed by your text into Quick Add on the dashboard.</p>
+  {% endif %}
+  {% for capture in captures %}
+  <article class="note-capture" id="capture-{{ capture.line }}">
+    <div>
+      <p>{{ capture.text }}</p>
+      <time class="muted" datetime="{{ capture.date }}">{{ capture.date.format("%b %-d, %Y") }}</time>
+    </div>
+    <details>
+      <summary>File as page</summary>
+      <form class="new-note-form" action="/notes/inbox/file" method="post" data-note-action>
+        <input type="hidden" name="line" value="{{ capture.line }}">
+        <input type="hidden" name="base" value="{{ capture_base }}">
+        <label>Page title <input name="title" required autocomplete="off"></label>
+        <label>Destination <select name="folder">{% call destinations(folders, "") %}</select></label>
+        <button class="primary">File page</button>
       </form>
     </details>
-    <div id="note-tree" hx-get="/notes?q={{ query|urlencode }}{% if let Some(e) = editor %}&path={{ e.path|urlencode }}{% endif %}" hx-trigger="atlas:changed from:body" hx-select="#note-tree" hx-swap="outerHTML">
-      {% if folders.is_empty() %}
-      <div class="empty">{% if query.is_empty() %}No notes yet.{% else %}No notes match “{{ query }}”.{% endif %}</div>
-      {% endif %}
-      {% for f in folders %}
-      <div class="nb">
-        <div class="nb-name">{% call m::ic("book-open", "sm") %}{{ f.name }}<span class="count">{{ f.notes.len() }}</span></div>
-        {% for n in f.notes %}
-        <a class="nrow{% if n.selected %} selected{% endif %}" href="{{ n.href }}">
-          <span class="nt">{% if n.pinned %}<span class="pin">●</span>{% endif %}{{ n.title }}</span>
-          <span class="nd">{{ n.date_label }}</span>
-          {% if !n.snippet.is_empty() %}<span class="ns">{{ n.snippet }}</span>{% endif %}
-        </a>
-        {% endfor %}
-      </div>
-      {% endfor %}
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<div class="notes-layout">
+  <aside class="panel notes-side">
+    {% if !inbox %}
+    <form class="note-search" method="get" action="/notes">
+      {% call m::ic("search", "sm") %}
+      <input name="q" value="{{ query }}" placeholder="Search all pages…" autocomplete="off" aria-label="Search all pages">
+    </form>
+    {% if query.is_empty() %}
+    <details class="new-note">
+      <summary class="btn primary">{% call m::ic("plus", "sm") %}New page</summary>
+      <form method="post" action="/notes" class="new-note-form" data-note-action>
+        <label>Page title <input name="title" required autocomplete="off"></label>
+        <label>Destination <select name="folder">{% call destinations(folders, folder.as_str()) %}</select></label>
+        <button class="primary">Create page</button>
+      </form>
+    </details>
+    {% if !folder.is_empty() %}
+    <div class="note-section-actions">
+      <details>
+        <summary>New section</summary>
+        <form class="new-note-form" method="post" action="/notes/sections" data-note-action>
+          <input type="hidden" name="parent" value="{{ folder }}">
+          <label>Section name <input name="name" required autocomplete="off"></label>
+          <button class="primary">Create section</button>
+        </form>
+      </details>
+      <details>
+        <summary>Organize {% if breadcrumbs.len() == 1 %}notebook{% else %}section{% endif %}</summary>
+        <form class="new-note-form" method="post" action="/notes/sections/move" data-note-action>
+          <input type="hidden" name="path" value="{{ folder }}">
+          <label>Name <input name="name" value="{{ folder_name }}" required></label>
+          <label>Parent folder <select name="parent">{% call destinations(folders, crate::notes::parent(folder)) %}</select></label>
+          <button>Save location</button>
+        </form>
+        {% call order_buttons(folder, folder_order, "true", "") %}
+      </details>
     </div>
+    {% endif %}
+    {% if !children.is_empty() %}
+    <nav class="note-children" aria-label="Subsections">
+      {% for section in children %}<a href="{{ section.href }}">{{ section.label }} {% call m::ic("chevron-right", "sm") %}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    {% else %}
+    <a class="link" href="/notes">Clear search</a>
+    {% endif %}
+    <nav id="notes-pages" aria-label="Pages" hx-get="{{ pages_url }}" hx-trigger="atlas:changed from:body" hx-select="#notes-pages" hx-swap="outerHTML">
+      {% if pages.is_empty() %}<div class="empty">{% if query.is_empty() %}No pages in this section yet.{% else %}No pages match “{{ query }}”.{% endif %}</div>{% endif %}
+      {% for page in pages %}
+      <a class="nrow{% if page.selected %} selected{% endif %}" href="{{ page.href }}" {% if page.selected %}aria-current="page"{% endif %}>
+        <span class="nt">{{ page.title }}</span>
+        {% if !query.is_empty() && !page.folder.is_empty() %}<span class="ns">{{ page.folder }}</span>{% endif %}
+      </a>
+      {% endfor %}
+    </nav>
+    {% else %}
+    <a href="/notes?inbox=true">Back to Quick Notes Inbox</a>
+    {% endif %}
   </aside>
-
   <section class="panel notes-main">
     {% if let Some(e) = editor %}
+    {% if !e.inbox %}
+    <details class="note-organize-page">
+      <summary>Organize page</summary>
+      <form class="new-note-form" method="post" action="/notes/pages/move" data-note-action>
+        <input type="hidden" name="path" value="{{ e.path }}">
+        <input id="note-organize-base" type="hidden" name="base" value="{{ e.base }}">
+        <label>Page title <input name="title" value="{{ e.title }}" required></label>
+        <label>Destination <select name="folder">{% call destinations(folders, folder.as_str()) %}</select></label>
+        <button>Save location</button>
+      </form>
+      {% call order_buttons(e.path, e.order, "false", e.id) %}
+    </details>
+    {% endif %}
     <form class="editor" hx-post="/notes/save" hx-target="#toasts" hx-swap="beforeend" hx-sync="this:drop">
       <div class="editor-head">
-        <div>
-          <div class="editor-title">{{ e.title }}</div>
-          <div class="muted mono editor-path">data/notes/{{ e.path }}</div>
-        </div>
+        <h2 class="editor-title">{{ e.title }}</h2>
         <span class="spacer"></span>
         <span class="unsaved" id="unsaved" hidden>Unsaved changes</span>
         <button class="primary" type="submit">{% call m::ic("check", "sm") %}Save <kbd>Ctrl S</kbd></button>
       </div>
       <input type="hidden" name="path" value="{{ e.path }}">
       <input type="hidden" id="note-base" name="base" value="{{ e.base }}">
+      <input type="hidden" name="body_only" value="true">
+      <div class="note-format" role="group" aria-label="Markdown formatting">
+        <button type="button" data-note-format="heading">Heading</button>
+        <button type="button" data-note-format="bold"><strong>Bold</strong></button>
+        <button type="button" data-note-format="italic"><em>Italic</em></button>
+        <button type="button" data-note-format="list">List</button>
+        <button type="button" data-note-format="checklist">Checklist</button>
+        <button type="button" data-note-format="link">Link</button>
+        <button type="button" data-note-format="table">Table</button>
+        <button type="button" data-note-format="code">Code</button>
+      </div>
       <div class="split">
-        <textarea name="text" id="note-text" spellcheck="true" hx-post="/notes/preview" hx-trigger="input changed delay:350ms" hx-target="#note-preview" hx-swap="innerHTML">
+        <textarea name="text" id="note-text" aria-label="Markdown page text" spellcheck="true" hx-post="/notes/preview" hx-trigger="input changed delay:350ms" hx-target="#note-preview" hx-swap="innerHTML">
 {{ e.text }}</textarea>
-        <div class="md" id="note-preview">{{ e.preview|safe }}</div>
+        <div class="md" id="note-preview" aria-label="Page preview">{{ e.preview|safe }}</div>
       </div>
     </form>
     {% else %}
-    <div class="empty notes-empty">
-      {% call m::ic("file-text", "lg") %}
-      <div>Pick a note on the left, or create one.</div>
-      <div class="muted">Tip: type <span class="mono">note: anything</span> into Quick Add on the dashboard to drop a line into your Inbox note.</div>
-    </div>
+    <div class="empty notes-empty">Open a page or create one in this section.</div>
     {% endif %}
   </section>
 </div>
+{% endif %}
 {% endblock %}

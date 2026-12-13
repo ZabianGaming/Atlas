@@ -1,5 +1,3 @@
-//! Notes page: notebook tree, editor with live preview, search, create, save.
-
 use askama::Template;
 use axum::extract::{Query, State};
 use axum::http::{header, StatusCode};
@@ -10,10 +8,11 @@ use serde::Deserialize;
 use super::dashboard::render;
 use super::views::Shell;
 use super::AppState;
-use crate::notes::{self, NoteError, NoteRef};
+use crate::model::LoadError;
+use crate::notes::{self, NoteError, NoteRef, QuickNote};
+use std::path::Path;
 
-/// Percent-encode for a query-string value.
-pub fn enc(s: &str) -> String {
+fn enc(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
@@ -24,27 +23,71 @@ pub fn enc(s: &str) -> String {
     out
 }
 
-pub struct NoteRow {
-    pub href: String,
-    pub path: String,
-    pub title: String,
-    pub snippet: String,
-    pub date_label: String,
-    pub pinned: bool,
-    pub selected: bool,
+fn page_href(id: &str) -> String {
+    format!("/notes?id={}", enc(id))
 }
 
-pub struct Folder {
-    pub name: String,
-    pub notes: Vec<NoteRow>,
+fn folder_href(folder: &str) -> String {
+    format!("/notes?folder={}", enc(folder))
 }
 
-pub struct Editor {
-    pub path: String,
-    pub title: String,
-    pub text: String,
-    pub base: String,
-    pub preview: String,
+#[derive(Default)]
+struct Neighbors {
+    previous: Option<String>,
+    next: Option<String>,
+}
+
+fn neighbors(paths: &[String], path: &str) -> Neighbors {
+    let Some(index) = paths.iter().position(|entry| entry == path) else { return Neighbors::default() };
+    Neighbors {
+        previous: index.checked_sub(1).map(|i| paths[i].clone()),
+        next: paths.get(index + 1).cloned(),
+    }
+}
+
+struct NoteRow {
+    href: String,
+    title: String,
+    folder: String,
+    selected: bool,
+}
+
+impl NoteRow {
+    fn new(note: &NoteRef, selected: &str) -> Self {
+        Self {
+            href: page_href(&note.id),
+            title: note.title.clone(),
+            folder: note.folder.clone(),
+            selected: note.path == selected,
+        }
+    }
+}
+
+struct FolderLink {
+    href: String,
+    label: String,
+    selected: bool,
+}
+
+impl FolderLink {
+    fn new(path: &str, selected: &str, home: &str) -> Self {
+        Self {
+            href: folder_href(path),
+            label: if path.is_empty() { home.into() } else { notes::basename(path).into() },
+            selected: path == selected,
+        }
+    }
+}
+
+struct Editor {
+    path: String,
+    id: String,
+    title: String,
+    text: String,
+    base: String,
+    preview: String,
+    order: Neighbors,
+    inbox: bool,
 }
 
 #[derive(Template)]
@@ -52,10 +95,21 @@ pub struct Editor {
 struct NotesPage {
     shell: Shell,
     query: String,
-    folders: Vec<Folder>,
-    folder_names: Vec<String>,
+    folders: Vec<String>,
+    notebooks: Vec<FolderLink>,
+    sections: Vec<FolderLink>,
+    children: Vec<FolderLink>,
+    breadcrumbs: Vec<FolderLink>,
+    pages: Vec<NoteRow>,
+    pages_url: String,
+    folder: String,
+    folder_name: String,
+    folder_order: Neighbors,
     editor: Option<Editor>,
-    total: usize,
+    inbox: bool,
+    captures: Vec<QuickNote>,
+    capture_base: String,
+    errors: Vec<LoadError>,
 }
 
 #[derive(Template)]
@@ -63,34 +117,25 @@ struct NotesPage {
 struct Saved {
     base: String,
     title: String,
-}
-
-pub fn note_row(n: &NoteRef, selected: &str) -> NoteRow {
-    NoteRow {
-        href: format!("/notes?path={}", enc(&n.path)),
-        path: n.path.clone(),
-        title: n.title.clone(),
-        snippet: n.snippet.clone(),
-        date_label: n.modified.map(|m| m.format("%b %-d").to_string()).unwrap_or_default(),
-        pinned: n.pinned,
-        selected: n.path == selected,
-    }
+    organize: bool,
 }
 
 #[derive(Deserialize, Default)]
+#[serde(default)]
 pub struct PageQuery {
-    #[serde(default)]
     path: String,
-    #[serde(default)]
+    id: String,
+    folder: String,
     q: String,
+    inbox: bool,
 }
 
 fn note_error(e: NoteError) -> Response {
     match e {
-        NoteError::NotFound => (StatusCode::NOT_FOUND, "note not found").into_response(),
+        NoteError::NotFound => (StatusCode::NOT_FOUND, "Note or section not found.").into_response(),
         NoteError::Conflict => (
             StatusCode::CONFLICT,
-            "this note changed on disk since you opened it; copy your text, reload, and merge",
+            "This note or its location changed. Keep any unsaved text, then reload and try again.",
         )
             .into_response(),
         NoteError::Invalid(m) => (StatusCode::UNPROCESSABLE_ENTITY, m).into_response(),
@@ -98,96 +143,237 @@ fn note_error(e: NoteError) -> Response {
     }
 }
 
+fn folders_under(root: &Path, folder: &str, folders: &mut Vec<String>) -> Result<(), NoteError> {
+    for path in notes::directory(root, folder)?.sections {
+        folders.push(path.clone());
+        folders_under(root, &path, folders)?;
+    }
+    Ok(())
+}
+
 pub async fn page(State(state): State<AppState>, Query(q): Query<PageQuery>) -> Response {
-    let root = state.store.root().to_path_buf();
+    match workspace(&state, q) {
+        Ok(page) => render(&page),
+        Err(error) => note_error(error),
+    }
+}
+
+fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
+    if !q.path.is_empty() && !notes::valid_note_path(&q.path) {
+        return Err(NoteError::NotFound);
+    }
+    let root = state.store.root();
     let today = state.clock.today();
     let snap = state.store.load_all();
-    let editor = if q.path.is_empty() {
+    let note = if !q.id.is_empty() {
+        Some(snap.notes.iter().find(|note| note.id == q.id).ok_or(NoteError::NotFound)?)
+    } else if !q.path.is_empty() {
+        snap.notes.iter().find(|note| note.path == q.path)
+            .or_else(|| snap.notes.iter().find(|note| note.id == notes::text_hash(&q.path)))
+    } else {
+        None
+    };
+    let selected = note.map(|note| note.path.as_str()).unwrap_or(&q.path);
+    let inbox = q.inbox || selected.eq_ignore_ascii_case(notes::INBOX);
+    let folder = if inbox {
+        String::new()
+    } else if !selected.is_empty() {
+        notes::parent(selected).to_string()
+    } else {
+        q.folder
+    };
+    let current = notes::directory(root, &folder)?;
+    let folder_name = notes::basename(&folder).to_string();
+    let editor = if selected.is_empty() {
         None
     } else {
-        match notes::read_note(&root, &q.path) {
-            Ok(text) => {
-                let title = snap.notes.iter().find(|n| n.path == q.path).map(|n| n.title.clone()).unwrap_or_else(|| q.path.clone());
-                Some(Editor {
-                    path: q.path.clone(),
-                    title,
-                    base: notes::text_hash(&text),
-                    preview: notes::render_markdown(&text),
-                    text,
-                })
-            }
-            Err(e) => return note_error(e),
-        }
+        let text = notes::read_note(root, selected)?;
+        Some(Editor {
+            path: selected.into(),
+            id: note.map(|note| note.id.clone()).unwrap_or_else(|| notes::text_hash(selected)),
+            title: note.map(|note| note.title.clone()).unwrap_or_else(|| notes::basename(selected).into()),
+            base: notes::text_hash(&text),
+            preview: notes::render_markdown(&text),
+            text: crate::frontmatter::split(&text).1.to_string(),
+            order: neighbors(&current.pages, selected),
+            inbox,
+        })
     };
-    let matches = notes::search(&root, &snap.notes, &q.q);
-    let mut folders: Vec<Folder> = Vec::new();
-    for n in &matches {
-        let name = if n.folder.is_empty() { "Notes".to_string() } else { n.folder.clone() };
-        let row = note_row(n, &q.path);
-        match folders.iter_mut().find(|f| f.name == name) {
-            Some(f) => f.notes.push(row),
-            None => folders.push(Folder { name, notes: vec![row] }),
-        }
+
+    let mut folders = Vec::new();
+    let mut errors: Vec<_> = snap.errors.iter().filter(|error| error.rel_path.starts_with("notes/")).cloned().collect();
+    if let Err(error) = folders_under(root, "", &mut folders) {
+        errors.push(LoadError { rel_path: "notes/".into(), message: format!("{error:?}") });
     }
-    folders.sort_by(|a, b| (a.name != "Notes").cmp(&(b.name != "Notes")).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
-    let mut folder_names: Vec<String> = snap.notes.iter().map(|n| n.folder.clone()).filter(|f| !f.is_empty()).collect();
-    folder_names.sort();
-    folder_names.dedup();
-    render(&NotesPage {
+    let notebook = folder.split('/').next().unwrap_or_default();
+    let notebook_dir = notes::directory(root, "")?;
+    let notebooks = std::iter::once("").chain(notebook_dir.sections.iter().map(String::as_str))
+        .map(|path| FolderLink::new(path, notebook, "General")).collect();
+    let section_parent = if folder == notebook { notebook } else { notes::parent(&folder) };
+    let siblings = notes::directory(root, section_parent)?.sections;
+    let sections = if notebook.is_empty() {
+        Vec::new()
+    } else {
+        let mut overview = FolderLink::new(section_parent, &folder, "Overview");
+        overview.label = "Overview".into();
+        std::iter::once(overview).chain(siblings.iter().map(|path| FolderLink::new(path, &folder, ""))).collect()
+    };
+    let children = if folder == notebook { Vec::new() } else {
+        current.sections.iter().map(|path| FolderLink::new(path, &folder, "")).collect()
+    };
+    let mut breadcrumbs = Vec::new();
+    let mut crumb = folder.as_str();
+    while !crumb.is_empty() {
+        breadcrumbs.push(FolderLink::new(crumb, &folder, ""));
+        crumb = notes::parent(crumb);
+    }
+    breadcrumbs.reverse();
+    let folder_order = if folder.is_empty() {
+        Neighbors::default()
+    } else {
+        neighbors(&notes::directory(root, notes::parent(&folder))?.sections, &folder)
+    };
+    let pages = if !q.q.trim().is_empty() {
+        notes::search(root, &snap.notes, &q.q).iter().map(|note| NoteRow::new(note, selected)).collect()
+    } else {
+        current.pages.iter().filter_map(|path| snap.notes.iter().find(|note| note.path == *path))
+            .map(|note| NoteRow::new(note, selected)).collect()
+    };
+    let context_url = note.map_or_else(|| folder_href(&folder), |note| page_href(&note.id));
+    let pages_url = format!("{context_url}&q={}", enc(&q.q));
+    let (capture_base, captures) = if inbox { notes::quick_notes(root) } else { Default::default() };
+    Ok(NotesPage {
         shell: Shell::new("notes", &snap, today),
-        query: q.q,
-        total: snap.notes.len(),
-        folders,
-        folder_names,
-        editor,
+        query: q.q, folders, notebooks, sections, children, breadcrumbs, pages, pages_url, folder, folder_name,
+        folder_order, editor, inbox, captures, capture_base, errors,
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
+#[serde(default)]
 pub struct NewNote {
-    #[serde(default)]
     folder: String,
-    #[serde(default)]
     title: String,
 }
 
-pub async fn create(State(state): State<AppState>, Form(f): Form<NewNote>) -> Response {
-    match notes::create_note(state.store.root(), &f.folder, &f.title) {
-        Ok(rel) => {
+fn redirect(state: &AppState, result: Result<String, NoteError>) -> Response {
+    match result {
+        Ok(url) => {
             state.notify_changed();
-            (StatusCode::SEE_OTHER, [(header::LOCATION, format!("/notes?path={}", enc(&rel)))]).into_response()
+            (StatusCode::SEE_OTHER, [(header::LOCATION, url)]).into_response()
         }
-        Err(e) => note_error(e),
+        Err(error) => note_error(error),
     }
 }
 
+pub async fn create(State(state): State<AppState>, Form(f): Form<NewNote>) -> Response {
+    let root = state.store.root();
+    let result = notes::create_note(root, &f.folder, &f.title)
+        .and_then(|path| notes::page_id(root, &path))
+        .map(|id| page_href(&id));
+    redirect(&state, result)
+}
+
 #[derive(Deserialize)]
-pub struct SaveForm {
-    #[serde(default)]
+pub struct CreateSection {
+    parent: String,
+    name: String,
+}
+
+pub async fn create_section(State(state): State<AppState>, Form(form): Form<CreateSection>) -> Response {
+    let result = notes::create_section(state.store.root(), &form.parent, form.name.trim()).map(|path| folder_href(&path));
+    redirect(&state, result)
+}
+
+#[derive(Deserialize)]
+pub struct OrganizePage {
     path: String,
-    #[serde(default)]
-    text: String,
-    #[serde(default)]
+    title: String,
+    folder: String,
     base: String,
 }
 
-pub async fn save(State(state): State<AppState>, Form(f): Form<SaveForm>) -> Response {
-    let root = state.store.root().to_path_buf();
-    if let Err(e) = notes::save_note(&root, &f.path, &f.text, &f.base) {
-        return note_error(e);
-    }
-    state.notify_changed();
-    let saved = notes::read_note(&root, &f.path).unwrap_or_default();
-    let title = notes::scan_notes(&root).0.into_iter().find(|n| n.path == f.path).map(|n| n.title).unwrap_or(f.path);
-    render(&Saved { base: notes::text_hash(&saved), title })
+pub async fn organize_page(State(state): State<AppState>, Form(form): Form<OrganizePage>) -> Response {
+    let result = notes::move_page(state.store.root(), &form.path, &form.folder, &form.title, &form.base).map(|id| page_href(&id));
+    redirect(&state, result)
 }
 
 #[derive(Deserialize)]
+pub struct OrganizeSection {
+    path: String,
+    parent: String,
+    name: String,
+}
+
+pub async fn organize_section(State(state): State<AppState>, Form(form): Form<OrganizeSection>) -> Response {
+    let result = notes::move_section(state.store.root(), &form.path, &form.parent, form.name.trim()).map(|path| folder_href(&path));
+    redirect(&state, result)
+}
+
+#[derive(Deserialize)]
+pub struct OrderForm {
+    path: String,
+    neighbor: String,
+    earlier: bool,
+    section: bool,
+    id: String,
+}
+
+pub async fn reorder(State(state): State<AppState>, Form(form): Form<OrderForm>) -> Response {
+    let result = notes::reorder(state.store.root(), &form.path, &form.neighbor, form.earlier, form.section).map(|()| {
+        if form.section { folder_href(&form.path) } else { page_href(&form.id) }
+    });
+    redirect(&state, result)
+}
+
+#[derive(Deserialize)]
+pub struct CaptureForm {
+    line: usize,
+    base: String,
+    folder: String,
+    title: String,
+}
+
+pub async fn file_capture(State(state): State<AppState>, Form(form): Form<CaptureForm>) -> Response {
+    let root = state.store.root();
+    let result = notes::file_capture(root, form.line, &form.base, &form.folder, &form.title)
+        .and_then(|path| notes::page_id(root, &path))
+        .map(|id| page_href(&id));
+    redirect(&state, result)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct SaveForm {
+    path: String,
+    text: String,
+    base: String,
+    body_only: bool,
+}
+
+pub async fn save(State(state): State<AppState>, Form(f): Form<SaveForm>) -> Response {
+    let root = state.store.root();
+    let result = if f.body_only {
+        notes::save_note_body(root, &f.path, &f.text, &f.base)
+    } else {
+        notes::save_note(root, &f.path, &f.text, &f.base)
+    };
+    let base = match result {
+        Ok(base) => base,
+        Err(error) => return note_error(error),
+    };
+    state.notify_changed();
+    let organize = !f.path.eq_ignore_ascii_case(notes::INBOX);
+    let title = notes::scan_notes(root).0.into_iter().find(|n| n.path == f.path).map(|n| n.title).unwrap_or(f.path);
+    render(&Saved { base, organize, title })
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
 pub struct PreviewForm {
-    #[serde(default)]
     text: String,
 }
 
-pub async fn preview(Form(f): Form<PreviewForm>) -> Response {
-    Html(notes::render_markdown(&f.text)).into_response()
+pub async fn preview(Form(form): Form<PreviewForm>) -> Response {
+    Html(notes::render_markdown(&form.text)).into_response()
 }

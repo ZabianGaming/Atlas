@@ -113,6 +113,7 @@ impl Store {
         snap.errors.extend(calendar_errors);
         let (notes, note_problems) = crate::notes::scan_notes(&self.root);
         snap.notes = notes;
+        snap.quick_notes = crate::notes::quick_notes(&self.root).1.into_iter().take(4).collect();
         snap.errors.extend(note_problems);
         snap.errors.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
         snap

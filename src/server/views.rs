@@ -89,7 +89,7 @@ pub struct DashboardVm {
     pub seasonal: Vec<super::panels::SeasonalRow>,
     pub glance: Vec<super::panels::GlanceRow>,
     pub lists: Vec<super::listviews::ListCardVm>,
-    pub notes: Vec<super::notes_page::NoteRow>,
+    pub quick_notes: Vec<crate::notes::QuickNote>,
 }
 
 /// `Dec 1`
@@ -250,13 +250,6 @@ pub fn sort_cards(cards: &mut [CardVm]) {
     });
 }
 
-/// Pinned notes first, then most recently modified.
-pub fn recent_notes(snap: &Snapshot, n: usize) -> Vec<super::notes_page::NoteRow> {
-    let mut notes: Vec<&crate::notes::NoteRef> = snap.notes.iter().collect();
-    notes.sort_by(|a, b| b.pinned.cmp(&a.pinned).then_with(|| b.modified.cmp(&a.modified)).then_with(|| a.title.cmp(&b.title)));
-    notes.into_iter().take(n).map(|x| super::notes_page::note_row(x, "")).collect()
-}
-
 pub fn build_dashboard(snap: &Snapshot, today: NaiveDate, calendar: super::panels::CalendarVm) -> DashboardVm {
     let horizon = add_days(today, 30);
     let mut attention = Vec::new();
@@ -322,7 +315,7 @@ pub fn build_dashboard(snap: &Snapshot, today: NaiveDate, calendar: super::panel
         seasonal: super::panels::seasonal(snap, today),
         glance: super::panels::glance(snap, today),
         lists: super::listviews::dashboard_lists(&snap.lists, &snap.dashboard_list_order, today),
-        notes: recent_notes(snap, 4),
+        quick_notes: snap.quick_notes.clone(),
     }
 }
 
