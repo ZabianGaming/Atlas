@@ -6,6 +6,7 @@
   const folderForm = folderDialog.querySelector("form");
   const folderCancel = folderDialog.querySelector("[data-cancel-folder]");
   const folderError = folderDialog.querySelector("[role=alert]");
+  const newSection = document.getElementById("new-section");
   const top = document.getElementById("notes-top");
   const editorControls = document.getElementById("notes-editor-controls");
   let dragging;
@@ -14,7 +15,6 @@
   let placing = false;
   let refreshPending = false;
   let focusId;
-  let folderOpener;
 
   function sizeStickyControls() {
     const topHeight = top.offsetHeight;
@@ -37,20 +37,13 @@
     folderError.hidden = !text;
   }
 
-  document.querySelectorAll("[data-new-folder]").forEach(button => {
-    button.addEventListener("click", () => {
-      folderOpener = button;
-      const section = button.dataset.folderKind === "section";
-      folderForm.reset();
-      folderForm.elements.parent.value = button.dataset.newFolder;
-      document.getElementById("new-folder-title").textContent = section ? "New section" : "New notebook";
-      document.getElementById("new-folder-label").textContent = section ? "Section name" : "Notebook name";
-      showFolderError("");
-      folderDialog.showModal();
-    });
+  newSection.addEventListener("click", () => {
+    folderForm.reset();
+    showFolderError("");
+    folderDialog.showModal();
   });
   folderCancel.addEventListener("click", () => folderDialog.close());
-  folderDialog.addEventListener("close", () => folderOpener?.focus());
+  folderDialog.addEventListener("close", () => newSection.focus());
   folderDialog.addEventListener("cancel", event => {
     if (folderCancel.disabled) event.preventDefault();
   });
@@ -158,7 +151,7 @@
     if (shortcut && event.key.toLowerCase() === "x" && page) {
       event.preventDefault();
       cutPage = pageData(page);
-      showStatus("Page selected. Focus a notebook or section and paste to move it.");
+      showStatus("Page selected. Focus a section and paste to move it.");
       return;
     }
     if (shortcut && event.key.toLowerCase() === "v" && target && cutPage) {

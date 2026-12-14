@@ -75,11 +75,11 @@ struct FolderLink {
 }
 
 impl FolderLink {
-    fn new(path: &str, selected: &str, home: &str) -> Self {
+    fn new(path: &str, selected: &str) -> Self {
         Self {
             href: folder_href(path),
             path: path.into(),
-            label: if path.is_empty() { home.into() } else { notes::basename(path).into() },
+            label: if path.is_empty() { "Overview".into() } else { notes::folder_label(path) },
             selected: path == selected,
         }
     }
@@ -102,9 +102,6 @@ struct NotesPage {
     shell: Shell,
     query: String,
     folders: Vec<String>,
-    notebooks: Vec<FolderLink>,
-    notebook: String,
-    section_parent: String,
     sections: Vec<FolderLink>,
     pages: Vec<NoteRow>,
     pages_url: String,
@@ -210,29 +207,14 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
 
     let mut folders = Vec::new();
     let mut errors: Vec<_> = snap.errors.iter().filter(|error| error.rel_path.starts_with("notes/")).cloned().collect();
-    for parent in ["", notes::GENERAL_SECTIONS] {
+    for parent in [notes::GENERAL_SECTIONS, ""] {
         if let Err(error) = folders_under(root, parent, &mut folders) {
             errors.push(LoadError { rel_path: format!("notes/{parent}"), message: format!("{error:?}") });
         }
     }
-    let notebook = folder.split('/').next().filter(|name| *name != notes::GENERAL_SECTIONS).unwrap_or_default().to_string();
-    let section_parent = if notebook.is_empty() { notes::GENERAL_SECTIONS.into() } else { notebook.clone() };
-    let notebook_dir = notes::directory(root, "")?;
-    let notebooks = std::iter::once("").chain(notebook_dir.sections.iter().map(String::as_str))
-        .map(|path| FolderLink::new(path, &notebook, "General")).collect();
-    // Older nested folders remain accessible as flat tabs without moving files.
-    let prefix = format!("{section_parent}/");
-    let mut sections: Vec<_> = folders.iter().filter_map(|path| {
-        let label = path.strip_prefix(&prefix)?;
-        let mut section = FolderLink::new(path, &folder, "");
-        section.label = label.replace('/', " / ");
-        Some(section)
-    }).collect();
-    if !sections.is_empty() {
-        let mut overview = FolderLink::new(&notebook, &folder, "");
-        overview.label = "Overview".into();
-        sections.insert(0, overview);
-    }
+    // Older folders join the same tab row so their page paths remain stable.
+    let sections = std::iter::once("").chain(folders.iter().map(String::as_str))
+        .map(|path| FolderLink::new(path, &folder)).collect();
     let folder_order = if folder.is_empty() {
         Neighbors::default()
     } else {
@@ -249,7 +231,7 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     let (capture_base, captures) = if inbox { notes::quick_notes(root) } else { Default::default() };
     Ok(NotesPage {
         shell: Shell::new("notes", &snap, today),
-        query: q.q, folders, notebooks, notebook, section_parent, sections, pages, pages_url, folder, folder_name,
+        query: q.q, folders, sections, pages, pages_url, folder, folder_name,
         folder_order, editor, inbox, captures, capture_base, errors,
     })
 }
@@ -283,12 +265,15 @@ pub async fn create(State(state): State<AppState>, Form(f): Form<NewNote>) -> Re
 
 #[derive(Deserialize)]
 pub struct CreateSection {
-    parent: String,
+    parent: Option<String>,
     name: String,
 }
 
 pub async fn create_section(State(state): State<AppState>, Form(form): Form<CreateSection>) -> Response {
-    let result = notes::create_section(state.store.root(), &form.parent, form.name.trim()).map(|path| folder_href(&path));
+    if form.parent.as_deref().is_some_and(|parent| parent != notes::GENERAL_SECTIONS) {
+        return note_error(NoteError::Invalid("Sections are created directly in Notes.".into()));
+    }
+    let result = notes::create_section(state.store.root(), form.name.trim()).map(|path| folder_href(&path));
     redirect(&state, result)
 }
 
@@ -334,12 +319,15 @@ pub async fn place_page(State(state): State<AppState>, Json(form): Json<PlacePag
 #[derive(Deserialize)]
 pub struct OrganizeSection {
     path: String,
-    parent: String,
+    parent: Option<String>,
     name: String,
 }
 
 pub async fn organize_section(State(state): State<AppState>, Form(form): Form<OrganizeSection>) -> Response {
-    let result = notes::move_section(state.store.root(), &form.path, &form.parent, form.name.trim()).map(|path| folder_href(&path));
+    if form.parent.as_deref().is_some_and(|parent| parent != notes::parent(&form.path)) {
+        return note_error(NoteError::Invalid("Sections can be renamed in place.".into()));
+    }
+    let result = notes::rename_section(state.store.root(), &form.path, form.name.trim()).map(|path| folder_href(&path));
     redirect(&state, result)
 }
 

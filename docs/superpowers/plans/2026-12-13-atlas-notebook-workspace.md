@@ -1,5 +1,8 @@
 # Atlas notebook workspace
 
+The Notes workspace now uses one section tab row. Existing folders are shown as sections
+using their existing paths, and new sections share one storage directory.
+
 Sections are peer tabs above the left-hand page list. Keep existing nested folders accessible as
 flat tabs with qualified labels and create new sections directly in the active notebook.
 

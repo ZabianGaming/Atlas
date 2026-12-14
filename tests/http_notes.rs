@@ -18,15 +18,16 @@ fn seed(dir: &std::path::Path) {
 }
 
 #[tokio::test]
-async fn general_supports_sections_without_moving_root_pages() {
+async fn notes_support_sections_without_moving_root_pages() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());
     put(t.path(), "notes/Loose.md", "# Loose page\n");
     let general = body_string(get(&st, "/notes").await).await;
-    assert!(general.contains("data-new-folder=\".general\"") && general.contains("Loose page"));
-    assert!(!general.contains(">Overview</a>"));
+    assert!(general.contains("id=\"new-section\"") && general.contains("Loose page"));
+    assert!(general.contains("aria-current=\"page\">Overview</a>"));
+    assert!(!general.contains("New notebook") && !general.contains("aria-label=\"Notebooks\""));
 
-    let response = post_form(&st, "/notes/sections", "parent=.general&name=Ideas").await;
+    let response = post_form(&st, "/notes/sections", "name=Ideas").await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     let section = response.headers()["location"].to_str().unwrap();
     assert_eq!(section, "/notes?folder=.general%2FIdeas");
@@ -42,34 +43,31 @@ async fn general_supports_sections_without_moving_root_pages() {
 }
 
 #[tokio::test]
-async fn notebook_root_shows_overview_only_after_a_section_is_added() {
+async fn legacy_folders_appear_in_the_same_section_row() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());
     put(t.path(), "notes/Work/Root page.md", "# Root page\n");
 
     let root = body_string(get(&st, "/notes?folder=Work").await).await;
-    assert!(root.contains("Root page") && root.contains("Organize notebook"));
-    assert!(!root.contains("aria-label=\"Section path\"") && !root.contains(">Overview</a>"));
+    assert!(root.contains("Root page") && root.contains("Organize section"));
+    assert!(root.contains(">Overview</a>") && root.contains("aria-current=\"page\">Work</a>"));
     assert!(root.contains("name=\"folder\" value=\"Work\""));
 
-    assert_eq!(post_form(&st, "/notes/sections", "parent=Work&name=Research").await.status(), StatusCode::SEE_OTHER);
-    let root = body_string(get(&st, "/notes?folder=Work").await).await;
-    assert!(root.contains("aria-current=\"page\">Overview</a>") && root.contains(">Research</a>"));
-    assert!(!root.contains("aria-label=\"Section path\""));
+    assert_eq!(post_form(&st, "/notes/sections", "parent=Work&name=Research").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(post_form(&st, "/notes/sections", "parent=&name=Notebook").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    put(t.path(), "notes/Work/Research/Old/Legacy.md", "# An older page\n");
 
     let section = body_string(get(&st, "/notes?folder=Work%2FResearch").await).await;
     let tabs = section.find("aria-label=\"Sections\"").unwrap();
     assert!(tabs < section.find("aria-label=\"Pages\"").unwrap());
-    assert!(section.contains(">Overview</a>") && section.contains("aria-current=\"page\">Research</a>"));
-    assert!(section.contains("data-new-folder=\"Work\" data-folder-kind=\"section\""));
+    assert!(section.contains(">Overview</a>") && section.contains("aria-current=\"page\">Work / Research</a>"));
     assert!(section.contains("name=\"folder\" value=\"Work/Research\""));
     assert_eq!(post_form(&st, "/notes/sections", "parent=Work%2FResearch&name=Nested").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(post_form(&st, "/notes/sections/move", "path=Work%2FResearch&parent=Work%2FResearch&name=Nested").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(post_form(&st, "/notes/sections/move", "path=Work%2FResearch&parent=&name=Nested").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(post_form(&st, "/notes", "folder=Work%2FResearch%2FNested&title=A+page").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
 
-    put(t.path(), "notes/Work/Research/Old/Legacy.md", "# An older page\n");
     let legacy = body_string(get(&st, "/notes?folder=Work%2FResearch%2FOld").await).await;
-    assert!(legacy.contains(">Research / Old</a>") && legacy.contains("An older page"));
+    assert!(legacy.contains(">Work / Research / Old</a>") && legacy.contains("An older page"));
     assert!(!legacy.contains("aria-label=\"Subsections\""));
 }
 
@@ -177,11 +175,13 @@ async fn save_roundtrip_and_conflict() {
 async fn create_note_redirects_to_it() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());
-    let resp = post_form(&st, "/notes", "folder=Projects&title=Server+improvements").await;
+    assert_eq!(post_form(&st, "/notes", "folder=Projects&title=Server+improvements").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(post_form(&st, "/notes/sections", "name=Projects").await.status(), StatusCode::SEE_OTHER);
+    let resp = post_form(&st, "/notes", "folder=.general%2FProjects&title=Server+improvements").await;
     assert_eq!(resp.status(), StatusCode::SEE_OTHER);
-    let id = atlas::notes::page_id(t.path(), "Projects/Server improvements.md").unwrap();
+    let id = atlas::notes::page_id(t.path(), ".general/Projects/Server improvements.md").unwrap();
     assert_eq!(resp.headers()["location"], format!("/notes?id={id}"));
-    assert!(t.path().join("notes/Projects/Server improvements.md").exists());
+    assert!(t.path().join("notes/.general/Projects/Server improvements.md").exists());
     assert_eq!(post_form(&st, "/notes", "folder=..&title=x").await.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
 
@@ -220,7 +220,7 @@ async fn workspace_creates_empty_sections_and_preserves_page_links_and_metadata(
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());
     seed(t.path());
-    let response = post_form(&st, "/notes/sections", "parent=Projects&name=Ideas").await;
+    let response = post_form(&st, "/notes/sections", "name=Ideas").await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     let folder_url = response.headers()["location"].to_str().unwrap();
     assert!(body_string(get(&st, folder_url).await).await.contains("No pages in this section yet"));
@@ -232,13 +232,13 @@ async fn workspace_creates_empty_sections_and_preserves_page_links_and_metadata(
     let updated = read(t.path(), "notes/Projects/AI ideas.md");
     assert!(updated.contains("pinned: true") && updated.ends_with("**Bold**\n"));
     let base = atlas::notes::text_hash(&updated);
-    let form = format!("path=Projects%2FAI+ideas.md&base={base}&folder=Projects%2FIdeas&title=Lab+Notes");
+    let form = format!("path=Projects%2FAI+ideas.md&base={base}&folder=.general%2FIdeas&title=Lab+Notes");
     let moved = post_form(&st, "/notes/pages/move", &form).await;
     assert_eq!(moved.status(), StatusCode::SEE_OTHER);
     let stable = moved.headers()["location"].to_str().unwrap();
     assert_eq!(stable, format!("/notes?id={}", atlas::notes::text_hash(original)));
     assert!(!t.path().join("notes").join(original).exists());
-    let renamed = post_form(&st, "/notes/sections/move", "path=Projects%2FIdeas&parent=Projects&name=Research").await;
+    let renamed = post_form(&st, "/notes/sections/move", "path=.general%2FIdeas&name=Research").await;
     assert_eq!(renamed.status(), StatusCode::SEE_OTHER);
     let reopened = state(t.path());
     for url in [stable, "/notes?path=Projects%2FAI%20ideas.md"] {
@@ -276,16 +276,16 @@ async fn dashboard_inbox_files_one_capture_and_rejects_a_stale_filing_request() 
 async fn workspace_persists_section_and_page_order() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());
-    put(t.path(), "notes/Work/Alpha/First.md", "# First page\n");
-    put(t.path(), "notes/Work/Alpha/Last.md", "# Last page\n");
-    assert_eq!(post_form(&st, "/notes/sections", "parent=Work&name=Zeta").await.status(), StatusCode::SEE_OTHER);
-    let section = "path=Work%2FZeta&neighbor=Work%2FAlpha&earlier=true&section=true&id=";
+    put(t.path(), "notes/.general/Alpha/First.md", "# First page\n");
+    put(t.path(), "notes/.general/Alpha/Last.md", "# Last page\n");
+    assert_eq!(post_form(&st, "/notes/sections", "name=Zeta").await.status(), StatusCode::SEE_OTHER);
+    let section = "path=.general%2FZeta&neighbor=.general%2FAlpha&earlier=true&section=true&id=";
     assert_eq!(post_form(&st, "/notes/order", section).await.status(), StatusCode::SEE_OTHER);
     assert_eq!(post_form(&st, "/notes/order", section).await.status(), StatusCode::CONFLICT);
-    let page = "path=Work%2FAlpha%2FLast.md&neighbor=Work%2FAlpha%2FFirst.md&earlier=true&section=false&id=page";
+    let page = "path=.general%2FAlpha%2FLast.md&neighbor=.general%2FAlpha%2FFirst.md&earlier=true&section=false&id=page";
     assert_eq!(post_form(&st, "/notes/order", page).await.status(), StatusCode::SEE_OTHER);
     let reopened = state(t.path());
-    let workspace = body_string(get(&reopened, "/notes?folder=Work%2FAlpha").await).await;
+    let workspace = body_string(get(&reopened, "/notes?folder=.general%2FAlpha").await).await;
     let tabs = workspace.split_once("aria-label=\"Sections\"").unwrap().1.split("</nav>").next().unwrap();
     assert!(tabs.find(">Zeta</a>").unwrap() < tabs.find(">Alpha</a>").unwrap());
     assert!(workspace.find("Last page").unwrap() < workspace.find("First page").unwrap());

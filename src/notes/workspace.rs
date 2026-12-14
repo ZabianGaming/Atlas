@@ -12,7 +12,7 @@ pub fn basename(path: &str) -> &str {
 
 pub fn folder_label(path: &str) -> String {
     path.strip_prefix(GENERAL_SECTIONS).and_then(|rest| rest.strip_prefix('/'))
-        .map_or_else(|| path.into(), |section| format!("General/{section}"))
+        .unwrap_or(path).replace('/', " / ")
 }
 
 fn child(parent: &str, name: &str) -> String {
@@ -70,23 +70,14 @@ pub fn directory(root: &Path, folder: &str) -> Result<Directory, NoteError> {
     Ok(Directory { sections, pages })
 }
 
-pub fn create_section(root: &Path, parent: &str, name: &str) -> Result<String, NoteError> {
+pub fn create_section(root: &Path, name: &str) -> Result<String, NoteError> {
     let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
-    if parent.contains('/') {
-        return Err(NoteError::Invalid("Sections go directly inside notebooks.".into()));
-    }
     if !valid_segment(name) {
         return Err(NoteError::Invalid("Enter a folder name without slashes or leading dots.".into()));
     }
-    let folder = child(parent, name);
+    let folder = child(GENERAL_SECTIONS, name);
     let path = folder_path(root, &folder)?;
-    fs::create_dir_all(notes_dir(root))?;
-    let parent_path = folder_path(root, parent)?;
-    if parent == GENERAL_SECTIONS {
-        fs::create_dir_all(parent_path)?;
-    } else if !parent_path.is_dir() {
-        return Err(NoteError::NotFound);
-    }
+    fs::create_dir_all(folder_path(root, GENERAL_SECTIONS)?)?;
     if let Err(error) = fs::create_dir(path) {
         if error.kind() == std::io::ErrorKind::AlreadyExists {
             return Err(NoteError::Invalid("That name is already in use here.".into()));
@@ -216,57 +207,33 @@ pub fn move_page(root: &Path, rel: &str, folder: &str, title: &str, base: &str) 
     Ok(note.id)
 }
 
-pub fn move_section(root: &Path, folder: &str, destination: &str, name: &str) -> Result<String, NoteError> {
+pub fn rename_section(root: &Path, folder: &str, name: &str) -> Result<String, NoteError> {
     let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
     if folder.is_empty() || folder == GENERAL_SECTIONS || !valid_segment(name) {
         return Err(NoteError::Invalid("Enter a valid section name.".into()));
     }
-    let moving_notebook = !folder.contains('/');
-    if destination.contains('/') || moving_notebook != destination.is_empty() {
-        return Err(NoteError::Invalid("Sections go directly inside notebooks. Notebooks stay at the top level.".into()));
-    }
     let from = folder_path(root, folder)?;
-    let parent = folder_path(root, destination)?;
-    if !from.is_dir() || (destination != GENERAL_SECTIONS && !parent.is_dir()) {
+    if !from.is_dir() {
         return Err(NoteError::NotFound);
     }
-    let next = child(destination, name);
+    let next = child(parent(folder), name);
     let to = folder_path(root, &next)?;
     if from == to {
         return Ok(next);
     }
-    if parent.starts_with(&from) || to.exists() {
-        return Err(NoteError::Invalid("Choose a different section destination.".into()));
+    if to.exists() {
+        return Err(NoteError::Invalid("That section name is already in use here.".into()));
     }
     let prefix = format!("{folder}/");
     let (notes, problems) = scan_notes(root);
-    let target_depth = next.split('/').count();
-    if notes.iter().any(|note| note.path.strip_prefix(&prefix).is_some_and(|rel| target_depth + rel.matches('/').count() > MAX_FOLDERS))
-        || problems.iter().any(|problem| problem.rel_path.starts_with(&format!("notes/{prefix}")))
-        || !sections_fit(root, folder, target_depth)?
-    {
-        return Err(NoteError::Invalid("This move would exceed the folder depth limit or include unreadable entries.".into()));
+    if problems.iter().any(|problem| problem.rel_path.starts_with(&format!("notes/{prefix}"))) {
+        return Err(NoteError::Invalid("This section contains unreadable entries.".into()));
     }
     for note in notes.iter().filter(|note| note.path.starts_with(&prefix)) {
         stamp_page(root, &note.path)?;
     }
-    if destination == GENERAL_SECTIONS {
-        fs::create_dir_all(parent)?;
-    }
     fs::rename(from, to)?;
     Ok(next)
-}
-
-fn sections_fit(root: &Path, folder: &str, depth: usize) -> Result<bool, NoteError> {
-    if depth > MAX_FOLDERS {
-        return Ok(false);
-    }
-    for section in directory(root, folder)?.sections {
-        if !sections_fit(root, &section, depth + 1)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
 }
 
 #[derive(Debug, Clone)]

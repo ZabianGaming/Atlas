@@ -1,4 +1,4 @@
-//! Notes: Markdown files under `data/notes/`, folders are notebooks.
+//! Notes: Markdown pages under `data/notes/`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,8 +13,7 @@ use crate::store::write_atomic;
 
 const MAX_FOLDERS: usize = 5;
 pub const INBOX: &str = "Inbox.md";
-/// Storage for sections of the built-in General notebook. Its loose pages
-/// continue to live at the notes root.
+/// Storage for new sections. Loose pages continue to live at the notes root.
 pub const GENERAL_SECTIONS: &str = ".general";
 static EDITS: Mutex<()> = Mutex::new(());
 
@@ -87,7 +86,7 @@ fn abs(root: &Path, rel: &str) -> PathBuf {
 }
 
 // Resolve existing components against the data root before following them.
-// A junction in a notebook should never redirect an Atlas write.
+// A junction in the notes directory should never redirect an Atlas write.
 fn checked_path(root: &Path, rel: &str) -> Result<PathBuf, NoteError> {
     let path = abs(root, rel);
     let canonical_root = root.canonicalize()?;
@@ -348,9 +347,8 @@ fn create_page(root: &Path, folder: &str, title: &str, body: &str, captured_on: 
     if !valid_folder(folder) {
         return Err(NoteError::Invalid("folder name has unsupported characters".into()));
     }
-    let destination = checked_path(root, folder)?;
-    if folder.matches('/').count() > 1 && !destination.is_dir() {
-        return Err(NoteError::Invalid("Sections go directly inside notebooks.".into()));
+    if !folder.is_empty() && !checked_path(root, folder)?.is_dir() {
+        return Err(NoteError::Invalid("Choose an existing section.".into()));
     }
     let rel = vacant_page_path(root, folder, &name)?;
     let path = checked_path(root, &rel)?;
@@ -565,6 +563,7 @@ mod tests {
     #[test]
     fn create_note_slugs_and_dedupes() {
         let t = tempfile::tempdir().unwrap();
+        fs::create_dir_all(t.path().join("notes/Projects")).unwrap();
         assert_eq!(create_note(t.path(), "Projects", "Server improvements").unwrap(), "Projects/Server improvements.md");
         assert_eq!(create_note(t.path(), "Projects", "Server improvements").unwrap(), "Projects/Server improvements 2.md");
         assert_eq!(create_note(t.path(), "", "a/b:c?").unwrap(), "a b c.md");

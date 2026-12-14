@@ -11,7 +11,7 @@
 <script defer src="/assets/notes-workspace.js"></script>
 {% endblock %}
 {% macro destinations(folders, selected) %}
-<option value="" {% if selected.is_empty() %}selected{% endif %}>General</option>
+<option value="" {% if selected.is_empty() %}selected{% endif %}>Overview</option>
 {% for name in folders %}<option value="{{ name }}" {% if selected == name.as_str() %}selected{% endif %}>{{ crate::notes::folder_label(name) }}</option>{% endfor %}
 {% endmacro %}
 {% macro order_buttons(path, order, section, id) %}
@@ -41,27 +41,20 @@
 {% endif %}
 {% endmacro %}
 {% block top_navigation %}
-<nav class="notes-notebooks" aria-label="Notebooks">
-  {% for book in notebooks %}<a href="{{ book.href }}" data-page-destination="{{ book.path }}" {% if book.selected && !inbox %}aria-current="true"{% endif %}>{{ book.label }}</a>{% endfor %}
-  <a href="/notes?inbox=true" {% if inbox %}aria-current="page"{% endif %}>{% call m::ic("inbox", "sm") %}Quick Notes Inbox</a>
-  <button class="btn outline note-create-folder" type="button" id="new-notebook" data-new-folder="" data-folder-kind="notebook" aria-haspopup="dialog">{% call m::ic("plus", "sm") %}New notebook</button>
-</nav>
-{% if !inbox %}
 <nav class="notes-tabs" aria-label="Sections">
   {% for section in sections %}
-  <a href="{{ section.href }}" data-page-destination="{{ section.path }}" {% if section.selected %}aria-current="page"{% endif %}>{{ section.label }}</a>
+  <a href="{{ section.href }}" data-page-destination="{{ section.path }}" {% if section.selected && !inbox %}aria-current="page"{% endif %}>{{ section.label }}</a>
   {% endfor %}
-  <button class="icon" type="button" data-new-folder="{{ section_parent }}" data-folder-kind="section" aria-haspopup="dialog" aria-label="New section" title="New section">{% call m::ic("plus", "sm") %}</button>
+  <button class="icon" type="button" id="new-section" aria-haspopup="dialog" aria-label="New section" title="New section">{% call m::ic("plus", "sm") %}</button>
+  <a class="notes-inbox-tab" href="/notes?inbox=true" {% if inbox %}aria-current="page"{% endif %}>{% call m::ic("inbox", "sm") %}Quick Notes Inbox</a>
 </nav>
-{% endif %}
 {% endblock %}
 
 {% block content %}
 <dialog class="atlas-dialog" id="new-folder-dialog" aria-labelledby="new-folder-title">
   <form class="panel new-note-form" method="post" action="/notes/sections" data-note-action>
-    <header class="dialog-header"><h2 id="new-folder-title">New notebook</h2></header>
-    <input type="hidden" name="parent" value="">
-    <label><span id="new-folder-label">Notebook name</span> <input name="name" required autocomplete="off" autofocus></label>
+    <header class="dialog-header"><h2 id="new-folder-title">New section</h2></header>
+    <label>Section name <input name="name" required autocomplete="off" autofocus></label>
     <p class="note-action-error" role="alert" hidden></p>
     <div class="list-editor-actions">
         <button type="button" data-cancel-folder>Cancel</button>
@@ -122,18 +115,11 @@
     {% if !folder.is_empty() %}
     <div class="note-section-actions">
       <details>
-        <summary>Organize {% if folder == notebook %}notebook{% else %}section{% endif %}</summary>
+        <summary>Organize section</summary>
         <form class="new-note-form" method="post" action="/notes/sections/move" data-note-action>
           <input type="hidden" name="path" value="{{ folder }}">
           <label>Name <input name="name" value="{{ folder_name }}" required></label>
-          {% if folder == notebook %}
-          <input type="hidden" name="parent" value="">
-          {% else %}
-          <label>Notebook <select name="parent">
-            {% for book in notebooks %}<option value="{% if book.path.is_empty() %}{{ crate::notes::GENERAL_SECTIONS }}{% else %}{{ book.path }}{% endif %}" {% if book.selected %}selected{% endif %}>{{ book.label }}</option>{% endfor %}
-          </select></label>
-          {% endif %}
-          <button>Save location</button>
+          <button>Rename section</button>
         </form>
         {% call order_buttons(folder, folder_order, "true", "") %}
       </details>
