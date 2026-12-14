@@ -20,7 +20,7 @@
   <aside class="sidebar">
     <a class="brand" href="/">
       <img class="brand-mark" src="/assets/atlas.png" width="42" height="42" alt="">
-      <span><div class="brand-name">Atlas</div><div class="brand-sub">Life · Home · Finances</div></span>
+      <span class="brand-name">Atlas</span>
     </a>
     {% include "partials/shell_nav.html" %}
     <div class="daily-summary" id="daily-summary" hidden>
@@ -29,7 +29,6 @@
       </button>
       <p id="daily-summary-status" class="muted" role="status"></p>
     </div>
-    <div class="sidebar-foot">Data lives in plain files in <span class="mono">data/</span></div>
   </aside>
   <main class="main">
     {% if shell.nav == "notes" %}<div class="notes-top" id="notes-top">{% endif %}
