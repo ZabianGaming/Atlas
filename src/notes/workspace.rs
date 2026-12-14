@@ -236,6 +236,79 @@ pub fn rename_section(root: &Path, folder: &str, name: &str) -> Result<String, N
     Ok(next)
 }
 
+pub const SUBPAGE_DEPTH: usize = 2;
+
+/// Pages retain their place in the section's order within each sibling group.
+pub fn page_outline(pages: &[&NoteRef]) -> Vec<(usize, Option<String>, usize)> {
+    use std::collections::HashMap;
+    let by_id: HashMap<_, _> = pages.iter().enumerate().map(|(index, page)| (page.id.as_str(), index)).collect();
+    let mut children = vec![Vec::new(); pages.len()];
+    let mut roots = Vec::new();
+    for (index, page) in pages.iter().enumerate() {
+        match page.parent_id.as_deref().and_then(|parent| by_id.get(parent)).copied() {
+            Some(parent) if parent != index => children[parent].push(index),
+            _ => roots.push(index),
+        }
+    }
+    fn walk(index: usize, parent: Option<String>, depth: usize, pages: &[&NoteRef],
+        children: &[Vec<usize>], visited: &mut [bool], outline: &mut Vec<(usize, Option<String>, usize)>) {
+        if std::mem::replace(&mut visited[index], true) {
+            return;
+        }
+        outline.push((index, parent, depth));
+        if depth < SUBPAGE_DEPTH {
+            for &child in &children[index] {
+                walk(child, Some(pages[index].id.clone()), depth + 1, pages, children, visited, outline);
+            }
+        }
+    }
+    let mut visited = vec![false; pages.len()];
+    let mut outline = Vec::with_capacity(pages.len());
+    for index in roots.into_iter().chain(0..pages.len()) {
+        walk(index, None, 0, pages, &children, &mut visited, &mut outline);
+    }
+    outline
+}
+
+pub fn set_page_parent(root: &Path, path: &str, id: &str, new_parent: Option<&str>) -> Result<(), NoteError> {
+    let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
+    let text = read_note(root, path)?;
+    let note = parse_note(path, &text, None).map_err(NoteError::Invalid)?;
+    if note.id != id || path.eq_ignore_ascii_case(INBOX) {
+        return Err(NoteError::Conflict);
+    }
+    let updated = if let Some(new_parent) = new_parent {
+        let (notes, _) = scan_notes(root);
+        let mut parents: std::collections::HashMap<_, _> = notes.iter()
+            .filter(|page| page.folder == note.folder && !page.path.eq_ignore_ascii_case(INBOX))
+            .map(|page| (page.id.as_str(), page.parent_id.as_deref())).collect();
+        if !parents.contains_key(new_parent) {
+            return Err(NoteError::Invalid("Choose a parent page in the same section.".into()));
+        }
+        parents.insert(id, Some(new_parent));
+        for key in parents.keys() {
+            let mut next = parents[key];
+            for _ in 0..SUBPAGE_DEPTH {
+                next = next.and_then(|id| parents.get(id).copied().flatten());
+            }
+            if next.is_some_and(|id| parents.contains_key(id)) {
+                return Err(NoteError::Invalid("Subpages can be nested up to two levels, and a page cannot be its own ancestor.".into()));
+            }
+        }
+        frontmatter::set_field(&text, "atlas_parent", &frontmatter::yaml_str(new_parent))
+    } else {
+        frontmatter::remove_field(&text, "atlas_parent")
+    };
+    let parsed = parse_note(path, &updated, None).map_err(NoteError::Invalid)?;
+    if parsed.parent_id.as_deref() != new_parent {
+        return Err(NoteError::Invalid("The parent could not be saved in this page's metadata.".into()));
+    }
+    if text != updated {
+        write_atomic(&checked_path(root, path)?, &updated)?;
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub struct QuickNote {
     pub line: usize,

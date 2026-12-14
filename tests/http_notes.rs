@@ -18,6 +18,64 @@ fn seed(dir: &std::path::Path) {
 }
 
 #[tokio::test]
+async fn notes_trash_restores_pages_and_requires_confirmation_for_section_purge() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let page = "Projects/AI ideas.md";
+    let id = atlas::notes::page_id(t.path(), page).unwrap();
+    let original = read(t.path(), "notes/Projects/AI ideas.md");
+    let delete = format!("path=Projects%2FAI+ideas.md&id={id}&section=false");
+    assert_eq!(post_form(&st, "/notes/trash", &delete).await.status(), StatusCode::SEE_OTHER);
+    assert!(!t.path().join("notes").join(page).exists());
+    assert_eq!(get(&st, &format!("/notes?id={id}")).await.status(), StatusCode::NOT_FOUND);
+    let trash = body_string(get(&st, "/notes?trash=true").await).await;
+    assert!(trash.contains("AI Ideas") && trash.contains("Delete permanently"));
+    let tossed = atlas::notes::trash_entries(t.path()).unwrap().pop().unwrap();
+    assert_eq!(post_form(&st, "/notes/trash/restore", &format!("id={}", tossed.id)).await.status(), StatusCode::SEE_OTHER);
+    assert_eq!(read(t.path(), "notes/Projects/AI ideas.md"), original);
+    assert_eq!(get(&st, &format!("/notes?id={id}")).await.status(), StatusCode::OK);
+
+    assert_eq!(post_form(&st, "/notes/trash", "path=Projects&section=true").await.status(), StatusCode::SEE_OTHER);
+    let tossed = atlas::notes::trash_entries(t.path()).unwrap().pop().unwrap();
+    assert!(tossed.section);
+    let form = format!("id={}", tossed.id);
+    assert_eq!(post_form(&st, "/notes/trash/purge", &form).await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(atlas::notes::trash_entries(t.path()).unwrap().len(), 1);
+    let confirmed = format!("{form}&confirmed=true");
+    assert_eq!(post_form(&st, "/notes/trash/purge", &confirmed).await.status(), StatusCode::SEE_OTHER);
+    assert!(atlas::notes::trash_entries(t.path()).unwrap().is_empty());
+    assert!(!t.path().join("notes/Projects").exists());
+    assert!(t.path().join("notes/General.md").exists());
+}
+
+#[tokio::test]
+async fn subpages_keep_nested_order_and_can_be_promoted() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    for (file, title) in [("a", "Alpha page"), ("b", "Bravo page"), ("z", "Parent page")] {
+        put(t.path(), &format!("notes/{file}.md"), &format!("# {title}\n"));
+    }
+    let id = |file| atlas::notes::page_id(t.path(), file).unwrap();
+    let form = |file, parent: &str| format!("path={file}&id={}&parent_id={parent}", id(file));
+    assert_eq!(post_form(&st, "/notes/pages/parent", &form("a.md", &id("z.md"))).await.status(), StatusCode::SEE_OTHER);
+    assert_eq!(post_form(&st, "/notes/pages/parent", &form("b.md", &id("a.md"))).await.status(), StatusCode::SEE_OTHER);
+    assert_eq!(post_form(&st, "/notes/pages/parent", &form("z.md", &id("b.md"))).await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let page = body_string(get(&state(t.path()), "/notes").await).await;
+    assert!(page.find("Parent page").unwrap() < page.find("Alpha page").unwrap());
+    assert!(page.contains("data-note-depth=\"1\"") && page.contains("data-note-depth=\"2\""));
+    assert_eq!(post_form(&st, "/notes/pages/parent", &form("b.md", "")).await.status(), StatusCode::SEE_OTHER);
+    assert!(!read(t.path(), "notes/b.md").contains("atlas_parent"));
+    assert_eq!(post_form(&st, "/notes/trash", &format!("path=z.md&id={}&section=false", id("z.md"))).await.status(), StatusCode::SEE_OTHER);
+    let page = body_string(get(&st, "/notes").await).await;
+    assert!(page.contains("Alpha page") && !page.contains("data-note-depth=\"1\""));
+    let parent = atlas::notes::trash_entries(t.path()).unwrap().pop().unwrap();
+    assert_eq!(post_form(&st, "/notes/trash/restore", &format!("id={}", parent.id)).await.status(), StatusCode::SEE_OTHER);
+    let page = body_string(get(&st, "/notes").await).await;
+    assert!(page.contains("data-note-depth=\"1\""));
+}
+
+#[tokio::test]
 async fn notes_support_sections_without_moving_root_pages() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());

@@ -18,12 +18,15 @@ pub const GENERAL_SECTIONS: &str = ".general";
 static EDITS: Mutex<()> = Mutex::new(());
 
 mod formatting;
+mod trash;
 mod workspace;
+pub use trash::*;
 pub use workspace::*;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteRef {
     pub id: String,
+    pub parent_id: Option<String>,
     /// Relative to `data/notes/`, `/`-separated, e.g. `Projects/AI ideas.md`.
     pub path: String,
     pub title: String,
@@ -53,6 +56,7 @@ impl From<std::io::Error> for NoteError {
 #[derive(Debug, Default, Deserialize)]
 struct RawNote {
     atlas_id: Option<String>,
+    atlas_parent: Option<String>,
     title: Option<String>,
     tags: Option<Vec<String>>,
     pinned: Option<bool>,
@@ -153,6 +157,7 @@ fn parse_note(rel: &str, text: &str, modified: Option<DateTime<Local>>) -> Resul
     let folder = rel.rsplit_once('/').map(|(f, _)| f.to_string()).unwrap_or_default();
     Ok(NoteRef {
         id: raw.atlas_id.unwrap_or_else(|| text_hash(rel)),
+        parent_id: raw.atlas_parent,
         path: rel.to_string(),
         title,
         folder,

@@ -9,12 +9,20 @@
   const newSection = document.getElementById("new-section");
   const top = document.getElementById("notes-top");
   const editorControls = document.getElementById("notes-editor-controls");
+  const menu = document.getElementById("notes-context-menu");
+  const makeSubpage = menu.querySelector("[data-make-subpage]");
+  const promote = menu.querySelector("[data-promote-page]");
+  const trashTarget = menu.querySelector("[data-trash-target]");
+  const parentDialog = document.getElementById("notes-parent-dialog");
+  const purgeDialog = document.getElementById("notes-purge-dialog");
   let dragging;
   let cutPage;
   let marker;
   let placing = false;
   let refreshPending = false;
   let focusId;
+  let contextTarget;
+  let dialogOpener;
 
   function sizeStickyControls() {
     const topHeight = top.offsetHeight;
@@ -49,9 +57,97 @@
   });
 
   function pageData(row) {
-    const { notePage: path, noteId: id, noteFolder: folder } = row.dataset;
-    return { path, id, folder };
+    const { notePage: path, noteId: id, noteFolder: folder, noteParent: parent } = row.dataset;
+    return { path, id, folder, parent };
   }
+
+  function parentChoices(row) {
+    const pages = [...document.querySelectorAll("[data-note-page]")]
+      .filter(page => page.dataset.noteFolder === row.dataset.noteFolder);
+    const byId = new Map(pages.map(page => [page.dataset.noteId, page]));
+    return pages.filter(page => {
+      if (page === row || Number(page.dataset.noteDepth) >= 2) return false;
+      const parent = byId.get(page.dataset.noteParent);
+      return parent !== row && parent?.dataset.noteParent !== row.dataset.noteId;
+    });
+  }
+
+  function closeContext(restoreFocus = false) {
+    menu.hidden = true;
+    if (restoreFocus) contextTarget?.focus({ preventScroll: true });
+  }
+
+  function openContext(target, x, y) {
+    contextTarget = target;
+    const isPage = target.hasAttribute("data-note-page");
+    const data = target.dataset;
+    makeSubpage.hidden = !isPage || !parentChoices(target).length;
+    promote.hidden = !isPage || !data.noteParent;
+    promote.elements.path.value = data.notePage || "";
+    promote.elements.id.value = data.noteId || "";
+    trashTarget.elements.path.value = isPage ? data.notePage : data.pageDestination;
+    trashTarget.elements.id.value = data.noteId || "";
+    trashTarget.elements.section.value = String(!isPage);
+    trashTarget.querySelector("button").textContent = isPage ? "Move page to Trash" : "Move section to Trash";
+    menu.hidden = false;
+    menu.style.left = Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 4)) + "px";
+    menu.style.top = Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 4)) + "px";
+    [...menu.querySelectorAll("button")].find(button => !button.closest("[hidden]"))?.focus({ preventScroll: true });
+  }
+
+  const contextSelector = "[data-note-page], [data-note-section]";
+  document.addEventListener("contextmenu", event => {
+    const target = event.target.closest(contextSelector);
+    if (!target) {
+      closeContext();
+      return;
+    }
+    event.preventDefault();
+    openContext(target, event.clientX, event.clientY);
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!menu.hidden && !menu.contains(event.target)) closeContext();
+  });
+  window.addEventListener("scroll", () => closeContext(), { passive: true });
+
+  makeSubpage.addEventListener("click", () => {
+    const row = contextTarget;
+    const form = parentDialog.querySelector("form");
+    form.elements.path.value = row.dataset.notePage;
+    form.elements.id.value = row.dataset.noteId;
+    const select = form.elements.parent_id;
+    select.replaceChildren(...parentChoices(row).map(candidate =>
+      new Option(candidate.querySelector(".nt").textContent, candidate.dataset.noteId)
+    ));
+    if (row.dataset.noteParent) select.value = row.dataset.noteParent;
+    closeContext();
+    if (select.length) openNoteDialog(parentDialog, row);
+  });
+
+  function openNoteDialog(dialog, opener) {
+    dialogOpener = opener;
+    const error = dialog.querySelector("[role=alert]");
+    error.textContent = "";
+    error.hidden = true;
+    dialog.showModal();
+  }
+  for (const dialog of [parentDialog, purgeDialog]) {
+    const cancel = dialog.querySelector("[data-notes-dialog-cancel]");
+    cancel.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("cancel", event => {
+      if (cancel.disabled) event.preventDefault();
+    });
+    dialog.addEventListener("close", () => dialogOpener?.focus({ preventScroll: true }));
+  }
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-purge-id]");
+    if (!button) return;
+    purgeDialog.querySelector('input[name="id"]').value = button.dataset.purgeId;
+    const contents = button.dataset.purgeSection === "true" ? " and all its pages" : "";
+    document.getElementById("notes-purge-message").textContent =
+      "“" + button.dataset.purgeTitle + "”" + contents + " will be permanently deleted. This cannot be undone.";
+    openNoteDialog(purgeDialog, button);
+  });
 
   function clearMarker() {
     marker?.removeAttribute("data-page-drop");
@@ -70,7 +166,7 @@
 
   function targetAt(event) {
     const row = event.target.closest("[data-page-order] [data-note-page]");
-    if (row && row.dataset.noteId !== dragging.id) {
+    if (row && row.dataset.noteId !== dragging.id && row.dataset.noteParent === dragging.parent) {
       const bounds = row.getBoundingClientRect();
       const after = event.clientY >= bounds.top + bounds.height / 2;
       return { element: row, folder: row.dataset.noteFolder, anchor: row.dataset.notePage, after };
@@ -145,6 +241,20 @@
   document.addEventListener("dragend", endDrag);
 
   document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !menu.hidden) {
+      event.preventDefault();
+      closeContext(true);
+      return;
+    }
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      const item = event.target.closest(contextSelector);
+      if (item) {
+        event.preventDefault();
+        const bounds = item.getBoundingClientRect();
+        openContext(item, bounds.left, bounds.bottom);
+        return;
+      }
+    }
     const shortcut = event.ctrlKey || event.metaKey;
     const page = event.target.closest("[data-note-page]");
     const target = event.target.closest("[data-page-destination]");
@@ -165,7 +275,10 @@
     if (!row || !event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
     event.preventDefault();
     const after = event.key === "ArrowDown";
-    const neighbor = after ? row.nextElementSibling : row.previousElementSibling;
+    let neighbor = after ? row.nextElementSibling : row.previousElementSibling;
+    while (neighbor && neighbor.dataset.noteParent !== row.dataset.noteParent) {
+      neighbor = after ? neighbor.nextElementSibling : neighbor.previousElementSibling;
+    }
     if (!neighbor?.matches("[data-note-page]")) return;
     void place(pageData(row), { folder: row.dataset.noteFolder, anchor: neighbor.dataset.notePage, after }, true);
   });
@@ -177,7 +290,9 @@
     }
   });
   document.addEventListener("htmx:afterSwap", event => {
-    if (event.detail.target.id !== "notes-pages" || !focusId) return;
+    if (event.detail.target.id !== "notes-pages") return;
+    if (contextTarget && !contextTarget.isConnected) closeContext();
+    if (!focusId) return;
     [...document.querySelectorAll("[data-note-id]")].find(row => row.dataset.noteId === focusId)?.focus();
     focusId = undefined;
   });
@@ -216,9 +331,19 @@
     const body = new URLSearchParams(new FormData(form));
     button.disabled = true;
     if (editor) editor.inert = true;
-    const creatingFolder = form === folderForm;
-    const report = creatingFolder ? showFolderError : text => showStatus(text, Boolean(text));
-    if (creatingFolder) folderCancel.disabled = true;
+    const dialog = form.closest("dialog");
+    const error = dialog?.querySelector("[role=alert]");
+    const cancel = dialog?.querySelector("[data-cancel-folder], [data-notes-dialog-cancel]");
+    const report = text => {
+      if (error) {
+        error.textContent = text;
+        error.hidden = !text;
+      } else {
+        showStatus(text, Boolean(text));
+      }
+    };
+    if (menu.contains(form)) closeContext(true);
+    if (cancel) cancel.disabled = true;
     report("");
     try {
       if (await window.atlasSaveNote?.() === false) {
@@ -236,7 +361,7 @@
     } finally {
       button.disabled = false;
       if (editor) editor.inert = false;
-      if (creatingFolder) folderCancel.disabled = false;
+      if (cancel) cancel.disabled = false;
     }
   });
 })();

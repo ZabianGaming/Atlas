@@ -15,6 +15,7 @@ upcoming, with the path of every file. Open only the files you need.
 | `recurring/*.md` | One recurring obligation per file | You / Atlas UI |
 | `lists/*.md` | Checklists, one category per file | You / Atlas UI |
 | `notes/**/*.md` | Markdown pages | You / Atlas UI |
+| `.trash/notes/` | Removed pages and sections | Atlas |
 | `notes/**/.order.json` | Custom page and section order within a folder | Atlas |
 | `calendar/YYYY.md` | Dated events, one per line | You / Atlas UI |
 | `log/YYYY-MM.jsonl` | Append-only completion history | Generated — do not edit |
@@ -130,6 +131,7 @@ Optional front matter:
 title: AI Ideas        # else the first "# Heading", else the file name
 tags: [ai, home]
 atlas_id: example-id   # Atlas assigns and preserves this for stable page links
+atlas_parent: other-id # optional parent page in the same section
 captured_on: 2026-12-13 # kept when filing a Quick Note
 ---
 ```
@@ -145,6 +147,9 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   a section to move it there.
 - The visual editor stores font size, colors, alignment, and a few other text styles as
   allowlisted inline HTML alongside ordinary Markdown.
+- Right-click a page or section tab to move it to Trash. Open Trash to restore items
+  or confirm permanent deletion. Trashing a page leaves its subpages accessible in the section.
+- Right-click a page to make it a subpage or promote it to the top level.
 - The app's editor refuses to save over a note that changed on disk since it was opened.
 
 ## Calendar (`calendar/YYYY.md`)

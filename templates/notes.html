@@ -43,10 +43,11 @@
 {% block top_navigation %}
 <nav class="notes-tabs" aria-label="Sections">
   {% for section in sections %}
-  <a href="{{ section.href }}" data-page-destination="{{ section.path }}" {% if section.selected && !inbox %}aria-current="page"{% endif %}>{{ section.label }}</a>
+  <a href="{{ section.href }}" data-page-destination="{{ section.path }}" {% if !section.path.is_empty() %}data-note-section aria-keyshortcuts="Shift+F10"{% endif %} {% if section.selected && !inbox && !trash %}aria-current="page"{% endif %}>{{ section.label }}</a>
   {% endfor %}
   <button class="icon" type="button" id="new-section" aria-haspopup="dialog" aria-label="New section" title="New section">{% call m::ic("plus", "sm") %}</button>
   <a class="notes-inbox-tab" href="/notes?inbox=true" {% if inbox %}aria-current="page"{% endif %}>{% call m::ic("inbox", "sm") %}Quick Notes Inbox</a>
+  <a href="/notes?trash=true" {% if trash %}aria-current="page"{% endif %}>{% call m::ic("trash-2", "sm") %}Trash</a>
 </nav>
 {% endblock %}
 
@@ -62,6 +63,47 @@
     </div>
   </form>
 </dialog>
+<div class="notes-context-menu" id="notes-context-menu" role="group" aria-label="Notes actions" hidden>
+  <button type="button" data-make-subpage>Make subpage…</button>
+  <form method="post" action="/notes/pages/parent" data-note-action data-promote-page>
+    <input name="path" type="hidden">
+    <input name="id" type="hidden">
+    <input name="parent_id" type="hidden" value="">
+    <button type="submit">Promote to top level</button>
+  </form>
+  <form method="post" action="/notes/trash" data-note-action data-trash-target>
+    <input name="path" type="hidden">
+    <input name="id" type="hidden">
+    <input name="section" type="hidden">
+    <button class="danger" type="submit">Move to Trash</button>
+  </form>
+</div>
+<dialog class="atlas-dialog" id="notes-parent-dialog" aria-labelledby="notes-parent-title">
+  <form class="panel new-note-form" method="post" action="/notes/pages/parent" data-note-action>
+    <header class="dialog-header"><h2 id="notes-parent-title">Make subpage</h2></header>
+    <input name="path" type="hidden">
+    <input name="id" type="hidden">
+    <label>Parent page <select name="parent_id" required autofocus></select></label>
+    <p class="note-action-error" role="alert" hidden></p>
+    <div class="list-editor-actions">
+      <button type="button" data-notes-dialog-cancel>Cancel</button>
+      <button class="primary" type="submit">Move under page</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="atlas-dialog" id="notes-purge-dialog" aria-labelledby="notes-purge-title">
+  <form class="panel new-note-form" method="post" action="/notes/trash/purge" data-note-action>
+    <header class="dialog-header"><h2 id="notes-purge-title">Permanently delete?</h2></header>
+    <p class="muted" id="notes-purge-message"></p>
+    <input name="id" type="hidden">
+    <input name="confirmed" type="hidden" value="true">
+    <p class="note-action-error" role="alert" hidden></p>
+    <div class="list-editor-actions">
+      <button type="button" data-notes-dialog-cancel autofocus>Cancel</button>
+      <button class="danger" type="submit">Delete permanently</button>
+    </div>
+  </form>
+</dialog>
 {% if !errors.is_empty() %}
 <details class="panel error notes-errors">
   <summary>Couldn't read {{ errors.len() }} notes or folders</summary>
@@ -70,7 +112,24 @@
 {% endif %}
 
 <p class="note-workspace-status muted" id="note-workspace-status" role="status" hidden></p>
-{% if inbox && editor.is_none() %}
+{% if trash %}
+<section class="panel" aria-labelledby="notes-trash-title">
+  <h2 class="panel-head" id="notes-trash-title">{% call m::ic("trash-2", "sm") %}Trash</h2>
+  {% if trash_entries.is_empty() %}<p class="muted">Trash is empty.</p>{% endif %}
+  {% for item in trash_entries %}
+  <article class="notes-trash-row">
+    <div><strong>{{ item.title }}</strong><div class="muted">{% if item.section %}Section{% else %}Page{% endif %} · {{ crate::notes::folder_label(item.path) }}</div></div>
+    <div class="notes-trash-actions">
+      <form method="post" action="/notes/trash/restore" data-note-action>
+        <input type="hidden" name="id" value="{{ item.id }}">
+        <button type="submit" aria-label="Restore {{ item.title }}">Restore</button>
+      </form>
+      <button type="button" class="danger" data-purge-id="{{ item.id }}" data-purge-title="{{ item.title }}" data-purge-section="{{ item.section }}" aria-label="Permanently delete {{ item.title }}">Delete permanently</button>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else if inbox && editor.is_none() %}
 <section class="panel note-captures">
   <div class="editor-head">
     <h2>Quick Notes Inbox</h2>
@@ -131,8 +190,8 @@
     <nav id="notes-pages" aria-label="Pages" {% if query.is_empty() %}data-page-order{% endif %} hx-get="{{ pages_url }}" hx-trigger="atlas:changed from:body" hx-select="#notes-pages" hx-swap="outerHTML">
       {% if pages.is_empty() %}<div class="empty">{% if query.is_empty() %}No pages in this section yet.{% else %}No pages match “{{ query }}”.{% endif %}</div>{% endif %}
       {% for page in pages %}
-      <a class="nrow{% if page.selected %} selected{% endif %}" href="{{ page.href }}"
-         {% if page.path != crate::notes::INBOX %}draggable="true" data-note-page="{{ page.path }}" data-note-id="{{ page.id }}" data-note-folder="{{ page.folder }}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Control+X"{% endif %}
+      <a class="nrow{% if page.selected %} selected{% endif %}" href="{{ page.href }}" data-note-depth="{{ page.depth }}"
+         {% if page.path != crate::notes::INBOX %}draggable="true" data-note-page="{{ page.path }}" data-note-id="{{ page.id }}" data-note-folder="{{ page.folder }}" data-note-parent="{{ page.parent_id }}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Control+X Shift+F10"{% endif %}
          {% if page.selected %}aria-current="page"{% endif %}>
         <span class="nt">{{ page.title }}</span>
         {% if !query.is_empty() && !page.folder.is_empty() %}<span class="ns">{{ crate::notes::folder_label(page.folder) }}</span>{% endif %}

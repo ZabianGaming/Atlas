@@ -52,6 +52,8 @@ struct NoteRow {
     title: String,
     folder: String,
     selected: bool,
+    depth: usize,
+    parent_id: String,
 }
 
 impl NoteRow {
@@ -63,6 +65,8 @@ impl NoteRow {
             title: note.title.clone(),
             folder: note.folder.clone(),
             selected: note.path == selected,
+            depth: 0,
+            parent_id: String::new(),
         }
     }
 }
@@ -110,6 +114,8 @@ struct NotesPage {
     folder_order: Neighbors,
     editor: Option<Editor>,
     inbox: bool,
+    trash: bool,
+    trash_entries: Vec<notes::TrashEntry>,
     captures: Vec<QuickNote>,
     capture_base: String,
     errors: Vec<LoadError>,
@@ -130,6 +136,7 @@ pub struct PageQuery {
     folder: String,
     q: String,
     inbox: bool,
+    trash: bool,
     new: bool,
 }
 
@@ -168,7 +175,9 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     let root = state.store.root();
     let today = state.clock.today();
     let snap = state.store.load_all();
-    let note = if !q.id.is_empty() {
+    let note = if q.trash {
+        None
+    } else if !q.id.is_empty() {
         Some(snap.notes.iter().find(|note| note.id == q.id).ok_or(NoteError::NotFound)?)
     } else if !q.path.is_empty() {
         snap.notes.iter().find(|note| note.path == q.path)
@@ -176,9 +185,9 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     } else {
         None
     };
-    let selected = note.map(|note| note.path.as_str()).unwrap_or(&q.path);
-    let inbox = q.inbox || selected.eq_ignore_ascii_case(notes::INBOX);
-    let folder = if inbox || (selected.is_empty() && q.folder == notes::GENERAL_SECTIONS) {
+    let selected = note.map(|note| note.path.as_str()).unwrap_or(if q.trash { "" } else { &q.path });
+    let inbox = !q.trash && (q.inbox || selected.eq_ignore_ascii_case(notes::INBOX));
+    let folder = if q.trash || inbox || (selected.is_empty() && q.folder == notes::GENERAL_SECTIONS) {
         String::new()
     } else if !selected.is_empty() {
         notes::parent(selected).to_string()
@@ -223,16 +232,22 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     let pages = if !q.q.trim().is_empty() {
         notes::search(root, &snap.notes, &q.q).iter().map(|note| NoteRow::new(note, selected)).collect()
     } else {
-        current.pages.iter().filter_map(|path| snap.notes.iter().find(|note| note.path == *path))
-            .map(|note| NoteRow::new(note, selected)).collect()
+        let section_pages: Vec<_> = current.pages.iter().filter_map(|path| snap.notes.iter().find(|note| note.path == *path)).collect();
+        notes::page_outline(&section_pages).into_iter().map(|(index, parent, depth)| {
+            let mut row = NoteRow::new(section_pages[index], selected);
+            row.depth = depth;
+            row.parent_id = parent.unwrap_or_default();
+            row
+        }).collect()
     };
     let context_url = note.map_or_else(|| folder_href(&folder), |note| page_href(&note.id));
     let pages_url = format!("{context_url}&q={}", enc(&q.q));
     let (capture_base, captures) = if inbox { notes::quick_notes(root) } else { Default::default() };
+    let trash_entries = if q.trash { notes::trash_entries(root)? } else { Vec::new() };
     Ok(NotesPage {
         shell: Shell::new("notes", &snap, today),
         query: q.q, folders, sections, pages, pages_url, folder, folder_name,
-        folder_order, editor, inbox, captures, capture_base, errors,
+        folder_order, editor, inbox, trash: q.trash, trash_entries, captures, capture_base, errors,
     })
 }
 
@@ -328,6 +343,57 @@ pub async fn organize_section(State(state): State<AppState>, Form(form): Form<Or
         return note_error(NoteError::Invalid("Sections can be renamed in place.".into()));
     }
     let result = notes::rename_section(state.store.root(), &form.path, form.name.trim()).map(|path| folder_href(&path));
+    redirect(&state, result)
+}
+
+#[derive(Deserialize)]
+pub struct PageParent {
+    path: String,
+    id: String,
+    parent_id: String,
+}
+
+pub async fn set_parent(State(state): State<AppState>, Form(form): Form<PageParent>) -> Response {
+    let parent = (!form.parent_id.is_empty()).then_some(form.parent_id.as_str());
+    let result = notes::set_page_parent(state.store.root(), &form.path, &form.id, parent).map(|()| page_href(&form.id));
+    redirect(&state, result)
+}
+
+#[derive(Deserialize)]
+pub struct TrashForm {
+    path: String,
+    id: Option<String>,
+    section: bool,
+}
+
+pub async fn move_to_trash(State(state): State<AppState>, Form(form): Form<TrashForm>) -> Response {
+    let result = notes::trash_note(state.store.root(), &form.path, form.id.as_deref(), form.section)
+        .map(|()| folder_href(if form.section { "" } else { notes::parent(&form.path) }));
+    redirect(&state, result)
+}
+
+#[derive(Deserialize)]
+pub struct TrashAction {
+    id: String,
+}
+
+pub async fn restore(State(state): State<AppState>, Form(form): Form<TrashAction>) -> Response {
+    let result = notes::restore_note(state.store.root(), &form.id).map(|()| "/notes?trash=true".into());
+    redirect(&state, result)
+}
+
+#[derive(Deserialize)]
+pub struct PurgeAction {
+    id: String,
+    #[serde(default)]
+    confirmed: bool,
+}
+
+pub async fn purge(State(state): State<AppState>, Form(form): Form<PurgeAction>) -> Response {
+    if !form.confirmed {
+        return note_error(NoteError::Invalid("Confirm permanent deletion first.".into()));
+    }
+    let result = notes::purge_note(state.store.root(), &form.id).map(|()| "/notes?trash=true".into());
     redirect(&state, result)
 }
 
