@@ -13,6 +13,7 @@ use crate::store::write_atomic;
 
 const MAX_FOLDERS: usize = 5;
 pub const INBOX: &str = "Inbox.md";
+const UNTITLED: &str = "Untitled";
 /// Storage for new sections. Loose pages continue to live at the notes root.
 pub const GENERAL_SECTIONS: &str = ".general";
 static EDITS: Mutex<()> = Mutex::new(());
@@ -134,7 +135,7 @@ fn parse_note(rel: &str, text: &str, modified: Option<DateTime<Local>>) -> Resul
     let heading = body.lines().find_map(|l| l.trim().strip_prefix("# ").map(|h| h.trim().to_string()));
     let stem = rel.rsplit('/').next().unwrap_or(rel).trim_end_matches(".md").to_string();
     let title = match raw.title {
-        Some(title) if title.trim().is_empty() => "Untitled".into(),
+        Some(title) if title.trim().is_empty() => UNTITLED.into(),
         Some(title) => title,
         None => heading.unwrap_or(stem),
     };
@@ -333,7 +334,7 @@ pub fn create_blank_page(root: &Path, folder: &str) -> Result<String, NoteError>
     if !workspace::folder_path(root, folder)?.is_dir() {
         return Err(NoteError::NotFound);
     }
-    let rel = vacant_page_path(root, folder, "Untitled")?;
+    let rel = vacant_page_path(root, folder, UNTITLED)?;
     let id = new_page_id(&rel);
     write_atomic(&checked_path(root, &rel)?, &format!("---\natlas_id: \"{id}\"\ntitle: \"\"\n---\n"))?;
     Ok(id)

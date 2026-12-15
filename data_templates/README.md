@@ -147,8 +147,10 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   a section to move it there.
 - The visual editor stores font size, colors, alignment, and a few other text styles as
   allowlisted inline HTML alongside ordinary Markdown.
-- Right-click a page or section tab to move it to Trash. Open Trash to restore items
-  or confirm permanent deletion. Trashing a page leaves its subpages accessible in the section.
+- Right-click a page or section tab to move it to Trash. Blank Untitled pages and
+  Untitled sections containing only blank Untitled pages are deleted immediately.
+  Open Trash to restore saved items or confirm permanent deletion. Deleting a page leaves
+  its subpages accessible in the section.
 - Right-click a page to make it a subpage or promote it to the top level.
 - The app's editor refuses to save over a note that changed on disk since it was opened.
 

@@ -1,6 +1,6 @@
 use super::*;
 
-const ORDER: &str = ".order.json";
+pub(super) const ORDER: &str = ".order.json";
 
 pub fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(parent, _)| parent)

@@ -94,6 +94,53 @@ fn original_path(root: &Path, path: &str, section: bool) -> Result<PathBuf, Note
     }
 }
 
+fn default_name(name: &str) -> bool {
+    name == UNTITLED || name.strip_prefix(UNTITLED).and_then(|suffix| suffix.strip_prefix(' '))
+        .is_some_and(|number| !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+fn blank_placeholder(page: &NoteRef, text: &str) -> bool {
+    let name = basename(&page.path).trim_end_matches(".md");
+    let (yaml, body) = frontmatter::split(text);
+    if !default_name(name) || !default_name(&page.title) || !body.trim().is_empty() {
+        return false;
+    }
+    let Some(yaml) = yaml.filter(|yaml| !yaml.trim().is_empty()) else { return true };
+    !yaml.contains('#') && serde_yaml_ng::from_str::<serde_yaml_ng::Mapping>(yaml).is_ok_and(|fields| {
+        fields.keys().all(|key| matches!(key.as_str(), Some("atlas_id" | "atlas_parent" | "title")))
+    })
+}
+
+// List only verified placeholders and the app's order file. Other contents,
+// including unreadable files and legacy subsections, keep the section recoverable.
+fn disposable_section_files(source: &Path, section: &str) -> Option<Vec<PathBuf>> {
+    if !default_name(basename(section)) {
+        return None;
+    }
+    let mut files = Vec::new();
+    for entry in fs::read_dir(source).ok()? {
+        let entry = entry.ok()?;
+        if !entry.file_type().ok()?.is_file() || redirected(&entry) {
+            return None;
+        }
+        let name = entry.file_name();
+        let is_order_file = name == workspace::ORDER;
+        let rel = format!("{section}/{}", name.to_str()?);
+        if !is_order_file && !valid_note_path(&rel) {
+            return None;
+        }
+        let path = entry.path();
+        let text = fs::read_to_string(&path).ok()?;
+        if is_order_file {
+            serde_json::from_str::<Vec<String>>(&text).ok()?;
+        } else if !blank_placeholder(&parse_note(&rel, &text, None).ok()?, &text) {
+            return None;
+        }
+        files.push(path);
+    }
+    Some(files)
+}
+
 pub fn trash_note(root: &Path, path: &str, expected_id: Option<&str>, section: bool) -> Result<(), NoteError> {
     let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
     let source = original_path(root, path, section)?;
@@ -101,12 +148,21 @@ pub fn trash_note(root: &Path, path: &str, expected_id: Option<&str>, section: b
         if !source.is_dir() {
             return Err(NoteError::NotFound);
         }
+        if let Some(files) = disposable_section_files(&source, path) {
+            for file in files {
+                fs::remove_file(file)?;
+            }
+            return Ok(fs::remove_dir(source)?);
+        }
         folder_label(path)
     } else {
         let text = read_note(root, path)?;
         let page = parse_note(path, &text, None).map_err(NoteError::Invalid)?;
         if expected_id != Some(page.id.as_str()) {
             return Err(NoteError::Conflict);
+        }
+        if blank_placeholder(&page, &text) {
+            return Ok(fs::remove_file(source)?);
         }
         page.title
     };

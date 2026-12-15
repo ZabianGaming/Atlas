@@ -50,6 +50,55 @@ async fn notes_trash_restores_pages_and_requires_confirmation_for_section_purge(
 }
 
 #[tokio::test]
+async fn notes_trash_skips_only_blank_default_named_pages() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    let id = atlas::notes::create_blank_page(t.path(), "").unwrap();
+    let delete = format!("path=Untitled.md&id={id}&section=false");
+    assert_eq!(post_form(&st, "/notes/trash", "path=Untitled.md&id=stale&section=false").await.status(), StatusCode::CONFLICT);
+    assert_eq!(post_form(&st, "/notes/trash", &delete).await.status(), StatusCode::SEE_OTHER);
+
+    for (file, text, kept) in [
+        ("Untitled 3.md", "", false),
+        ("Untitled 4.md", "---\ntitle: \"\"\n---\n \t\n", false),
+        ("Untitled 5.md", "# Saved heading\n", true),
+        ("Untitled 6.md", "---\ntitle: Plans\n---\n", true),
+        ("Untitled 7.md", "---\ncaptured_on: 2026-12-13\n---\n", true),
+        ("Untitled 8.md", "---\n# A saved comment\ntitle: \"\"\n---\n", true),
+        ("Plans.md", "", true),
+    ] {
+        put(t.path(), &format!("notes/{file}"), text);
+        let id = atlas::notes::page_id(t.path(), file).unwrap();
+        let form = format!("path={}&id={id}&section=false", file.replace(' ', "+"));
+        assert_eq!(post_form(&st, "/notes/trash", &form).await.status(), StatusCode::SEE_OTHER);
+        assert!(!t.path().join("notes").join(file).exists());
+        let entries = atlas::notes::trash_entries(t.path()).unwrap();
+        assert_eq!(entries.iter().any(|entry| entry.path == file), kept, "{file}");
+    }
+    assert!(!t.path().join("notes/Untitled.md").exists());
+    assert_eq!(atlas::notes::trash_entries(t.path()).unwrap().len(), 5);
+}
+
+#[tokio::test]
+async fn notes_trash_skips_default_named_sections_with_only_placeholders() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    put(t.path(), "notes/Untitled/.order.json", r#"["Untitled 3.md"]"#);
+    put(t.path(), "notes/Untitled/Untitled 3.md", "");
+    put(t.path(), "notes/Untitled 2/Untitled.md", "# Saved note\n");
+    put(t.path(), "notes/Untitled 3/attachment.bin", "legacy attachment");
+    std::fs::create_dir_all(t.path().join("notes/Named section")).unwrap();
+
+    for (section, kept) in [("Untitled", false), ("Untitled 2", true), ("Untitled 3", true), ("Named section", true)] {
+        let form = format!("path={}&section=true", section.replace(' ', "+"));
+        assert_eq!(post_form(&st, "/notes/trash", &form).await.status(), StatusCode::SEE_OTHER);
+        assert!(!t.path().join("notes").join(section).exists());
+        let entries = atlas::notes::trash_entries(t.path()).unwrap();
+        assert_eq!(entries.iter().any(|entry| entry.path == section), kept, "{section}");
+    }
+}
+
+#[tokio::test]
 async fn subpages_keep_nested_order_and_can_be_promoted() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());
