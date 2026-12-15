@@ -95,7 +95,11 @@
   let savedTitle = title?.value;
   let savedHtml = editor.innerHTML;
   let timer;
+  let dirtySince;
   let saving;
+  let flushing;
+  const saveIdleMs = 1500;
+  const saveMaxMs = 15000;
   let selection;
   let lastRange;
   let pendingSize = "11";
@@ -171,34 +175,48 @@
   }
 
   async function writeChanges() {
-    while (dirty()) {
-      const nextTitle = title?.value;
-      const nextHtml = editor.innerHTML;
-      const changes = { path: shell.dataset.path, base };
-      if (nextTitle !== savedTitle) changes.title = nextTitle;
-      if (nextHtml !== savedHtml) changes.text = markdown();
-      showStatus("Saving…");
-      try {
-        const body = JSON.stringify(changes);
-        const response = await fetch("/notes/autosave", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body,
-          keepalive: document.visibilityState === "hidden" && new Blob([body]).size < 60_000
-        });
-        if (!response.ok) {
-          showStatus((await response.text()).slice(0, 240) || "Could not save this page.", true);
-          return false;
-        }
-        base = (await response.json()).base;
-        savedTitle = nextTitle;
-        savedHtml = nextHtml;
-        if (changes.title !== undefined) {
-          const row = [...document.querySelectorAll("[data-note-id]")].find(link => link.dataset.noteId === shell.dataset.id);
-          if (row) row.querySelector(".nt").textContent = nextTitle.trim() || "Untitled";
-        }
-      } catch {
-        showStatus("Could not reach Atlas. Your edits are still here.", true);
+    const nextTitle = title?.value;
+    const nextHtml = editor.innerHTML;
+    const changes = { path: shell.dataset.path, base };
+    if (nextTitle !== savedTitle) changes.title = nextTitle;
+    if (nextHtml !== savedHtml) changes.text = markdown();
+    showStatus("Saving…");
+    try {
+      const body = JSON.stringify(changes);
+      const response = await fetch("/notes/autosave", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body,
+        keepalive: document.visibilityState === "hidden" && new Blob([body]).size < 60_000
+      });
+      if (!response.ok) {
+        showStatus((await response.text()).slice(0, 240) || "Could not save this page.", true);
         return false;
       }
+      base = (await response.json()).base;
+      savedTitle = nextTitle;
+      savedHtml = nextHtml;
+      if (changes.title !== undefined) {
+        const row = [...document.querySelectorAll("[data-note-id]")].find(link => link.dataset.noteId === shell.dataset.id);
+        if (row) row.querySelector(".nt").textContent = nextTitle.trim() || "Untitled";
+      }
+    } catch {
+      showStatus("Could not reach Atlas. Your edits are still here.", true);
+      return false;
+    }
+    return true;
+  }
+
+  function saveSnapshot() {
+    clearTimeout(timer);
+    if (!saving && dirty()) {
+      dirtySince = undefined;
+      saving = writeChanges().finally(() => { saving = undefined; });
+    }
+    return saving;
+  }
+
+  async function flushChanges() {
+    while (saving || dirty()) {
+      if (!await saveSnapshot()) return false;
     }
     showStatus("Saved");
     return true;
@@ -206,15 +224,25 @@
 
   function save() {
     clearTimeout(timer);
-    saving ??= writeChanges().finally(() => { saving = undefined; });
-    return saving;
+    flushing ??= flushChanges().finally(() => { flushing = undefined; });
+    return flushing;
   }
 
   function queueSave() {
     clearTimeout(timer);
-    if (!dirty()) return;
-    showStatus("Saving…");
-    timer = setTimeout(save, 550);
+    if (!dirty()) {
+      dirtySince = undefined;
+      if (!saving) showStatus("Saved");
+      return;
+    }
+    const now = performance.now();
+    dirtySince ??= now;
+    if (saving || flushing) return;
+    if (retry.hidden) showStatus("Unsaved changes");
+    const delay = Math.min(saveIdleMs, Math.max(0, saveMaxMs - (now - dirtySince)));
+    timer = setTimeout(async () => {
+      if (await saveSnapshot()) queueSave();
+    }, delay);
   }
 
   function editorRange() {
@@ -344,8 +372,53 @@
     queueSave();
   });
 
+  function trimLinkPunctuation(text) {
+    const opening = { ")": "(", "]": "[", "}": "{" };
+    while (text) {
+      const last = text.at(-1);
+      if (/[.,!?;:]/.test(last)) {
+        text = text.slice(0, -1);
+      } else if (opening[last] && text.split(last).length > text.split(opening[last]).length) {
+        text = text.slice(0, -1);
+      } else {
+        break;
+      }
+    }
+    return text;
+  }
+
+  function* webLinks(text) {
+    const pattern = /(^|[\s([{"'“‘<])((?:https?:\/\/|www\.)[^\s<>"'“”‘’`]+)/giu;
+    for (const match of text.matchAll(pattern)) {
+      const label = trimLinkPunctuation(match[2]);
+      const address = /^www\./i.test(label) ? "https://" + label : label;
+      let url;
+      try {
+        url = new URL(address);
+      } catch {
+        continue;
+      }
+      if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+      const link = document.createElement("a");
+      link.href = url.href;
+      link.textContent = label;
+      const start = match.index + match[1].length;
+      yield { start, end: start + label.length, tokenEnd: match.index + match[0].length, link };
+    }
+  }
+
+  function insideLinkOrCode(node) {
+    const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+    return element?.closest("a,code,pre");
+  }
+
   editor.addEventListener("click", event => {
-    if (event.target.closest("a")) event.preventDefault();
+    const link = event.target.closest("a[href]");
+    if (!link) return;
+    event.preventDefault();
+    if ((event.ctrlKey || event.metaKey) && ["http:", "https:", "mailto:"].includes(link.protocol)) {
+      window.open(link.href, "_blank", "noopener,noreferrer");
+    }
   });
   editor.addEventListener("change", event => {
     if (event.target.matches('input[type="checkbox"]')) {
@@ -355,7 +428,42 @@
   });
   editor.addEventListener("paste", event => {
     event.preventDefault();
-    document.execCommand("insertText", false, event.clipboardData?.getData("text/plain") ?? "");
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    const links = insideLinkOrCode(window.getSelection()?.anchorNode) ? [] : [...webLinks(text)];
+    if (links.length) {
+      const fragment = document.createElement("div");
+      const appendText = value => {
+        value.split(/\r\n?|\n/).forEach((line, index) => {
+          if (index) fragment.append(document.createElement("br"));
+          fragment.append(line);
+        });
+      };
+      let offset = 0;
+      for (const { start, end, link } of links) {
+        appendText(text.slice(offset, start));
+        fragment.append(link);
+        offset = end;
+      }
+      appendText(text.slice(offset));
+      document.execCommand("insertHTML", false, fragment.innerHTML);
+    } else {
+      document.execCommand("insertText", false, text);
+    }
+    queueSave();
+  });
+  editor.addEventListener("beforeinput", event => {
+    if (event.inputType !== "insertText" || event.data !== " " || event.isComposing || !event.cancelable) return;
+    const current = window.getSelection();
+    const node = current?.anchorNode;
+    if (!current?.isCollapsed || node?.nodeType !== Node.TEXT_NODE || insideLinkOrCode(node)) return;
+    const text = node.data.slice(0, current.anchorOffset);
+    const match = [...webLinks(text)].at(-1);
+    if (match?.tokenEnd !== text.length) return;
+    const fragment = document.createElement("div");
+    fragment.append(match.link, text.slice(match.end), "\u00a0");
+    event.preventDefault();
+    current.setBaseAndExtent(node, match.start, node, text.length);
+    document.execCommand("insertHTML", false, fragment.innerHTML);
     queueSave();
   });
   editor.addEventListener("drop", event => event.preventDefault());

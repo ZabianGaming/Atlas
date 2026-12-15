@@ -145,6 +145,9 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
 - New Page starts a blank page in the open section. Its title and visually formatted content
   save automatically to Markdown. Drag a page between rows to reorder it, or drop it on
   a section to move it there.
+- Type a web address followed by Space, or paste text containing web addresses, to create
+  links. Ctrl-click a link to open it while editing. Atlas saves after a short pause,
+  periodically during continuous typing, and when you leave the page.
 - The visual editor stores font size, colors, alignment, and a few other text styles as
   allowlisted inline HTML alongside ordinary Markdown.
 - Right-click a page or section tab to move it to Trash. Blank Untitled pages and
