@@ -2,7 +2,7 @@
     <nav class="nav" id="shell-nav"{% if shell.oob %} hx-swap-oob="true"{% endif %}>
       <a href="/" {% if shell.nav == "dashboard" %}class="active"{% endif %}>{% call m::ic("layout-dashboard", "") %}Dashboard{% if shell.overdue > 0 %}<span class="count alert">{{ shell.overdue }}</span>{% endif %}</a>
       <a href="/lists" {% if shell.nav == "lists" %}class="active"{% endif %}>{% call m::ic("square-check", "") %}Lists<span class="count">{{ shell.lists_open }}</span></a>
-      <a href="/notes" {% if shell.nav == "notes" %}class="active"{% endif %}>{% call m::ic("file-text", "") %}Notes<span class="count">{{ shell.notes }}</span></a>
+      <a href="/notes" data-notes-nav {% if shell.nav == "notes" %}class="active"{% endif %}>{% call m::ic("file-text", "") %}Notes<span class="count">{{ shell.notes }}</span></a>
       <a href="/calendar"{% if shell.nav == "calendar" %} class="active" aria-current="page"{% endif %}>{% call m::ic("calendar", "") %}Calendar</a>
       <a href="/recurring" {% if shell.nav == "recurring" %}class="active"{% endif %}>{% call m::ic("repeat", "") %}Recurring<span class="count">{{ shell.recurring }}</span></a>
     </nav>

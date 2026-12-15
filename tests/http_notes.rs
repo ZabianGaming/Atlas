@@ -18,6 +18,31 @@ fn seed(dir: &std::path::Path) {
 }
 
 #[tokio::test]
+async fn notes_resume_follows_page_id_then_falls_back_to_the_remembered_section() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let id = atlas::notes::page_id(t.path(), "Projects/AI ideas.md").unwrap();
+    let resume = format!("/notes?resume=true&id={id}&folder=Projects");
+    let page = body_string(get(&st, &resume).await).await;
+    assert!(page.contains("data-path=\"Projects/AI ideas.md\""));
+    assert!(page.contains("data-page-destination=\"Projects\" data-note-section aria-keyshortcuts=\"Shift+F10\" aria-current=\"page\""));
+
+    assert_eq!(post_form(&st, "/notes/sections/move", "path=Projects&name=Research").await.status(), StatusCode::SEE_OTHER);
+    let page = body_string(get(&st, &resume).await).await;
+    assert!(page.contains("data-path=\"Research/AI ideas.md\""));
+
+    let delete = format!("path=Research%2FAI+ideas.md&id={id}&section=false");
+    assert_eq!(post_form(&st, "/notes/trash", &delete).await.status(), StatusCode::SEE_OTHER);
+    let fallback = body_string(get(&st, &format!("/notes?resume=true&id={id}&folder=Research")).await).await;
+    assert!(fallback.contains("aria-current=\"page\">Research</a>"));
+    assert!(!fallback.contains("id=\"note-editor\""));
+    let overview = body_string(get(&st, &resume).await).await;
+    assert!(overview.contains("aria-current=\"page\">Overview</a>"));
+    assert_eq!(get(&st, &format!("/notes?id={id}")).await.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn notes_trash_restores_pages_and_requires_confirmation_for_section_purge() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());

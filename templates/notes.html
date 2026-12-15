@@ -211,7 +211,7 @@
   </aside>
   <section class="panel notes-main">
     {% if let Some(e) = editor %}
-    <div class="editor" id="note-editor" data-path="{{ e.path }}" data-id="{{ e.id }}" data-base="{{ e.base }}" data-unrendered="{{ e.unrendered }}">
+    <div class="editor" id="note-editor" data-path="{{ e.path }}" data-id="{{ e.id }}" data-base="{{ e.base }}" data-unrendered="{{ e.unrendered }}"{% if !e.inbox %} data-note-section-path="{{ folder }}"{% endif %}>
       <div class="notes-editor-controls" id="notes-editor-controls">
       <div class="editor-head">
         {% if e.inbox %}

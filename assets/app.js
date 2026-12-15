@@ -12,6 +12,37 @@
   document.addEventListener("visibilitychange", syncActive);
   document.addEventListener("DOMContentLoaded", syncActive);
 
+  const lastNoteKey = "atlas:last-note";
+  function syncNotesLink() {
+    const link = document.querySelector("[data-notes-nav]");
+    if (!link) return;
+    try {
+      const savedPage = localStorage.getItem(lastNoteKey);
+      link.href = savedPage ? "/notes?resume=true&" + savedPage : "/notes";
+    } catch {
+      link.href = "/notes";
+    }
+  }
+
+  function rememberOpenNote() {
+    const note = document.querySelector("#note-editor[data-note-section-path]");
+    if (note) {
+      const page = new URLSearchParams({ id: note.dataset.id, folder: note.dataset.noteSectionPath });
+      try {
+        localStorage.setItem(lastNoteKey, page.toString());
+      } catch {
+        // Notes still opens normally when browser storage is disabled.
+      }
+    }
+    syncNotesLink();
+  }
+
+  rememberOpenNote();
+  window.addEventListener("storage", event => {
+    if (event.key === lastNoteKey || event.key === null) syncNotesLink();
+  });
+  document.addEventListener("htmx:oobAfterSwap", syncNotesLink);
+
   // Server tells us when data changed; regions with
   // hx-trigger="atlas:changed from:body" refresh themselves.
   let version = null;
@@ -66,7 +97,10 @@
   document.addEventListener("DOMContentLoaded", function () { connect(); });
   window.addEventListener("pagehide", disconnect);
   window.addEventListener("pageshow", function (event) {
-    if (event.persisted) connect(true);
+    if (event.persisted) {
+      rememberOpenNote();
+      connect(true);
+    }
   });
   // Release the HTTP connection before the next document asks for a socket.
   window.navigation?.addEventListener("navigate", function (event) {

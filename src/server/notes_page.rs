@@ -140,6 +140,7 @@ pub struct PageQuery {
     inbox: bool,
     trash: bool,
     new: bool,
+    resume: bool,
 }
 
 fn note_error(e: NoteError) -> Response {
@@ -180,7 +181,11 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     let note = if q.trash {
         None
     } else if !q.id.is_empty() {
-        Some(snap.notes.iter().find(|note| note.id == q.id).ok_or(NoteError::NotFound)?)
+        let note = snap.notes.iter().find(|note| note.id == q.id);
+        if note.is_none() && !q.resume {
+            return Err(NoteError::NotFound);
+        }
+        note
     } else if !q.path.is_empty() {
         snap.notes.iter().find(|note| note.path == q.path)
             .or_else(|| snap.notes.iter().find(|note| note.id == notes::text_hash(&q.path)))
@@ -196,7 +201,12 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     } else {
         q.folder
     };
-    let current = notes::directory(root, &folder)?;
+    let (folder, current) = match notes::directory(root, &folder) {
+        Err(NoteError::NotFound | NoteError::Invalid(_)) if q.resume && selected.is_empty() => {
+            (String::new(), notes::directory(root, "")?)
+        }
+        result => (folder, result?),
+    };
     let folder_name = notes::basename(&folder).to_string();
     let editor = if selected.is_empty() {
         None
