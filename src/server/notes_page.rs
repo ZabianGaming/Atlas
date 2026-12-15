@@ -54,6 +54,7 @@ struct NoteRow {
     selected: bool,
     depth: usize,
     parent_id: String,
+    has_subpages: bool,
 }
 
 impl NoteRow {
@@ -67,6 +68,7 @@ impl NoteRow {
             selected: note.path == selected,
             depth: 0,
             parent_id: String::new(),
+            has_subpages: false,
         }
     }
 }
@@ -233,11 +235,14 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
         notes::search(root, &snap.notes, &q.q).iter().map(|note| NoteRow::new(note, selected)).collect()
     } else {
         let section_pages: Vec<_> = current.pages.iter().filter_map(|path| snap.notes.iter().find(|note| note.path == *path)).collect();
-        notes::page_outline(&section_pages).into_iter().map(|(index, parent, depth)| {
+        let mut outline = notes::page_outline(&section_pages).into_iter().peekable();
+        std::iter::from_fn(|| {
+            let (index, parent, depth) = outline.next()?;
             let mut row = NoteRow::new(section_pages[index], selected);
             row.depth = depth;
             row.parent_id = parent.unwrap_or_default();
-            row
+            row.has_subpages = outline.peek().is_some_and(|(_, _, next_depth)| *next_depth > depth);
+            Some(row)
         }).collect()
     };
     let context_url = note.map_or_else(|| folder_href(&folder), |note| page_href(&note.id));

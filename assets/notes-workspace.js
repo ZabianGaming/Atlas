@@ -23,6 +23,13 @@
   let focusId;
   let contextTarget;
   let dialogOpener;
+  const collapsedKey = "atlas:notes-collapsed-pages";
+  let collapsed = new Set();
+  try {
+    collapsed = new Set(JSON.parse(sessionStorage.getItem(collapsedKey) || "[]"));
+  } catch {
+    // The chevrons still work when browser storage is unavailable.
+  }
 
   function sizeStickyControls() {
     const topHeight = top.offsetHeight;
@@ -60,6 +67,34 @@
     const { notePage: path, noteId: id, noteFolder: folder, noteParent: parent } = row.dataset;
     return { path, id, folder, parent };
   }
+
+  function updateSubpages(list) {
+    const hidden = new Set();
+    for (const row of list.querySelectorAll(".note-page-row")) {
+      const page = row.querySelector("[data-note-page]");
+      if (!page) continue;
+      const { noteId, noteParent } = page.dataset;
+      const expanded = !collapsed.has(noteId);
+      row.hidden = hidden.has(noteParent);
+      if (row.hidden || !expanded) hidden.add(noteId);
+      row.querySelector("[data-subpages-toggle]")?.setAttribute("aria-expanded", String(expanded));
+    }
+  }
+
+  const outline = document.querySelector("[data-page-order]");
+  if (outline) updateSubpages(outline);
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-subpages-toggle]");
+    if (!button) return;
+    const { noteId } = button.parentElement.querySelector("[data-note-page]").dataset;
+    if (!collapsed.delete(noteId)) collapsed.add(noteId);
+    updateSubpages(button.closest("[data-page-order]"));
+    try {
+      sessionStorage.setItem(collapsedKey, JSON.stringify([...collapsed]));
+    } catch {
+      // Keep the current state in memory.
+    }
+  });
 
   function parentChoices(row) {
     const pages = [...document.querySelectorAll("[data-note-page]")]
@@ -164,8 +199,28 @@
     }
   }
 
+  function indentTarget(page) {
+    const row = page.parentElement;
+    if (!row.parentElement.matches("[data-page-order]")) return;
+    let above = row.previousElementSibling;
+    while (above?.hidden) above = above.previousElementSibling;
+    const parent = above?.querySelector("[data-note-page]");
+    if (!parent || parent.dataset.noteId === page.dataset.noteParent) return;
+    const depth = Number(page.dataset.noteDepth);
+    let deepest = depth;
+    for (let next = row.nextElementSibling; next && Number(next.dataset.noteDepth) > depth; next = next.nextElementSibling) {
+      deepest = Math.max(deepest, Number(next.dataset.noteDepth));
+    }
+    const nextDepth = Number(parent.dataset.noteDepth) + 1;
+    if (nextDepth + deepest - depth <= Number(row.parentElement.dataset.maxSubpageDepth)) return parent;
+  }
+
   function targetAt(event) {
-    const row = event.target.closest("[data-page-order] [data-note-page]");
+    const row = event.target.closest("[data-page-order] .note-page-row")?.querySelector("[data-note-page]");
+    const parent = dragging.indentTarget;
+    if (parent && row && (row.dataset.noteId === dragging.id || row === parent) && event.clientX - dragging.startX >= 24) {
+      return { element: parent, parentId: parent.dataset.noteId };
+    }
     if (row && row.dataset.noteId !== dragging.id && row.dataset.noteParent === dragging.parent) {
       const bounds = row.getBoundingClientRect();
       const after = event.clientY >= bounds.top + bounds.height / 2;
@@ -184,10 +239,16 @@
     showStatus("");
     try {
       if (await window.atlasSaveNote?.() === false) return;
+      if (destination.parentId) {
+        const body = new URLSearchParams({ path: page.path, id: page.id, parent_id: destination.parentId });
+        const response = await fetch("/notes/pages/parent", { method: "POST", body });
+        if (!response.ok) showStatus((await response.text()).slice(0, 240) || "Could not indent this page.", true);
+        return;
+      }
       const response = await fetch("/notes/pages/place", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...page, folder: destination.folder, anchor: destination.anchor, after: !!destination.after })
+        body: JSON.stringify({ path: page.path, id: page.id, folder: destination.folder, anchor: destination.anchor, after: !!destination.after })
       });
       if (!response.ok) {
         showStatus((await response.text()).slice(0, 240) || "Could not place this page.", true);
@@ -211,8 +272,12 @@
 
   document.addEventListener("dragstart", event => {
     const row = event.target.closest("[data-note-page]");
-    if (!row || placing) return;
-    dragging = pageData(row);
+    if (!row) return;
+    if (placing) {
+      event.preventDefault();
+      return;
+    }
+    dragging = { ...pageData(row), startX: event.clientX, indentTarget: indentTarget(row) };
     row.setAttribute("data-page-dragging", "");
     event.dataTransfer.setData("application/x-atlas-note", dragging.id);
     event.dataTransfer.effectAllowed = "move";
@@ -225,7 +290,7 @@
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     marker = target.element;
-    marker.dataset.pageDrop = target.anchor ? (target.after ? "after" : "before") : "folder";
+    marker.dataset.pageDrop = target.parentId ? "subpage" : target.anchor ? (target.after ? "after" : "before") : "folder";
   });
   document.addEventListener("dragleave", event => {
     if (marker && !marker.contains(event.relatedTarget)) clearMarker();
@@ -275,12 +340,14 @@
     if (!row || !event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
     event.preventDefault();
     const after = event.key === "ArrowDown";
-    let neighbor = after ? row.nextElementSibling : row.previousElementSibling;
-    while (neighbor && neighbor.dataset.noteParent !== row.dataset.noteParent) {
-      neighbor = after ? neighbor.nextElementSibling : neighbor.previousElementSibling;
+    const direction = after ? "nextElementSibling" : "previousElementSibling";
+    for (let sibling = row.parentElement[direction]; sibling; sibling = sibling[direction]) {
+      const neighbor = sibling.querySelector("[data-note-page]");
+      if (!sibling.hidden && neighbor?.dataset.noteParent === row.dataset.noteParent) {
+        void place(pageData(row), { folder: row.dataset.noteFolder, anchor: neighbor.dataset.notePage, after }, true);
+        return;
+      }
     }
-    if (!neighbor?.matches("[data-note-page]")) return;
-    void place(pageData(row), { folder: row.dataset.noteFolder, anchor: neighbor.dataset.notePage, after }, true);
   });
 
   document.addEventListener("htmx:beforeSwap", event => {
@@ -291,6 +358,8 @@
   });
   document.addEventListener("htmx:afterSwap", event => {
     if (event.detail.target.id !== "notes-pages") return;
+    const outline = document.querySelector("[data-page-order]");
+    if (outline) updateSubpages(outline);
     if (contextTarget && !contextTarget.isConnected) closeContext();
     if (!focusId) return;
     [...document.querySelectorAll("[data-note-id]")].find(row => row.dataset.noteId === focusId)?.focus();

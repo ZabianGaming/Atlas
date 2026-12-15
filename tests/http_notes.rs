@@ -64,6 +64,11 @@ async fn subpages_keep_nested_order_and_can_be_promoted() {
     let page = body_string(get(&state(t.path()), "/notes").await).await;
     assert!(page.find("Parent page").unwrap() < page.find("Alpha page").unwrap());
     assert!(page.contains("data-note-depth=\"1\"") && page.contains("data-note-depth=\"2\""));
+    assert!(page.contains("aria-expanded=\"true\" aria-label=\"Subpages of Parent page\""));
+    assert!(page.contains("aria-expanded=\"true\" aria-label=\"Subpages of Alpha page\""));
+    assert!(!page.contains("Subpages of Bravo page"));
+    let search = body_string(get(&state(t.path()), "/notes?q=page").await).await;
+    assert!(!search.contains("data-subpages-toggle"));
     assert_eq!(post_form(&st, "/notes/pages/parent", &form("b.md", "")).await.status(), StatusCode::SEE_OTHER);
     assert!(!read(t.path(), "notes/b.md").contains("atlas_parent"));
     assert_eq!(post_form(&st, "/notes/trash", &format!("path=z.md&id={}&section=false", id("z.md"))).await.status(), StatusCode::SEE_OTHER);

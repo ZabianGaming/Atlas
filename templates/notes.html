@@ -187,15 +187,22 @@
     {% else %}
     <a class="link" href="/notes">Clear search</a>
     {% endif %}
-    <nav id="notes-pages" aria-label="Pages" {% if query.is_empty() %}data-page-order{% endif %} hx-get="{{ pages_url }}" hx-trigger="atlas:changed from:body" hx-select="#notes-pages" hx-swap="outerHTML">
+    <nav id="notes-pages" aria-label="Pages" {% if query.is_empty() %}data-page-order data-max-subpage-depth="{{ crate::notes::SUBPAGE_DEPTH }}"{% endif %} hx-get="{{ pages_url }}" hx-trigger="atlas:changed from:body" hx-select="#notes-pages" hx-swap="outerHTML">
       {% if pages.is_empty() %}<div class="empty">{% if query.is_empty() %}No pages in this section yet.{% else %}No pages match “{{ query }}”.{% endif %}</div>{% endif %}
       {% for page in pages %}
+      <div class="note-page-row" data-note-depth="{{ page.depth }}">
+      {% if page.has_subpages %}
+      <button type="button" id="subpages-{{ page.id }}" class="icon note-subpages-toggle" data-subpages-toggle aria-expanded="true" aria-label="Subpages of {{ page.title }}">
+        <svg class="i" aria-hidden="true"><use href="/assets/icons.svg#chevron-right"/></svg>
+      </button>
+      {% endif %}
       <a class="nrow{% if page.selected %} selected{% endif %}" href="{{ page.href }}" data-note-depth="{{ page.depth }}"
          {% if page.path != crate::notes::INBOX %}draggable="true" data-note-page="{{ page.path }}" data-note-id="{{ page.id }}" data-note-folder="{{ page.folder }}" data-note-parent="{{ page.parent_id }}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Control+X Shift+F10"{% endif %}
          {% if page.selected %}aria-current="page"{% endif %}>
         <span class="nt">{{ page.title }}</span>
         {% if !query.is_empty() && !page.folder.is_empty() %}<span class="ns">{{ crate::notes::folder_label(page.folder) }}</span>{% endif %}
       </a>
+      </div>
       {% endfor %}
     </nav>
     {% else %}
