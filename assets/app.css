@@ -594,6 +594,7 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 #note-title { flex: 1; min-width: 0; width: 100%; background: transparent; border-color: transparent; padding: 4px 6px; }
 #note-title:focus { border-color: var(--accent); }
 #note-save-status { font-size: 12px; max-width: 38ch; }
+.note-save-recovery:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .note-writing { min-height: 54vh; min-width: 0; width: 100%; padding: 4px 8px; overflow-wrap: anywhere; line-height: 1.6; border-radius: 8px; }
 .note-writing:focus-visible { outline: 1px solid var(--border-strong); }
 .note-writing:empty::before { content: "Write here…"; color: var(--muted); pointer-events: none; }

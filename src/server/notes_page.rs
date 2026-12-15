@@ -218,7 +218,7 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
             path: selected.into(),
             id: note.map(|note| note.id.clone()).unwrap_or_else(|| notes::text_hash(selected)),
             title: notes::editor_title(&text, title),
-            base: notes::text_hash(&text),
+            base: notes::autosave_revision(selected, &text),
             blocks,
             unrendered,
             inbox,

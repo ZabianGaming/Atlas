@@ -223,8 +223,9 @@ async fn notes_page_lists_and_opens_a_note() {
     let page = body_string(resp).await;
     assert!(page.contains("role=\"textbox\"") && page.contains("Dashboard v2"));
     assert!(!page.contains("id=\"note-preview\"") && !page.contains("Organize page"));
-    let hash = atlas::notes::text_hash(&read(t.path(), "notes/Projects/AI ideas.md"));
-    assert!(page.contains(&hash), "editor carries the base hash");
+    let path = "Projects/AI ideas.md";
+    let revision = atlas::notes::autosave_revision(path, &read(t.path(), "notes/Projects/AI ideas.md"));
+    assert!(page.contains(&format!("data-base=\"{revision}\"")));
 }
 
 #[tokio::test]
@@ -253,6 +254,38 @@ async fn new_pages_open_blank_in_the_current_section_and_autosave_title_and_cont
     assert!(refreshed.contains("value=\"New title\"") && refreshed.contains("<strong>Bold</strong>"));
     let retitled = read(t.path(), "notes/Projects/Untitled.md");
     assert_eq!(retitled, updated.replace("Lab Notes", "New title"));
+}
+
+#[tokio::test]
+async fn notes_autosave_preserves_new_parent_metadata_and_rejects_external_edits() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    let path = "Child.md";
+    let original = "# Child\n";
+    put(t.path(), "notes/Child.md", original);
+    put(t.path(), "notes/Parent.md", "# Parent\n");
+    let id = atlas::notes::page_id(t.path(), path).unwrap();
+    let parent = atlas::notes::page_id(t.path(), "Parent.md").unwrap();
+    let base = atlas::notes::autosave_revision(path, original);
+    let page = body_string(get(&st, &format!("/notes?id={id}")).await).await;
+    assert!(page.contains(&format!("data-base=\"{base}\"")));
+
+    let change_parent = format!("path={path}&id={id}&parent_id={parent}");
+    assert_eq!(post_form(&st, "/notes/pages/parent", &change_parent).await.status(), StatusCode::SEE_OTHER);
+    let legacy = json!({"path": path, "base": atlas::notes::text_hash(original), "text": "Old editor draft\n"});
+    assert_eq!(post_json(&st, "/notes/autosave", legacy).await.status(), StatusCode::CONFLICT);
+    let save = post_json(&st, "/notes/autosave", json!({"path": path, "base": base, "text": "# Child\n\nDraft\n"})).await;
+    assert_eq!(save.status(), StatusCode::OK);
+    let revision: serde_json::Value = serde_json::from_str(&body_string(save).await).unwrap();
+    let saved = read(t.path(), "notes/Child.md");
+    assert!(saved.contains(&format!("atlas_parent: \"{parent}\"")));
+    assert!(saved.ends_with("Draft\n"));
+
+    let external = saved.replace("Draft", "External edit");
+    put(t.path(), "notes/Child.md", &external);
+    let stale = json!({"path": path, "base": revision["base"], "text": "Old editor draft\n"});
+    assert_eq!(post_json(&st, "/notes/autosave", stale).await.status(), StatusCode::CONFLICT);
+    assert_eq!(read(t.path(), "notes/Child.md"), external);
 }
 
 #[tokio::test]

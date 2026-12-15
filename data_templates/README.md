@@ -155,7 +155,8 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   Open Trash to restore saved items or confirm permanent deletion. Deleting a page leaves
   its subpages accessible in the section.
 - Right-click a page to make it a subpage or promote it to the top level.
-- The app's editor refuses to save over a note that changed on disk since it was opened.
+- The editor protects changes to the saved title and text while preserving section and
+  subpage metadata. If saving fails, download a Markdown draft or reopen the saved page.
 
 ## Calendar (`calendar/YYYY.md`)
 

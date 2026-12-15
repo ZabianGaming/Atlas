@@ -251,10 +251,22 @@ pub fn editor_title(text: &str, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.into())
 }
 
+/// Protect the editable content and note identity while allowing outline and
+/// other metadata changes to be preserved by autosave.
+pub fn autosave_revision(rel: &str, text: &str) -> String {
+    let (yaml, body) = frontmatter::split(text);
+    let raw = yaml.filter(|yaml| !yaml.trim().is_empty()).map(serde_yaml_ng::from_str::<RawNote>).transpose();
+    let Ok(raw) = raw else { return format!("edit-invalid-{}", text_hash(text)) };
+    let raw = raw.unwrap_or_default();
+    let id = raw.atlas_id.unwrap_or_else(|| text_hash(rel));
+    format!("edit-{}", text_hash(&format!("{id:?}\n{:?}\n{body}", raw.title)))
+}
+
 pub fn autosave_page(root: &Path, rel: &str, title: Option<&str>, body: Option<&str>, base: &str) -> Result<String, NoteError> {
     let _guard = EDITS.lock().unwrap_or_else(PoisonError::into_inner);
     let current = read_note(root, rel)?;
-    if text_hash(&current) != base {
+    let revision = |text: &str| if base.starts_with("edit-") { autosave_revision(rel, text) } else { text_hash(text) };
+    if revision(&current) != base {
         return Err(NoteError::Conflict);
     }
     let mut updated = match body {
@@ -271,7 +283,7 @@ pub fn autosave_page(root: &Path, rel: &str, title: Option<&str>, body: Option<&
     if updated != current {
         write_atomic(&checked_path(root, rel)?, &updated)?;
     }
-    Ok(text_hash(&updated))
+    Ok(revision(&updated))
 }
 
 fn replace_note_body(current: &str, body: &str) -> String {

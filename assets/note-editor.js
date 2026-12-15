@@ -5,6 +5,7 @@
   const title = document.getElementById("note-title");
   const status = document.getElementById("note-save-status");
   const retry = document.getElementById("note-save-retry");
+  const recovery = document.getElementById("note-save-recovery");
   const linkDialog = document.getElementById("note-link-dialog");
   const fontSize = document.getElementById("note-font-size");
   const paragraph = document.getElementById("note-paragraph");
@@ -98,6 +99,7 @@
   let dirtySince;
   let saving;
   let flushing;
+  let reopening = false;
   const saveIdleMs = 1500;
   const saveMaxMs = 15000;
   let selection;
@@ -165,13 +167,14 @@
   }
 
   function dirty() {
-    return title?.value !== savedTitle || editor.innerHTML !== savedHtml;
+    return !reopening && (title?.value !== savedTitle || editor.innerHTML !== savedHtml);
   }
 
   function showStatus(message, failed = false) {
     status.textContent = message;
     status.classList.toggle("note-action-error", failed);
     retry.hidden = !failed;
+    recovery.hidden = !failed;
   }
 
   async function writeChanges() {
@@ -188,7 +191,10 @@
         keepalive: document.visibilityState === "hidden" && new Blob([body]).size < 60_000
       });
       if (!response.ok) {
-        showStatus((await response.text()).slice(0, 240) || "Could not save this page.", true);
+        const message = response.status === 409 ? "The saved page changed while you were editing."
+          : response.status === 404 ? "The page was moved or deleted while you were editing."
+          : (await response.text()).slice(0, 240) || "Could not save this page.";
+        showStatus(message, true);
         return false;
       }
       base = (await response.json()).base;
@@ -478,6 +484,22 @@
     restoreSelection(editorRange());
   });
   retry.addEventListener("click", save);
+  document.getElementById("note-download-draft").addEventListener("click", () => {
+    const header = title ? "---\ntitle: " + JSON.stringify(title.value) + "\n---\n" : "";
+    const url = URL.createObjectURL(new Blob([header, markdown()], { type: "text/markdown;charset=utf-8" }));
+    const download = document.createElement("a");
+    download.href = url;
+    download.download = "Atlas note draft.md";
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  document.getElementById("note-reopen-saved").addEventListener("click", () => {
+    if (dirty() && !window.confirm("Reopen the saved page and discard unsaved edits? Cancel to download a draft first.")) return;
+    reopening = true;
+    clearTimeout(timer);
+    const params = new URLSearchParams({ resume: "true", id: shell.dataset.id, folder: shell.dataset.noteSectionPath ?? "" });
+    location.replace("/notes?" + params);
+  });
 
   window.atlasSaveNote = save;
   window.atlasHasUnsaved = dirty;
