@@ -199,28 +199,56 @@
     }
   }
 
-  function indentTarget(page) {
+  function nestingContext(page) {
     const row = page.parentElement;
-    if (!row.parentElement.matches("[data-page-order]")) return;
+    const list = row.parentElement;
+    if (!list.matches("[data-page-order]")) return;
+    const byId = new Map([...list.querySelectorAll("[data-note-page]")].map(link => [link.dataset.noteId, link]));
+    const ancestors = link => {
+      const chain = [];
+      while (link) {
+        chain.unshift(link);
+        link = byId.get(link.dataset.noteParent);
+      }
+      return chain;
+    };
     let above = row.previousElementSibling;
     while (above?.hidden) above = above.previousElementSibling;
-    const parent = above?.querySelector("[data-note-page]");
-    if (!parent || parent.dataset.noteId === page.dataset.noteParent) return;
     const depth = Number(page.dataset.noteDepth);
     let deepest = depth;
     for (let next = row.nextElementSibling; next && Number(next.dataset.noteDepth) > depth; next = next.nextElementSibling) {
       deepest = Math.max(deepest, Number(next.dataset.noteDepth));
     }
-    const nextDepth = Number(parent.dataset.noteDepth) + 1;
-    if (nextDepth + deepest - depth <= Number(row.parentElement.dataset.maxSubpageDepth)) return parent;
+    return {
+      page, depth,
+      current: ancestors(byId.get(page.dataset.noteParent)),
+      previous: ancestors(above?.querySelector("[data-note-page]")),
+      maxDepth: Number(list.dataset.maxSubpageDepth) - (deepest - depth)
+    };
+  }
+
+  function nestingTarget(row, x) {
+    const context = dragging.nesting;
+    const steps = Math.trunc((x - dragging.startX) / 24);
+    if (!row || !context || !steps) return;
+    const { page, depth, current, previous, maxDepth } = context;
+    const candidates = steps > 0 ? previous : current;
+    if (row !== page && !candidates.includes(row)) return;
+    const nextDepth = steps > 0
+      ? Math.min(depth + steps, maxDepth, previous.length)
+      : Math.max(0, depth + steps);
+    if (steps > 0 ? nextDepth <= depth : nextDepth === depth) return;
+    const parent = candidates[nextDepth - 1];
+    return {
+      element: parent ?? current[0],
+      parentId: parent?.dataset.noteId ?? ""
+    };
   }
 
   function targetAt(event) {
     const row = event.target.closest("[data-page-order] .note-page-row")?.querySelector("[data-note-page]");
-    const parent = dragging.indentTarget;
-    if (parent && row && (row.dataset.noteId === dragging.id || row === parent) && event.clientX - dragging.startX >= 24) {
-      return { element: parent, parentId: parent.dataset.noteId };
-    }
+    const nesting = nestingTarget(row, event.clientX);
+    if (nesting) return nesting;
     if (row && row.dataset.noteId !== dragging.id && row.dataset.noteParent === dragging.parent) {
       const bounds = row.getBoundingClientRect();
       const after = event.clientY >= bounds.top + bounds.height / 2;
@@ -239,10 +267,10 @@
     showStatus("");
     try {
       if (await window.atlasSaveNote?.() === false) return;
-      if (destination.parentId) {
+      if (destination.parentId !== undefined) {
         const body = new URLSearchParams({ path: page.path, id: page.id, parent_id: destination.parentId });
         const response = await fetch("/notes/pages/parent", { method: "POST", body });
-        if (!response.ok) showStatus((await response.text()).slice(0, 240) || "Could not indent this page.", true);
+        if (!response.ok) showStatus((await response.text()).slice(0, 240) || "Could not change this page's nesting.", true);
         return;
       }
       const response = await fetch("/notes/pages/place", {
@@ -277,7 +305,7 @@
       event.preventDefault();
       return;
     }
-    dragging = { ...pageData(row), startX: event.clientX, indentTarget: indentTarget(row) };
+    dragging = { ...pageData(row), startX: event.clientX, nesting: nestingContext(row) };
     row.setAttribute("data-page-dragging", "");
     event.dataTransfer.setData("application/x-atlas-note", dragging.id);
     event.dataTransfer.effectAllowed = "move";
@@ -290,7 +318,11 @@
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
     marker = target.element;
-    marker.dataset.pageDrop = target.parentId ? "subpage" : target.anchor ? (target.after ? "after" : "before") : "folder";
+    if (target.parentId !== undefined) {
+      marker.dataset.pageDrop = target.parentId ? "subpage" : "after";
+    } else {
+      marker.dataset.pageDrop = target.anchor ? (target.after ? "after" : "before") : "folder";
+    }
   });
   document.addEventListener("dragleave", event => {
     if (marker && !marker.contains(event.relatedTarget)) clearMarker();
