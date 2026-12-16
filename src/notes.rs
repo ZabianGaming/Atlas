@@ -527,6 +527,12 @@ mod tests {
         assert!(!invalid.contains("<span class="));
         let sized = render_markdown("<span class=\"note-photo-inline\" style=\"--note-photo-width:412px\">![Photo](/photo.png)</span>");
         assert!(sized.contains("<span class=\"note-photo-inline\" style=\"--note-photo-width:412px\"><img"));
+        let free = "<span class=\"note-photo-free\" style=\"--note-photo-width:412px;--note-photo-x:265px;--note-photo-y:-9px\">";
+        let body = format!("Anchor {free}![Photo](/photo.png)</span> text");
+        let (blocks, _) = editor_blocks(&body);
+        assert!(blocks[0].html.contains(free));
+        let invalid = render_markdown(&body.replace("--note-photo-x:265px", "--note-photo-x:100001px"));
+        assert!(!invalid.contains("<span class="));
         for width in ["1300px", "50%", "100px;position:fixed"] {
             let html = render_markdown(&format!("<span class=\"note-photo-margin\" style=\"--note-photo-width:{width}\">![Photo](/photo.png)</span>"));
             assert!(!html.contains("<span class="));

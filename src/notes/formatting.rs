@@ -41,6 +41,13 @@ fn opening(raw: &str) -> Option<(&'static str, String)> {
         if matches!(placement, "inline" | "wrap" | "margin") && width.is_none_or(|width| bounded_unit(width, "px", 24..=1200)) {
             return Some(("span", raw.into()));
         }
+        if let ("free", Some(style)) = (placement, width) {
+            let (width, offsets) = style.split_once(";--note-photo-x:")?;
+            let (x, y) = offsets.split_once(";--note-photo-y:")?;
+            if bounded_unit(width, "px", 24..=1200) && valid_photo_offset(x) && valid_photo_offset(y) {
+                return Some(("span", raw.into()));
+            }
+        }
     }
     let style = raw.strip_prefix("<span style=\"")?.strip_suffix("\">")?;
     let mut safe = Vec::new();
@@ -68,4 +75,9 @@ fn opening(raw: &str) -> Option<(&'static str, String)> {
 
 fn bounded_unit(value: &str, unit: &str, range: std::ops::RangeInclusive<u16>) -> bool {
     value.strip_suffix(unit).and_then(|value| value.parse().ok()).is_some_and(|number| range.contains(&number))
+}
+
+fn valid_photo_offset(value: &str) -> bool {
+    value.strip_suffix("px").and_then(|value| value.parse::<i32>().ok())
+        .is_some_and(|value| (-100_000..=100_000).contains(&value))
 }

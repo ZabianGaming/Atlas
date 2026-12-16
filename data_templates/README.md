@@ -161,6 +161,9 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   keep the current placement. Select a photo to change its placement or width from
   the toolbar, or drag its corner handle to resize it. Delete and Backspace remove
   the selected photo from the note.
+- Choose **Free position** to drag a photo directly over the page. Its position is
+  saved relative to nearby text, which can continue underneath it. Use the arrow keys
+  for one-pixel steps, or hold Shift for ten pixels.
 - Backspace at the start of a list item removes a bullet level before merging lines.
   Tab and Shift+Tab adjust list levels or add and remove a tab in text. Press Escape
   before Tab to move focus out of the editor. Pasted lists retain their bullets and nesting.
