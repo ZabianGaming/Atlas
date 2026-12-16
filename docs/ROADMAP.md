@@ -12,7 +12,7 @@ feature ships or the priorities change.
 | 1. Foundation | Done |
 | 2. Dashboard + Recurring | Done. Dashboard tiles reflow with the window and can be reordered per browser profile. |
 | 3. Lists + Quick Add | Done. Edit item text and due dates from Dashboard or Lists, recover removed lists from the trash, and reorder Quick Tasks by Area from the dashboard. |
-| 4. Notes | Section tabs, last-page restore, drag to indent or promote pages, collapsible subpages, recoverable Trash that skips blank Untitled items, Quick Notes Inbox, visual editing with movable photos and file attachments, list keyboard controls, automatic links, batched autosave and draft recovery, and drag-and-drop page placement. |
+| 4. Notes | Section tabs, last-page restore, drag to indent or promote pages, collapsible subpages, recoverable Trash that skips blank Untitled items, Quick Notes Inbox, visual editing with movable and resizable photos and file attachments, list keyboard controls, automatic links, batched autosave and draft recovery, and drag-and-drop page placement. |
 | 5. Calendar | Done. Month and week views, dashboard day details, an Add Event dialog, and `event:` Quick Add. |
 | 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
 

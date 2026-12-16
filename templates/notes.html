@@ -270,10 +270,24 @@
           <input type="file" id="note-attachment-picker" multiple hidden>
           {% endif %}
         </div>
+        <div class="note-format-group note-photo-tools" id="note-photo-tools" role="group" aria-label="Selected photo" hidden>
+          <label>Placement
+            <select id="note-photo-placement">
+              <option value="inline">Inline</option>
+              <option value="wrap">Wrap text</option>
+              <option value="margin">Right margin</option>
+            </select>
+          </label>
+          <label>Width (px) <input id="note-photo-width" type="number" min="24" max="1200" step="1"></label>
+        </div>
       </div>
       </div>
       {% if !e.inbox %}<p id="note-attachment-status" class="note-attachment-status muted" role="status" hidden></p>{% endif %}
       <div class="md note-writing" id="note-text" role="textbox" aria-label="Page text" aria-multiline="true" spellcheck="true">{% for block in e.blocks %}<div data-note-block="{{ loop.index0 }}" data-prefix="{{ block.prefix }}" data-markdown="{{ block.source }}">{{ block.html|safe }}</div>{% endfor %}</div>
+      <div id="note-photo-selection" class="note-photo-selection" hidden>
+        <button id="note-photo-resize" type="button" aria-label="Resize photo" title="Drag to resize or press an arrow key"></button>
+      </div>
+      <div id="note-photo-drop-preview" class="note-photo-drop-preview" aria-hidden="true" hidden></div>
       <dialog class="atlas-dialog" id="note-link-dialog" aria-labelledby="note-link-title">
         <form class="panel new-note-form" method="dialog">
           <h2 id="note-link-title">Insert link</h2>

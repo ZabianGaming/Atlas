@@ -580,7 +580,7 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 }
 .notes-empty { display: grid; place-items: center; gap: 8px; text-align: center; padding: 80px 20px; color: var(--muted); }
 .notes-empty .i.lg { width: 34px; height: 34px; color: var(--accent); }
-.editor { display: grid; gap: 12px; margin: 0; }
+.editor { display: grid; position: relative; gap: 12px; margin: 0; }
 .notes-editor-controls {
   position: sticky; top: var(--notes-top-height, 0px); z-index: 2;
   display: grid; gap: 12px; padding-top: 4px;
@@ -600,17 +600,34 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 .note-writing:empty::before { content: "Write here…"; color: var(--muted); pointer-events: none; }
 .note-writing img { max-width: 100%; height: auto; cursor: grab; }
 .note-writing img:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note-writing .note-photo-inline > img { width: var(--note-photo-width, auto); }
 .note-writing :is(.note-photo-wrap, .note-photo-margin):has(> img) {
-  float: inline-end; max-width: min(38%, 250px);
+  float: inline-end; max-width: min(var(--note-photo-width, 250px), 60%);
   margin-inline-start: 12px; margin-block-end: 8px;
 }
-.note-writing :is(.note-photo-wrap, .note-photo-margin) > img { display: block; }
+.note-writing :is(.note-photo-wrap, .note-photo-margin) > img { display: block; width: var(--note-photo-width, auto); }
 @container (min-width: 600px) {
-  .note-writing { --note-photo-margin-enabled: 1; --note-photo-lane: clamp(130px, 24cqw, 260px); }
+  .note-writing { --note-photo-margin-enabled: 1; --note-photo-lane: min(var(--note-photo-lane-request, clamp(130px, 24cqw, 260px)), 60cqw); }
   .note-writing:has(.note-photo-margin > img) { padding-inline-end: calc(var(--note-photo-lane) + 20px); }
   .note-writing .note-photo-margin:has(> img) { clear: inline-end; width: 0; margin-inline-start: 0; }
-  .note-writing .note-photo-margin > img { width: var(--note-photo-lane); max-width: none; margin-inline-start: 12px; }
+  .note-writing .note-photo-margin > img {
+    width: min(var(--note-photo-width, clamp(130px, 24cqw, 260px)), var(--note-photo-lane));
+    max-width: none;
+    margin-inline-start: calc(12px + var(--note-photo-lane) - min(var(--note-photo-width, clamp(130px, 24cqw, 260px)), var(--note-photo-lane)));
+  }
 }
+.note-photo-tools { display: flex; gap: 8px 16px; flex-wrap: wrap; }
+.note-photo-tools label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.note-photo-tools input { width: 84px; }
+.note-photo-selection, .note-photo-drop-preview { position: absolute; pointer-events: none; z-index: 2; }
+.note-photo-selection { outline: 2px solid var(--accent); }
+.note-photo-selection button {
+  position: absolute; pointer-events: auto; right: -8px; bottom: -8px;
+  width: 17px; height: 17px; padding: 0; border-radius: 4px;
+  background: var(--accent); border: 1px solid var(--text); cursor: nwse-resize; touch-action: none;
+}
+.note-photo-selection[data-margin] button { left: -8px; right: auto; cursor: nesw-resize; }
+.note-photo-drop-preview { border-radius: 2px; background: var(--accent); }
 .note-writing[data-photo-drop]::after {
   content: attr(data-photo-drop); position: absolute; inset-block-start: 4px; inset-inline-end: 8px;
   padding: 2px 8px; border: 1px solid var(--accent); border-radius: 5px;

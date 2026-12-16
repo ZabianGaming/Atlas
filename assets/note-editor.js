@@ -13,6 +13,12 @@
   const attachButton = document.getElementById("note-attach");
   const attachmentPicker = document.getElementById("note-attachment-picker");
   const attachmentStatus = document.getElementById("note-attachment-status");
+  const photoTools = document.getElementById("note-photo-tools");
+  const photoPlacement = document.getElementById("note-photo-placement");
+  const photoWidth = document.getElementById("note-photo-width");
+  const photoSelection = document.getElementById("note-photo-selection");
+  const photoResize = document.getElementById("note-photo-resize");
+  const photoPreview = document.getElementById("note-photo-drop-preview");
   const attachmentEndpoint = "/notes/attachments";
   const attachmentPrefix = attachmentEndpoint + "/";
   const maxAttachmentSize = 25 * 1024 * 1024;
@@ -97,9 +103,12 @@
   });
 
   converter.addRule("photoPlacement", {
-    filter: node => node.matches("span:is(.note-photo-wrap, .note-photo-margin)") && !!node.querySelector(":scope > img"),
-    replacement: (content, node) =>
-      '<span class="note-photo-' + (node.classList.contains("note-photo-margin") ? "margin" : "wrap") + '">' + content + "</span>"
+    filter: node => !!node.querySelector(":scope > img") && node.matches("span:is(.note-photo-inline,.note-photo-wrap,.note-photo-margin)"),
+    replacement: (content, node) => {
+      const width = node.style.getPropertyValue("--note-photo-width");
+      const style = /^\d+px$/.test(width) ? ' style="--note-photo-width:' + width + '"' : "";
+      return '<span class="note-photo-' + photoMode(node) + '"' + style + ">" + content + "</span>";
+    }
   });
 
   // Restore block layout onto the actual paragraph so native alignment
@@ -129,6 +138,8 @@
   let reopening = false;
   let uploading;
   let draggingPhoto;
+  let selectedPhoto;
+  let resizingPhoto;
   const saveIdleMs = 1500;
   const saveMaxMs = 15000;
   let selection;
@@ -710,30 +721,155 @@
   });
 
   function photoWrapper(image) {
-    return image.parentElement?.matches(".note-photo-wrap,.note-photo-margin") ? image.parentElement : null;
+    return image.parentElement?.matches(".note-photo-inline,.note-photo-wrap,.note-photo-margin") ? image.parentElement : null;
   }
 
+  function photoMode(wrapper) {
+    if (wrapper?.classList.contains("note-photo-margin")) return "margin";
+    if (wrapper?.classList.contains("note-photo-wrap")) return "wrap";
+    return "inline";
+  }
+
+  function savedPhotoWidth(wrapper) {
+    return parseInt(wrapper?.style.getPropertyValue("--note-photo-width"), 10) || 0;
+  }
+
+  function sizePhoto(image, width) {
+    let wrapper = photoWrapper(image);
+    if (!wrapper) {
+      wrapper = document.createElement("span");
+      wrapper.className = "note-photo-inline";
+      image.before(wrapper);
+      wrapper.append(image);
+    }
+    wrapper.style.setProperty("--note-photo-width", Math.max(24, Math.min(1200, Math.round(width))) + "px");
+    return wrapper;
+  }
+
+  function hasPhotoMargin() {
+    return getComputedStyle(editor).getPropertyValue("--note-photo-margin-enabled").trim() === "1";
+  }
+
+  function updatePhotoLane() {
+    const defaultWidth = Math.max(130, Math.min(260, editor.clientWidth * .24));
+    const width = Math.max(0, ...[...editor.querySelectorAll(".note-photo-margin:has(> img)")].map(wrap => savedPhotoWidth(wrap) || defaultWidth));
+    if (width) editor.style.setProperty("--note-photo-lane-request", width + "px");
+    else editor.style.removeProperty("--note-photo-lane-request");
+  }
+
+  function positionPhotoOverlay(overlay, left, top, width, height) {
+    const bounds = shell.getBoundingClientRect();
+    Object.assign(overlay.style, { left: (left - bounds.left) + "px", top: (top - bounds.top) + "px", width: width + "px", height: height + "px" });
+    overlay.hidden = false;
+  }
+
+  function updatePhotoSelection() {
+    if (!selectedPhoto || !editor.contains(selectedPhoto) || draggingPhoto) {
+      photoSelection.hidden = true;
+      return;
+    }
+    const wrapper = photoWrapper(selectedPhoto);
+    const box = selectedPhoto.getBoundingClientRect();
+    const mode = photoMode(wrapper);
+    photoPlacement.value = mode;
+    if (document.activeElement !== photoWidth) photoWidth.value = savedPhotoWidth(wrapper) || Math.round(box.width);
+    photoSelection.toggleAttribute("data-margin", mode === "margin" && hasPhotoMargin());
+    positionPhotoOverlay(photoSelection, box.left, box.top, box.width, box.height);
+  }
+
+  const photoObserver = new ResizeObserver(() => {
+    updatePhotoLane();
+    updatePhotoSelection();
+  });
+  photoObserver.observe(editor);
+  function selectPhoto(image) {
+    if (image === selectedPhoto) return;
+    if (selectedPhoto) photoObserver.unobserve(selectedPhoto);
+    selectedPhoto = image;
+    photoTools.hidden = !image;
+    if (image) photoObserver.observe(image);
+    updatePhotoSelection();
+  }
+
+  document.addEventListener("focusin", event => {
+    const image = event.target.closest("img");
+    if (image && editor.contains(image)) selectPhoto(image);
+    else if (!photoTools.contains(event.target) && !photoSelection.contains(event.target)) selectPhoto(undefined);
+  });
+  document.addEventListener("pointerdown", event => {
+    if (!event.target.closest("img") && !photoTools.contains(event.target) && !photoSelection.contains(event.target)) selectPhoto(undefined);
+  });
+
+  photoPlacement.addEventListener("change", () => {
+    if (!selectedPhoto) return;
+    const width = savedPhotoWidth(photoWrapper(selectedPhoto)) || selectedPhoto.getBoundingClientRect().width;
+    sizePhoto(selectedPhoto, width).className = "note-photo-" + photoPlacement.value;
+    updatePhotoLane();
+    updatePhotoSelection();
+    queueSave();
+  });
+  photoWidth.addEventListener("change", () => {
+    if (!selectedPhoto || !photoWidth.value) return;
+    const wrapper = sizePhoto(selectedPhoto, photoWidth.valueAsNumber);
+    photoWidth.value = savedPhotoWidth(wrapper);
+    updatePhotoLane();
+    updatePhotoSelection();
+    queueSave();
+  });
+
+  photoResize.addEventListener("pointerdown", event => {
+    if (!selectedPhoto || event.button !== 0) return;
+    event.preventDefault();
+    photoResize.setPointerCapture(event.pointerId);
+    resizingPhoto = { x: event.clientX, width: selectedPhoto.getBoundingClientRect().width, fromLeft: photoSelection.hasAttribute("data-margin") };
+    clearTimeout(timer);
+  });
+  photoResize.addEventListener("pointermove", event => {
+    if (!resizingPhoto || !selectedPhoto) return;
+    const delta = event.clientX - resizingPhoto.x;
+    sizePhoto(selectedPhoto, resizingPhoto.width + delta * (resizingPhoto.fromLeft ? -1 : 1));
+    updatePhotoLane();
+    updatePhotoSelection();
+  });
+  photoResize.addEventListener("lostpointercapture", () => {
+    if (!resizingPhoto) return;
+    resizingPhoto = undefined;
+    queueSave();
+  });
+  photoResize.addEventListener("keydown", event => {
+    const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
+    if (!selectedPhoto || !step) return;
+    event.preventDefault();
+    const width = selectedPhoto.getBoundingClientRect().width;
+    sizePhoto(selectedPhoto, width + step * (event.shiftKey ? 10 : 1));
+    updatePhotoLane();
+    updatePhotoSelection();
+    queueSave();
+  });
+
   function photoDropMode(event) {
+    if (event.shiftKey || Math.abs(event.clientX - draggingPhoto.x) < 28) return photoMode(photoWrapper(draggingPhoto.image));
     const bounds = editor.getBoundingClientRect();
     const position = (event.clientX - bounds.left) / bounds.width;
-    const hasMargin = getComputedStyle(editor).getPropertyValue("--note-photo-margin-enabled").trim() === "1";
-    if (position >= .78 && hasMargin) return "margin";
+    if (position >= .78 && hasPhotoMargin()) return "margin";
     return position >= .57 ? "wrap" : "inline";
   }
 
-  function movePhoto(image, event) {
-    const mode = photoDropMode(event);
+  function photoDropTarget(event, mode) {
     const bounds = editor.getBoundingClientRect();
-    const x = mode === "inline" ? event.clientX : Math.min(event.clientX, bounds.left + bounds.width * .5);
+    const rightPad = parseFloat(getComputedStyle(editor).paddingRight) || 0;
+    const textRight = bounds.right - rightPad - 2;
+    const x = Math.min(event.clientX, mode === "inline" ? textRight : bounds.left + (textRight - bounds.left) * .86);
     let target = document.caretRangeFromPoint(x, event.clientY);
     if (!target || !editor.contains(target.startContainer)) {
       target = document.createRange();
       target.selectNodeContents(editor);
       target.collapse(false);
     }
-    const wrapper = photoWrapper(image);
-    if ((wrapper ?? image).contains(target.startContainer)) {
-      target.setStartBefore(wrapper ?? image);
+    const image = draggingPhoto.image;
+    const original = photoWrapper(image) ?? image;
+    if (original.contains(target.startContainer)) {
+      target.setStartBefore(original);
       target.collapse(true);
     }
     const inCodeOrLink = insideLinkOrCode(target.startContainer);
@@ -741,19 +877,28 @@
       target.setStartAfter(inCodeOrLink.closest("pre") ?? inCodeOrLink);
       target.collapse(true);
     }
+    return target;
+  }
+
+  function previewPhotoDrop(target, mode) {
+    const caret = target.getClientRects()[0] ?? selectionElement(target.startContainer).getBoundingClientRect();
     if (mode === "inline") {
-      target.insertNode(image);
-      wrapper?.remove();
-    } else {
-      const positioned = wrapper ?? document.createElement("span");
-      positioned.className = "note-photo-" + mode;
-      if (!wrapper) {
-        target.insertNode(positioned);
-        positioned.append(image);
-      } else {
-        target.insertNode(positioned);
-      }
+      positionPhotoOverlay(photoPreview, caret.left, caret.top, 2, Math.min(caret.height || 18, 28));
+      return;
     }
+    const bounds = editor.getBoundingClientRect();
+    const width = Math.min(draggingPhoto.width, bounds.width * .55);
+    positionPhotoOverlay(photoPreview, bounds.right - width - 8, caret.top, width, 2);
+  }
+
+  function movePhoto(event) {
+    const mode = photoDropMode(event);
+    const target = photoDropTarget(event, mode);
+    const { image, width } = draggingPhoto;
+    const wrapper = sizePhoto(image, savedPhotoWidth(photoWrapper(image)) || width);
+    wrapper.className = "note-photo-" + mode;
+    target.insertNode(wrapper);
+    updatePhotoLane();
     image.focus({ preventScroll: true });
     queueSave();
   }
@@ -768,13 +913,16 @@
     restoreSelection(range);
     document.execCommand("delete");
     if (photo.isConnected) photo.remove();
+    selectPhoto(undefined);
+    updatePhotoLane();
     queueSave();
   });
 
   editor.addEventListener("dragstart", event => {
     const image = event.target.closest("img");
     if (!image || !event.dataTransfer) return;
-    draggingPhoto = image;
+    draggingPhoto = { image, x: event.clientX, width: image.getBoundingClientRect().width };
+    updatePhotoSelection();
     event.dataTransfer.clearData();
     event.dataTransfer.setData("application/x-atlas-note-photo", "move");
     event.dataTransfer.effectAllowed = "move";
@@ -782,6 +930,8 @@
   function endPhotoDrag() {
     draggingPhoto = undefined;
     editor.removeAttribute("data-photo-drop");
+    photoPreview.hidden = true;
+    updatePhotoSelection();
   }
   document.addEventListener("dragend", endPhotoDrag);
   editor.addEventListener("change", event => {
@@ -841,7 +991,9 @@
     if (draggingPhoto) {
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
-      editor.dataset.photoDrop = { margin: "Right margin", wrap: "Wrap text", inline: "Inline" }[photoDropMode(event)];
+      const mode = photoDropMode(event);
+      editor.dataset.photoDrop = { margin: "Right margin", wrap: "Wrap text", inline: "Inline" }[mode];
+      previewPhotoDrop(photoDropTarget(event, mode), mode);
       return;
     }
     if (!attachButton || !event.dataTransfer?.types.includes("Files")) return;
@@ -853,13 +1005,14 @@
     if (!editor.contains(event.relatedTarget)) {
       editor.removeAttribute("data-file-drop");
       editor.removeAttribute("data-photo-drop");
+      photoPreview.hidden = true;
     }
   });
   editor.addEventListener("drop", event => {
     event.preventDefault();
     editor.removeAttribute("data-file-drop");
     if (draggingPhoto) {
-      movePhoto(draggingPhoto, event);
+      movePhoto(event);
       endPhotoDrag();
       return;
     }
@@ -870,6 +1023,7 @@
   });
   editor.addEventListener("input", () => {
     normalizeSize();
+    updatePhotoLane();
     queueSave();
   });
   title?.addEventListener("input", queueSave);

@@ -33,8 +33,14 @@ fn opening(raw: &str) -> Option<(&'static str, String)> {
         "<u>" => return Some(("u", raw.into())),
         "<sub>" => return Some(("sub", raw.into())),
         "<sup>" => return Some(("sup", raw.into())),
-        "<span class=\"note-photo-wrap\">" | "<span class=\"note-photo-margin\">" => return Some(("span", raw.into())),
         _ => {}
+    }
+    if let Some(photo) = raw.strip_prefix("<span class=\"note-photo-").and_then(|tag| tag.strip_suffix("\">")) {
+        let (placement, width) = photo.split_once("\" style=\"--note-photo-width:")
+            .map_or((photo, None), |(placement, width)| (placement, Some(width)));
+        if matches!(placement, "inline" | "wrap" | "margin") && width.is_none_or(|width| bounded_unit(width, "px", 24..=1200)) {
+            return Some(("span", raw.into()));
+        }
     }
     let style = raw.strip_prefix("<span style=\"")?.strip_suffix("\">")?;
     let mut safe = Vec::new();

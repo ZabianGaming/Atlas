@@ -525,6 +525,12 @@ mod tests {
         assert!(tail.trim().is_empty());
         let invalid = render_markdown("<span class=\"note-photo-wrap\" id=\"unexpected\">![Photo](/photo.png)</span>");
         assert!(!invalid.contains("<span class="));
+        let sized = render_markdown("<span class=\"note-photo-inline\" style=\"--note-photo-width:412px\">![Photo](/photo.png)</span>");
+        assert!(sized.contains("<span class=\"note-photo-inline\" style=\"--note-photo-width:412px\"><img"));
+        for width in ["1300px", "50%", "100px;position:fixed"] {
+            let html = render_markdown(&format!("<span class=\"note-photo-margin\" style=\"--note-photo-width:{width}\">![Photo](/photo.png)</span>"));
+            assert!(!html.contains("<span class="));
+        }
     }
 
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
