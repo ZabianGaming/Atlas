@@ -789,15 +789,27 @@
   }
 
   const photoExclusions = new Map();
+  const photoWrapGap = 14;
+  const minimumPhotoWrapWidth = 128;
+
+  function photoFloatsLeft(photo, flow) {
+    const leftRoom = photo.left - flow.left - photoWrapGap;
+    const rightRoom = flow.right - photo.right - photoWrapGap;
+    return leftRoom < minimumPhotoWrapWidth && rightRoom >= minimumPhotoWrapWidth;
+  }
+
   function updatePhotoExclusions(movedPhoto, nextBounds) {
     const flow = writingFlow.getBoundingClientRect();
-    const gap = 14;
     const photos = [...editor.querySelectorAll(".note-photo-free-wrap:has(> img)")].map(wrapper => {
       const bounds = wrapper === movedPhoto ? nextBounds : positionedPhoto(wrapper).getBoundingClientRect();
-      const onLeft = wrapper.classList.contains("note-photo-wrap-left");
-      const reserved = onLeft ? bounds.right - flow.left : flow.right - bounds.left;
-      const width = flow.width - reserved - gap < 112 ? flow.width : Math.max(0, reserved + gap);
-      return { wrapper, onLeft, width, top: Math.max(0, bounds.top - flow.top - gap), bottom: Math.max(0, bounds.bottom - flow.top + gap) };
+      const floatLeft = photoFloatsLeft(bounds, flow);
+      const reserved = floatLeft ? bounds.right - flow.left : flow.right - bounds.left;
+      const width = flow.width - reserved - photoWrapGap < minimumPhotoWrapWidth ? flow.width : Math.max(0, reserved + photoWrapGap);
+      return {
+        wrapper, floatLeft, width,
+        top: Math.max(0, bounds.top - flow.top - photoWrapGap),
+        bottom: Math.max(0, bounds.bottom - flow.top + photoWrapGap)
+      };
     });
     const current = new Set(photos.map(photo => photo.wrapper));
     writingFlow.toggleAttribute("data-photo-wrap", photos.length > 0);
@@ -810,7 +822,7 @@
 
     // Keep exclusion boxes ahead of all editable content, including lists.
     // Their shapes start at the photo edge, independently of its text anchor.
-    for (const { wrapper, onLeft, width, top, bottom } of photos) {
+    for (const { wrapper, floatLeft, width, top, bottom } of photos) {
       let float = photoExclusions.get(wrapper);
       if (!float) {
         float = document.createElement("span");
@@ -819,7 +831,7 @@
         writingFlow.insertBefore(float, editor);
         photoExclusions.set(wrapper, float);
       }
-      float.style.cssFloat = onLeft ? "left" : "right";
+      float.style.cssFloat = floatLeft ? "left" : "right";
       float.style.width = Math.ceil(width) + "px";
       float.style.height = Math.ceil(bottom) + "px";
       float.style.shapeOutside = `inset(${Math.floor(top)}px 0 0 0)`;
@@ -852,12 +864,11 @@
     const clampedLeft = Math.max(bounds.left + 4, Math.min(maxLeft, left));
     const clampedTop = Math.max(bounds.top + 4, top);
     if (photoMode(wrapper) === "free-wrap") {
-      const center = clampedLeft + width / 2 - (bounds.left + bounds.width / 2);
-      const wrappedLeft = wrapper.classList.contains("note-photo-wrap-left");
-      wrapper.classList.toggle("note-photo-wrap-left", center < (wrappedLeft ? 36 : -36));
+      const nextBounds = { left: clampedLeft, right: clampedLeft + width, top: clampedTop, bottom: clampedTop + height };
+      wrapper.classList.toggle("note-photo-wrap-left", photoFloatsLeft(nextBounds, writingFlow.getBoundingClientRect()));
       // Apply the new exclusion before measuring the anchor. Reflow can
       // otherwise move the paragraph and pull the photo away from the pointer.
-      updatePhotoExclusions(wrapper, { left: clampedLeft, right: clampedLeft + width, top: clampedTop, bottom: clampedTop + height });
+      updatePhotoExclusions(wrapper, nextBounds);
     }
     const anchor = (photo.offsetParent ?? editor).getBoundingClientRect();
     for (const [axis, value] of Object.entries({ x: clampedLeft - anchor.left, y: clampedTop - anchor.top })) {

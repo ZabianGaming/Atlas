@@ -166,8 +166,9 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   saved relative to nearby text, which can continue underneath it. Use the arrow keys
   for one-pixel steps, or hold Shift for ten pixels.
 - Choose **Free position with wrap** from a photo's Placement menu to keep it
-  draggable while text and list markers follow the available space beside it.
-  Text returns to full width below the photo.
+  draggable. Text and list markers stay on the left while there is room for a
+  readable line. When the left side is too narrow, text uses the right side if
+  it fits there, then returns to full width below the photo.
 - Backspace at the start of a list item removes a bullet level before merging lines.
   Tab and Shift+Tab adjust list levels or add and remove a tab in text. Press Escape
   before Tab to move focus out of the editor. Pasted lists retain their bullets and nesting.
