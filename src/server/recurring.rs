@@ -7,9 +7,11 @@ use axum::extract::{Path, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Form;
+use chrono::NaiveDate;
 use serde::Deserialize;
 
 use super::dashboard::{render, store_error};
+use super::recurrence::RecurrenceForm;
 use super::views::{card_for, sort_cards, CardVm, Shell};
 use super::AppState;
 use crate::index::evaluate_item;
@@ -37,6 +39,8 @@ pub struct FormInput {
     amount: String,
     link: String,
     notes: String,
+    #[serde(flatten)]
+    recurrence: RecurrenceForm,
 }
 
 #[derive(Debug, Default)]
@@ -72,7 +76,7 @@ struct FormPage {
 }
 
 impl FormInput {
-    fn from_item(item: &RecurringItem) -> FormInput {
+    fn from_item(item: &RecurringItem, today: NaiveDate) -> FormInput {
         FormInput {
             title: item.title.clone(),
             category: item.category.clone(),
@@ -83,6 +87,7 @@ impl FormInput {
             amount: item.amount.map(|a| a.to_string()).unwrap_or_default(),
             link: item.link.clone().unwrap_or_default(),
             notes: item.body.clone(),
+            recurrence: RecurrenceForm::from_schedule(&item.schedule, today),
         }
     }
 
@@ -93,6 +98,17 @@ impl FormInput {
     /// Parse into store input, collecting per-field errors.
     fn parse(&self) -> Result<NewRecurring, Box<FieldErrors>> {
         let mut errors = FieldErrors::default();
+        let schedule = match self.recurrence.repeat_mode.as_str() {
+            "" | "legacy" if !self.schedule.trim().is_empty() => Ok(self.schedule.clone()),
+            "once" => super::calendar::parse_date(&self.recurrence.repeat_start)
+                .map(|date| format!("once {date}")).ok_or_else(|| "Enter a valid date.".into()),
+            "rule" => self.recurrence.series(None)
+                .map(|rule| rule.map(|rule| rule.to_string()).unwrap_or_default()),
+            _ => Err("Choose a schedule.".into()),
+        }.unwrap_or_else(|message| {
+            errors.schedule = Some(message);
+            String::new()
+        });
         let target = match self.target.trim() {
             "" => 0,
             s => s.parse::<i32>().unwrap_or_else(|_| {
@@ -127,7 +143,7 @@ impl FormInput {
             title: self.title.clone(),
             category: self.category.clone(),
             kind: if self.is_verify() { Kind::Verify } else { Kind::Task },
-            schedule: self.schedule.clone(),
+            schedule,
             target,
             lead,
             amount,
@@ -161,7 +177,10 @@ fn categories(state: &AppState) -> Vec<String> {
     cats
 }
 
-fn form_page(state: &AppState, is_new: bool, action: String, form: FormInput, errors: FieldErrors) -> FormPage {
+fn form_page(state: &AppState, is_new: bool, action: String, mut form: FormInput, errors: FieldErrors) -> FormPage {
+    if form.recurrence.repeat_start.is_empty() && form.recurrence.repeat_mode.is_empty() {
+        form.recurrence.repeat_start = state.clock.today().to_string();
+    }
     FormPage {
         shell: Shell::new("recurring", &state.store.load_all(), state.clock.today()),
         is_new,
@@ -229,7 +248,7 @@ pub async fn create(State(state): State<AppState>, Form(form): Form<FormInput>) 
 pub async fn edit_form(State(state): State<AppState>, Path(id): Path<String>) -> Response {
     match find(&state, &id) {
         Some(item) => {
-            let form = FormInput::from_item(&item);
+            let form = FormInput::from_item(&item, state.clock.today());
             render(&form_page(&state, false, format!("/recurring/{id}"), form, FieldErrors::default()))
         }
         None => store_error(StoreError::NotFound),

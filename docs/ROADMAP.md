@@ -13,13 +13,14 @@ feature ships or the priorities change.
 | 2. Dashboard + Recurring | Done. Dashboard tiles reflow with the window and can be reordered per browser profile. |
 | 3. Lists + Quick Add | Done. Edit item text and due dates from Dashboard or Lists, recover removed lists from the trash, and reorder Quick Tasks by Area from the dashboard. |
 | 4. Notes | Section tabs, last-page restore, drag to indent or promote pages, collapsible subpages, recoverable Trash that skips blank Untitled items, Quick Notes Inbox, visual editing with free-position photo drops, photo placement menus and file attachments, list keyboard controls, automatic links, batched autosave and draft recovery, and drag-and-drop page placement. |
-| 5. Calendar | Done. Month and week views, dashboard day details, an Add Event dialog, and `event:` Quick Add. |
+| 5. Calendar | Done. Month and week views, dashboard day details, an Add Event dialog, `event:` Quick Add, and recurring events with a pattern editor shared by Recurring tasks. |
 | 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
 
 Also done: a root `atlas.exe` rebuilt by `scripts/build-exe.ps1`, which hot-restarts a running
 instance, and the open window reloads itself on a new build.
 Atlas shares one icon across the sidebar, browser, notifications, and Windows executable.
 Dashboard Due Soon combines recurring reminders and calendar events with persistent check-off for both.
+Each calendar series is a single record. Its next pending occurrence can appear in Due Soon, and calendar views calculate occurrences for their visible dates.
 The dedicated Edge window restores its last saved size, position, and maximized state.
 
 Launch at login is available through the opt-in

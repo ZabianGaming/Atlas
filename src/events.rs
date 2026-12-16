@@ -2,12 +2,19 @@
 //!
 //! `- 2026-12-03 09:30 | Pediatrician | location: Main St Clinic | remind: 2d`
 
+use std::collections::BTreeMap;
+
 use chrono::{Datelike, Days, NaiveDate, NaiveTime, Weekday};
+
+use crate::recurrence::Series;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Event {
     pub date: NaiveDate,
     pub time: Option<NaiveTime>,
+    pub end_time: Option<NaiveTime>,
+    pub repeat: Option<Series>,
+    pub occurrence_completions: BTreeMap<NaiveDate, NaiveDate>,
     pub title: String,
     pub location: Option<String>,
     /// Reminder lead from the event file (default 1, with a seven-day display minimum).
@@ -16,8 +23,24 @@ pub struct Event {
 }
 
 impl Event {
-    pub fn in_reminder_window(&self, today: NaiveDate) -> bool {
-        (0..=i64::from(self.remind_days.max(7))).contains(&(self.date - today).num_days())
+    pub fn reminder_end(&self, today: NaiveDate) -> NaiveDate {
+        today.checked_add_days(Days::new(u64::from(self.remind_days.max(7)))).unwrap_or(NaiveDate::MAX)
+    }
+
+    pub fn completion(&self, date: NaiveDate) -> Option<NaiveDate> {
+        if self.repeat.is_some() {
+            self.occurrence_completions.get(&date).copied()
+        } else {
+            self.done_on
+        }
+    }
+
+    pub fn time_label(&self) -> String {
+        match (self.time, self.end_time) {
+            (Some(start), Some(end)) => format!("{} – {}", start.format("%-I:%M %p"), end.format("%-I:%M %p")),
+            (Some(start), None) => start.format("%-I:%M %p").to_string(),
+            _ => "All day".into(),
+        }
     }
 }
 
@@ -33,6 +56,9 @@ impl From<&NewEvent> for Event {
         Self {
             date: event.date,
             time: event.time,
+            end_time: None,
+            repeat: None,
+            occurrence_completions: BTreeMap::new(),
             title: event.title.replace('|', "/").split_whitespace().collect::<Vec<_>>().join(" "),
             location: None,
             remind_days: 1,
@@ -93,6 +119,10 @@ pub(crate) fn parse_calendar_lines(text: &str) -> (Vec<(usize, Event)>, Vec<Stri
         let mut location = None;
         let mut remind_days = 1;
         let mut done_on = None;
+        let mut end_time = None;
+        let mut repeat = None;
+        let mut occurrence_completions = BTreeMap::new();
+        let mut invalid = false;
         for field in &parts[2..] {
             if let Some((k, v)) = field.split_once(':') {
                 match k.trim().to_lowercase().as_str() {
@@ -102,13 +132,51 @@ pub(crate) fn parse_calendar_lines(text: &str) -> (Vec<(usize, Event)>, Vec<Stri
                         Ok(date) => done_on = Some(date),
                         Err(_) => errors.push(format!("line {n}: bad completion date (use YYYY-MM-DD)")),
                     },
+                    "end time" => match parse_hm(v.trim()) {
+                        Some(end) if time.is_some_and(|start| start < end) => end_time = Some(end),
+                        _ => {
+                            errors.push(format!("line {n}: end time must follow the start time"));
+                            invalid = true;
+                        }
+                    },
+                    "recurrence" => match v.trim().parse::<Series>() {
+                        Ok(rule) if rule.start == date => repeat = Some(rule),
+                        Ok(_) => {
+                            errors.push(format!("line {n}: recurrence start must match the event date"));
+                            invalid = true;
+                        }
+                        Err(error) => {
+                            errors.push(format!("line {n}: {error}"));
+                            invalid = true;
+                        }
+                    },
+                    "completed occurrences" => {
+                        for pair in v.split_whitespace() {
+                            if let Some((occurrence, completed)) = parse_completion(pair) {
+                                occurrence_completions.insert(occurrence, completed);
+                            } else {
+                                errors.push(format!("line {n}: invalid occurrence completion"));
+                                invalid = true;
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
         }
-        events.push((n, Event { date, time, title, location, remind_days, done_on }));
+        if !invalid {
+            events.push((n, Event { date, time, end_time, repeat, occurrence_completions, title, location, remind_days, done_on }));
+        }
     }
     (events, errors)
+}
+
+fn parse_completion(pair: &str) -> Option<(NaiveDate, NaiveDate)> {
+    let (occurrence, completed) = pair.split_once('=')?;
+    Some((
+        NaiveDate::parse_from_str(occurrence, "%Y-%m-%d").ok()?,
+        NaiveDate::parse_from_str(completed, "%Y-%m-%d").ok()?,
+    ))
 }
 
 fn event_key(line: &str) -> Option<(NaiveDate, Option<NaiveTime>)> {
@@ -138,6 +206,9 @@ pub(crate) fn format_event_line(e: &Event, previous: Option<(&Event, &str)>) -> 
             if (key.eq_ignore_ascii_case("location") && old.location != e.location)
                 || (key.eq_ignore_ascii_case("remind") && old.remind_days != e.remind_days)
                 || (key.eq_ignore_ascii_case("done") && old.done_on != e.done_on)
+                || (key.eq_ignore_ascii_case("end time") && old.end_time != e.end_time)
+                || (key.eq_ignore_ascii_case("recurrence") && old.repeat != e.repeat)
+                || (key.eq_ignore_ascii_case("completed occurrences") && old.occurrence_completions != e.occurrence_completions)
             {
                 continue;
             }
@@ -153,6 +224,20 @@ pub(crate) fn format_event_line(e: &Event, previous: Option<(&Event, &str)>) -> 
     }
     if let Some(done) = e.done_on.filter(|_| previous.is_none_or(|(old, _)| old.done_on != e.done_on)) {
         line.push_str(&format!(" | done: {done}"));
+    }
+    if let Some(end) = e.end_time.filter(|_| previous.is_none_or(|(old, _)| old.end_time != e.end_time)) {
+        line.push_str(&format!(" | end time: {}", end.format("%H:%M")));
+    }
+    if let Some(rule) = e.repeat.as_ref().filter(|_| previous.is_none_or(|(old, _)| old.repeat != e.repeat)) {
+        line.push_str(&format!(" | recurrence: {rule}"));
+    }
+    if !e.occurrence_completions.is_empty()
+        && previous.is_none_or(|(old, _)| old.occurrence_completions != e.occurrence_completions)
+    {
+        line.push_str(" | completed occurrences:");
+        for (date, done) in &e.occurrence_completions {
+            line.push_str(&format!(" {date}={done}"));
+        }
     }
     line
 }

@@ -263,12 +263,16 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32, select
     }
 
     let mut weeks = Vec::new();
+    let mut event_counts = std::collections::HashMap::new();
+    for occurrence in crate::store::calendar_between(&snap.events, grid_start, grid_end) {
+        *event_counts.entry(occurrence.date).or_insert(0usize) += 1;
+    }
     let mut day = grid_start;
     while day <= grid_end {
         let mut week = Vec::with_capacity(7);
         for _ in 0..7 {
             let (n, overdue) = dots.get(&day).copied().unwrap_or_default();
-            let events = snap.events.iter().filter(|entry| entry.event.date == day).count().min(3);
+            let events = event_counts.get(&day).copied().unwrap_or(0).min(3);
             week.push(DayCell {
                 events, day: day.day(), date: day, label: day.format("%A, %B %-d, %Y").to_string(),
                 selectable: (1..=9999).contains(&day.year()), in_month: day.month() == month,
@@ -296,19 +300,23 @@ pub fn calendar(snap: &Snapshot, today: NaiveDate, year: i32, month: u32, select
             }))
         })
         .collect();
-    for e in snap.events.iter().map(|entry| &entry.event)
-        .filter(|event| selected.map_or_else(|| event.in_reminder_window(today), |date| event.date == date))
-    {
+    let events = match selected {
+        Some(day) => crate::store::calendar_between(&snap.events, day, day),
+        None => snap.events.iter().filter_map(|entry| entry.upcoming_reminder(today, entry.event.repeat.is_none())).collect(),
+    };
+    for occurrence in events {
+        let e = &occurrence.entry.event;
+        let date = occurrence.date;
         let when = match e.time {
-            Some(t) => format!("{} · {}", e.date.format("%a, %b %-d"), t.format("%-I:%M %p")),
-            None => e.date.format("%a, %b %-d").to_string(),
+            Some(_) => format!("{} · {}", date.format("%a, %b %-d"), e.time_label()),
+            None => date.format("%a, %b %-d").to_string(),
         };
         let title = match &e.location {
             Some(l) => format!("{} — {l}", e.title),
             None => e.title.clone(),
         };
         let sort_time = selected.and(e.time);
-        upcoming.push((e.date, sort_time, UpcomingRow { date_label: when, title, icon: "calendar", status_class: "event" }));
+        upcoming.push((date, sort_time, UpcomingRow { date_label: when, title, icon: "calendar", status_class: "event" }));
     }
     upcoming.sort_by(|a, b| (a.0, a.1, &a.2.title).cmp(&(b.0, b.1, &b.2.title)));
 
@@ -415,7 +423,7 @@ pub fn glance(snap: &Snapshot, today: NaiveDate) -> Vec<GlanceRow> {
         GlanceRow { label: "Done this cycle", value: count(&|s| s == Status::Done), icon: "circle-check-big", tone: "green" },
         GlanceRow {
             label: "Events (next 7 days)",
-            value: snap.events.iter().filter(|entry| (0..=7).contains(&(entry.event.date - today).num_days())).count(),
+            value: crate::store::calendar_between(&snap.events, today, add_days(today, 7)).len(),
             icon: "calendar",
             tone: "blue",
         },

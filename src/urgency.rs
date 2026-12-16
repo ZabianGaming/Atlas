@@ -9,7 +9,7 @@
 
 use chrono::{Days, NaiveDate};
 
-use crate::recurrence::Schedule;
+use crate::recurrence::{Schedule, Series};
 
 /// Ordered by severity: most urgent first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -138,6 +138,9 @@ fn locate(rules: &Rules, h: &History, today: NaiveDate) -> (Option<Occ>, Option<
     // A completion date in the future is a typo; never let it hide anything.
     let last = h.last_done.filter(|d| *d <= today);
     let through = h.done_through;
+    if let Schedule::Repeat(series) = rules.schedule {
+        return locate_series(rules, series, last, through, today);
+    }
     let anchor = match (last, through) {
         (None, None) => {
             // No history: the first occurrence still in progress.
@@ -155,6 +158,39 @@ fn locate(rules: &Rules, h: &History, today: NaiveDate) -> (Option<Occ>, Option<
         let covered = last.is_some_and(|l| l >= o.window_open) || through.is_some_and(|t| o.due <= t);
         !covered
     })
+}
+
+fn locate_series(
+    rules: &Rules,
+    series: &Series,
+    last: Option<NaiveDate>,
+    through: Option<NaiveDate>,
+    today: NaiveDate,
+) -> (Option<Occ>, Option<Occ>) {
+    let occurrence = |due: NaiveDate| {
+        rules.occ(due, due.pred_opt().and_then(|previous| series.previous_on_or_before(previous)))
+    };
+    if last.is_none() && through.is_none() {
+        let open = shift(today, i64::from(rules.target.min(0)));
+        let current = series.next_on_or_after(open).or_else(|| series.previous_on_or_before(open));
+        return (None, current.map(occurrence));
+    }
+
+    // A completion covers a date only once its lead window opens. The window
+    // also starts after the prior occurrence, so it cannot cover a second
+    // occurrence after the completion date.
+    let covered_by_completion = last.and_then(|last| {
+        let window_limit = shift(last, i64::from(rules.target) + i64::from(rules.lead));
+        let limit = series.next_on_or_after(last).map_or(window_limit, |due| due.min(window_limit));
+        series.previous_on_or_before(limit)
+    });
+    let covered_through = through.and_then(|due| series.previous_on_or_before(due));
+    let covered = covered_by_completion.max(covered_through);
+    let current = match covered {
+        Some(date) => date.succ_opt().and_then(|start| series.next_on_or_after(start)),
+        None => series.next_on_or_after(series.start),
+    };
+    (covered.map(occurrence), current.map(occurrence))
 }
 
 pub fn evaluate(

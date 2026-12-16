@@ -51,6 +51,22 @@ async fn create_valid_redirects_and_writes() {
 }
 
 #[tokio::test]
+async fn recurring_form_round_trips_ordinal_patterns_and_end_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state(dir.path());
+    let form = "title=Send+report&repeat_mode=rule&repeat_start=2026-11-25&repeat_frequency=monthly&repeat_interval=2&repeat_month_style=weekday&repeat_ordinal=5&repeat_weekday=4&repeat_end=after&repeat_count=2";
+    assert_eq!(post_form(&state, "/recurring", form).await.status(), StatusCode::SEE_OTHER);
+    let item = state.store.load_all().recurring.remove(0);
+    assert_eq!(item.schedule.next_on_or_after(d(2026, 11, 25)), Some(d(2026, 11, 27)));
+    assert_eq!(item.schedule.next_on_or_after(d(2026, 11, 28)), Some(d(2027, 1, 29)));
+    assert_eq!(item.schedule.next_on_or_after(d(2027, 1, 30)), None);
+    let page = body_string(get(&state, "/recurring/send-report/edit").await).await;
+    assert!(page.contains("Every 2 months on the last Fri for 2 occurrences"));
+    assert!(page.contains("name=\"repeat_ordinal\" value=\"5\""));
+    assert!(page.contains("name=\"repeat_count\" value=\"2\""));
+}
+
+#[tokio::test]
 async fn create_invalid_schedule_rerenders() {
     let t = tempfile::tempdir().unwrap();
     let st = state(t.path());

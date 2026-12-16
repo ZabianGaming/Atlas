@@ -13,7 +13,9 @@ use super::views::Shell;
 use super::AppState;
 use crate::events::Event;
 use crate::model::LoadError;
-use crate::store::{CalendarEntry, EventRef, StoreError};
+use crate::store::{calendar_between, EventRef, StoreError};
+
+use super::recurrence::RecurrenceForm;
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
@@ -25,6 +27,7 @@ pub struct CalendarQuery {
     file: String,
     line: Option<usize>,
     revision: String,
+    occurrence: Option<NaiveDate>,
 }
 
 impl CalendarQuery {
@@ -51,6 +54,13 @@ impl CalendarQuery {
             line,
             revision: self.revision.clone(),
         })
+    }
+
+    fn occurrence_url(&self, url: String) -> String {
+        match self.occurrence {
+            Some(date) => format!("{url}&occurrence={date}"),
+            None => url,
+        }
     }
 }
 
@@ -145,6 +155,7 @@ pub(super) fn event_query(source: &EventRef) -> String {
 struct EventLink {
     title: String,
     time: String,
+    start_time: String,
     location: Option<String>,
     href: String,
 }
@@ -180,20 +191,20 @@ impl PeriodVm {
         let (entries, errors) = state.store.load_calendar();
         let (start, end) = period.bounds();
         let mut events_by_day: BTreeMap<NaiveDate, Vec<EventLink>> = BTreeMap::new();
-        for CalendarEntry { source, event } in entries {
-            if (start..=end).contains(&event.date) {
-                events_by_day
-                    .entry(event.date)
-                    .or_default()
-                    .push(EventLink {
-                        title: event.title,
-                        time: event
-                            .time
-                            .map_or("All day".into(), |t| t.format("%-I:%M %p").to_string()),
-                        location: event.location,
-                        href: period.event_url("/calendar/edit", &source),
-                    });
+        for occurrence in calendar_between(&entries, start, end) {
+            let entry = occurrence.entry;
+            let event = &entry.event;
+            let mut href = period.event_url("/calendar/edit", &entry.source);
+            if event.repeat.is_some() {
+                href.push_str(&format!("&occurrence={}", occurrence.date));
             }
+            events_by_day.entry(occurrence.date).or_default().push(EventLink {
+                title: event.title.clone(),
+                time: event.time_label(),
+                start_time: event.time.map_or_else(|| "All day".into(), |time| time.format("%-I:%M %p").to_string()),
+                location: event.location.clone(),
+                href,
+            });
         }
 
         let days = start
@@ -292,12 +303,16 @@ pub struct EventForm {
     title: String,
     date: String,
     time: String,
+    end_time: String,
     location: String,
     remind: String,
+    #[serde(flatten)]
+    recurrence: RecurrenceForm,
 }
 
 impl EventForm {
     fn from_event(event: Event) -> Self {
+        let recurrence = event.repeat.as_ref().map(RecurrenceForm::from_series).unwrap_or_default();
         Self {
             title: event.title,
             date: event.date.to_string(),
@@ -305,8 +320,10 @@ impl EventForm {
                 .time
                 .map(|t| t.format("%H:%M").to_string())
                 .unwrap_or_default(),
+            end_time: event.end_time.map(|t| t.format("%H:%M").to_string()).unwrap_or_default(),
             location: event.location.unwrap_or_default(),
             remind: event.remind_days.to_string(),
+            recurrence,
         }
     }
 
@@ -331,9 +348,23 @@ impl EventForm {
                 )
             })?
         };
+        let end_time = if self.end_time.is_empty() {
+            None
+        } else {
+            let end = NaiveTime::parse_from_str(&self.end_time, "%H:%M")
+                .map_err(|_| StoreError::Invalid("Enter a valid end time.".into()))?;
+            if time.is_none_or(|start| end <= start) {
+                return Err(StoreError::Invalid("End time must be after the start time on the same day.".into()));
+            }
+            Some(end)
+        };
+        let repeat = self.recurrence.series(Some(date)).map_err(StoreError::Invalid)?;
         Ok(Event {
             date,
             time,
+            end_time,
+            repeat,
+            occurrence_completions: Default::default(),
             remind_days,
             done_on: None,
             title: self.title.trim().into(),
@@ -391,6 +422,7 @@ struct EventEditor {
     in_dialog: bool,
     error: Option<String>,
     completion: Option<(NaiveDate, String)>,
+    occurrence: Option<NaiveDate>,
 }
 
 fn form_page(
@@ -425,19 +457,21 @@ fn form_page(
         (FormMode::Delete, true) if form.title.is_empty() => None,
         (_, true) => source
             .as_ref()
-            .map(|source| period.event_url(mode.path(), source)),
+            .map(|source| query.occurrence_url(period.event_url(mode.path(), source))),
         (_, false) => None,
     }.map(|url| if in_dialog { format!("{url}&dialog=true") } else { url });
     let delete_url = match (mode, &source, can_save) {
         (FormMode::Edit, Some(source), true) => {
-            Some(period.event_url(FormMode::Delete.path(), source))
+            Some(query.occurrence_url(period.event_url(FormMode::Delete.path(), source)))
         }
         _ => None,
     };
     let completion = if matches!(mode, FormMode::Edit) && can_save {
         source.as_ref().and_then(|source| {
-            let done = state.store.read_event(source).ok()?.done_on?;
-            Some((done, period.event_url("/calendar/reopen", source)))
+            let event = state.store.read_event(source).ok()?;
+            let date = query.occurrence.unwrap_or(event.date);
+            let done = event.completion(date)?;
+            Some((done, query.occurrence_url(period.event_url("/calendar/reopen", source))))
         })
     } else {
         None
@@ -450,6 +484,7 @@ fn form_page(
         in_dialog,
         error: message,
         completion,
+        occurrence: query.occurrence,
     };
     let response = if in_dialog {
         render(&EventDialog { editor })
@@ -523,7 +558,7 @@ fn save(state: &AppState, query: &CalendarQuery, mode: FormMode, form: EventForm
             if query.dashboard && matches!(mode, FormMode::New) {
                 return Redirect::to(&format!("/?date={date}#cal")).into_response();
             }
-            Redirect::to(&query.period(state.clock.today()).at(date).url("/calendar"))
+            Redirect::to(&query.period(state.clock.today()).at(query.occurrence.unwrap_or(date)).url("/calendar"))
                 .into_response()
         }
         Err(error) => form_page(state, query, mode, form, Some(error)),
@@ -548,7 +583,7 @@ pub async fn update(
 
 pub async fn complete(State(state): State<AppState>, Query(query): Query<CalendarQuery>) -> Response {
     let result = query.source().and_then(|source| {
-        state.store.set_event_completion(&source, Some(state.clock.today()))
+        state.store.set_event_completion(&source, query.occurrence, Some(state.clock.today()))
     });
     match result {
         Ok(()) => {
@@ -560,7 +595,7 @@ pub async fn complete(State(state): State<AppState>, Query(query): Query<Calenda
 }
 
 pub async fn reopen(State(state): State<AppState>, Query(query): Query<CalendarQuery>) -> Response {
-    match query.source().and_then(|source| state.store.set_event_completion(&source, None)) {
+    match query.source().and_then(|source| state.store.set_event_completion(&source, query.occurrence, None)) {
         Ok(()) => {
             state.notify_changed();
             Redirect::to(&query.period(state.clock.today()).url("/calendar")).into_response()

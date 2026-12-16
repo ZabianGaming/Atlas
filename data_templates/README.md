@@ -186,11 +186,20 @@ One event per line, any other lines (headings, notes) are ignored:
 ```
 
 - Date `YYYY-MM-DD`, optional 24h time `HH:MM`, then `| title`, then optional `| key: value` fields
-  (`location`, `remind: Nd`, `done: YYYY-MM-DD`).
+  (`location`, `remind: Nd`, `done: YYYY-MM-DD`, `end time: HH:MM`).
 - Checking off an event in Dashboard Due Soon writes its completion date to
   `done` and hides its reminder. The event stays on Calendar. Reopen the
   reminder from the event’s edit page or remove the `done` field directly.
 - The Calendar page has month and week views and lets you add, edit, or delete events. Changing an
   event's year moves it to the destination year file.
+- The Recurrence dialog is shared with Recurring tasks. Calendar series use an optional
+  `recurrence: repeat {…}` rule on one line in the start year. Recurring tasks put the
+  same rule in their `schedule` field. Existing task schedules and one-time calendar
+  events remain valid.
+- Rules can end by date, after a number of occurrences, or run indefinitely. Calendar
+  views and INDEX.md calculate occurrences for their displayed dates. Calendar reminder
+  check-offs are recorded per occurrence on the series line as
+  `completed occurrences: YYYY-MM-DD=YYYY-MM-DD` (occurrence date=check-off date).
+- Monthly or yearly rules that use a specific day fall on the last day of shorter months.
 - Quick Add: `event: fri 3pm Peds checkup`, `event: 12/3 9:30 Dentist`, `event: tomorrow Call HR`,
   `event: dec 24 Dinner` (also `appt:`). Events show as blue dots on the dashboard calendar.

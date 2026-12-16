@@ -97,13 +97,14 @@ pub fn render_index(snap: &Snapshot, today: NaiveDate) -> String {
         let _ = writeln!(out, "- lists/{}.md — {}: {} open, {} done{extra}", l.id, l.title, l.open().count(), l.done_count());
     }
     let in_30 = today.checked_add_days(Days::new(30)).unwrap_or(today);
-    let soon: Vec<_> = snap.events.iter().filter(|entry| entry.event.date >= today && entry.event.date <= in_30).collect();
+    let soon = crate::store::calendar_between(&snap.events, today, in_30);
     let _ = writeln!(out, "## Events next 30 days ({})", soon.len());
-    for entry in soon {
+    for occurrence in soon {
+        let entry = occurrence.entry;
         let e = &entry.event;
         let time = e.time.map(|t| format!(" {}", t.format("%H:%M"))).unwrap_or_default();
-        let done = e.done_on.map(|date| format!(" (done {date})")).unwrap_or_default();
-        let _ = writeln!(out, "- calendar/{} — {}{time} {}{done}", entry.source.file, e.date, e.title);
+        let done = e.completion(occurrence.date).map(|date| format!(" (done {date})")).unwrap_or_default();
+        let _ = writeln!(out, "- calendar/{} — {}{time} {}{done}", entry.source.file, occurrence.date, e.title);
     }
     let _ = writeln!(out, "## Notes ({})", snap.notes.len());
     let _ = writeln!(out, "Note attachment files are stored in attachments/.");

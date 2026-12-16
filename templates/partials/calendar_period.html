@@ -63,7 +63,7 @@
           <ul class="calendar-event-list">
             {% for event in day.events %}
             <li><a class="calendar-month-event" href="{{ event.href }}" title="{{ event.time }} · {{ event.title }}">
-              <span class="calendar-event-time">{{ event.time }}</span><span class="calendar-event-name">{{ event.title }}</span>
+              <span class="calendar-event-time">{{ event.start_time }}</span><span class="calendar-event-name">{{ event.title }}</span>
             </a></li>
             {% endfor %}
           </ul>

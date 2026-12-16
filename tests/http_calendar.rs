@@ -33,6 +33,74 @@ fn link(html: &str, prefix: &str, query_part: &str) -> String {
         .replace("&amp;", "&")
 }
 
+const FRIDAY_SERIES: &str = "title=Friday+Reminder&date=2026-11-27&time=09%3A00&end_time=09%3A30&repeat_mode=rule&repeat_frequency=weekly&repeat_interval=1&repeat_days=16&repeat_end=never";
+
+#[tokio::test]
+async fn calendar_series_projects_across_years_and_checks_off_one_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state(dir.path());
+    let response = post_form(&state, "/calendar/new?dialog=true", FRIDAY_SERIES).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let path = "calendar/2026.md";
+    let original = read(dir.path(), path);
+    assert_eq!(original.matches("Friday Reminder").count(), 1);
+    assert!(original.contains("recurrence: repeat ") && original.contains("end time: 09:30"));
+    let index = read(dir.path(), "INDEX.md");
+    assert!(index.contains("2026-12-04 09:00 Friday Reminder"));
+    assert!(!index.contains("2026-12-26 09:00 Friday Reminder"));
+
+    let dashboard = body_string(get(&state, "/").await).await;
+    let check = link(&dashboard, "/calendar/complete?", "occurrence=2026-11-27");
+    assert_eq!(post_form(&state, &check, "").await.status(), StatusCode::NO_CONTENT);
+    let checked = read(dir.path(), path);
+    assert!(checked.contains("completed occurrences: 2026-11-27=2026-11-25"));
+    assert_eq!(checked.matches("Friday Reminder").count(), 1);
+    let dashboard = body_string(get(&state, "/").await).await;
+    assert!(!dashboard.contains(&check));
+    let week = body_string(get(&state, "/calendar?view=week&date=2026-11-27").await).await;
+    let edit = link(&week, "/calendar/edit?", "occurrence=2026-11-27");
+    let page = body_string(get(&state, &edit).await).await;
+    let reopen = link(&page, "/calendar/reopen?", "occurrence=2026-11-27");
+    assert_eq!(post_form(&state, &reopen, "").await.status(), StatusCode::SEE_OTHER);
+    assert_eq!(read(dir.path(), path), original);
+
+    let future = body_string(get(&state, "/calendar?view=week&date=2099-01-02").await).await;
+    assert_eq!(future.matches("Friday Reminder").count(), 1);
+    assert!(future.contains("9:00 AM – 9:30 AM"));
+    assert!(!dir.path().join("calendar/2099.md").exists());
+    let edit = link(&future, "/calendar/edit?", "occurrence=2099-");
+    let page = body_string(get(&state, &edit).await).await;
+    assert!(page.contains("Series start") && page.contains("value=\"2026-11-27\""));
+    let delete = link(&page, "/calendar/delete?", "occurrence=2099-");
+    let confirmation = body_string(get(&state, &delete).await).await;
+    assert!(confirmation.contains("including all its occurrences"));
+    assert_eq!(post_form(&state, &delete, "").await.status(), StatusCode::SEE_OTHER);
+    assert!(!read(dir.path(), path).contains("Friday Reminder"));
+}
+
+#[tokio::test]
+async fn calendar_recurrence_validates_and_editing_the_series_can_remove_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state(dir.path());
+    let invalid = FRIDAY_SERIES.replace("repeat_days=16", "repeat_days=0");
+    let result = post_form(&state, "/calendar/new", &invalid).await;
+    assert_eq!(result.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body_string(result).await.contains("Select at least one weekday."));
+    assert!(!dir.path().join("calendar/2026.md").exists());
+
+    let finite = FRIDAY_SERIES.replace("repeat_end=never", "repeat_end=on&repeat_until=2026-12-04");
+    assert_eq!(post_form(&state, "/calendar/new", &finite).await.status(), StatusCode::SEE_OTHER);
+    let month = body_string(get(&state, "/calendar?date=2026-12-04").await).await;
+    assert!(month.contains("occurrence=2026-12-04"));
+    assert!(!month.contains("occurrence=2026-12-11"));
+    let edit = link(&month, "/calendar/edit?", "occurrence=2026-12-04");
+    let one_time = "title=Friday+Reminder&date=2026-11-27&repeat_mode=none";
+    assert_eq!(post_form(&state, &edit, one_time).await.status(), StatusCode::SEE_OTHER);
+    let saved = read(dir.path(), "calendar/2026.md");
+    assert!(saved.contains("2026-11-27 | Friday Reminder"));
+    assert!(!saved.contains("recurrence:"));
+}
+
 #[tokio::test]
 async fn month_and_week_views_preserve_period_and_render_event_details() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "partials/recurrence.html" as recurrence %}
 {% block title %}{% if is_new %}New{% else %}Edit{% endif %} recurring · Atlas{% endblock %}
 {% block heading %}{% if is_new %}New recurring item{% else %}Edit {{ form.title }}{% endif %}{% endblock %}
 {% block subheading %}Saved as a plain Markdown file in data/recurring/.{% endblock %}
@@ -34,13 +35,10 @@
     </div>
 
     <div class="field{% if errors.schedule.is_some() %} has-error{% endif %}">
-      <label for="schedule">Schedule</label>
-      <input id="schedule" name="schedule" value="{{ form.schedule }}" required class="mono" placeholder="monthly 1">
+      <input type="hidden" name="schedule" value="{{ form.schedule }}">
+      {% let rule = form.recurrence %}
+      {% call recurrence::editor(rule, rule.summary("", form.schedule), false) %}
       {% if let Some(e) = errors.schedule %}<div class="err">{{ e }}</div>{% endif %}
-      <div class="help">
-        <code>monthly 10</code> · <code>weekly mon</code> · <code>yearly 04-15</code> ·
-        <code>every 6 months from 2026-12-01</code> · <code>every 2 weeks from 2026-11-02</code> · <code>once 2026-12-24</code>
-      </div>
     </div>
 
     <div class="field-row">

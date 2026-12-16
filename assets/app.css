@@ -306,6 +306,7 @@ button.icon:hover, .btn.icon:hover { background: var(--surface-3); border-color:
 .calendar-agenda-heading time[aria-current="date"] { color: var(--accent); }
 .calendar-agenda-event { display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 6px 8px; border-radius: 7px; color: var(--text); }
 .calendar-agenda-event:hover { background: var(--surface-2); }
+.calendar-agenda-event .calendar-event-time { white-space: normal; }
 .calendar-event-location { display: block; color: var(--muted); font-size: 12.5px; }
 .calendar-agenda-event strong, .calendar-event-location { overflow-wrap: anywhere; }
 .calendar-no-events { padding: 6px 8px; margin: 0; }
@@ -314,7 +315,6 @@ button.icon:hover, .btn.icon:hover { background: var(--surface-3); border-color:
 .calendar-editor .help { color: var(--muted); }
 .calendar-editor .form-actions { flex-wrap: wrap; align-items: center; }
 .calendar-editor .calendar-completion { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
-.calendar-editor .calendar-form-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .atlas-dialog {
   width: min(100% - 24px, 540px); max-height: calc(100dvh - 24px);
   border: 0; padding: 0; border-radius: var(--radius);
@@ -329,11 +329,32 @@ html:has(.atlas-dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .event-dialog [disabled] { opacity: .55; cursor: wait; }
 .calendar-form-error { margin: 0 0 14px; color: var(--red); }
 .calendar-delete { margin-left: auto; }
+.recurrence-control { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.recurrence-dialog { padding: 16px; border: 1px solid var(--border); }
+.recurrence-dialog h2 { margin: 0 0 14px; font-size: 19px; }
+.recurrence-fields { display: grid; gap: 12px; padding: 0; margin: 0; border: 0; min-width: 0; }
+.recurrence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.recurrence-dialog [hidden] { display: none; }
+.recurrence-wide { grid-column: 1 / -1; }
+.recurrence-pattern { padding-block: 12px; border-block: 1px solid var(--border); }
+.recurrence-inline { display: flex; align-items: center; gap: 8px; }
+.recurrence-inline input { min-width: 0; }
+.recurrence-label, .recurrence-dialog .help, .recurrence-error { margin: 0; }
+.recurrence-error { color: var(--red); }
+.recurrence-label { margin-bottom: 6px; }
+.recurrence-weekdays { display: flex; gap: 6px; flex-wrap: wrap; }
+.recurrence-weekdays label {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 7px;
+  border: 1px solid var(--border); border-radius: 6px;
+}
+.recurrence-weekdays input { margin: 0; accent-color: var(--accent); }
+.recurrence-weekdays label:has(:checked) { border-color: var(--accent); }
+.recurrence-dialog .form-actions { justify-content: flex-end; }
 @media (max-width: 560px) {
   .calendar-agenda-day { grid-template-columns: 1fr; gap: 3px; }
 }
 @media (max-width: 380px) {
-  .event-dialog .calendar-form-row { grid-template-columns: minmax(0, 1fr); }
+  .form .calendar-form-row, .recurrence-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---------- Seasonal + glance ---------- */

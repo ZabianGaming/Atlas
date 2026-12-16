@@ -1,3 +1,4 @@
+{% import "partials/recurrence.html" as recurrence %}
 {% if let Some(message) = editor.error %}<p class="calendar-form-error" role="alert" tabindex="-1">{{ message }}</p>{% endif %}
 <form class="form" method="post"{% if let Some(url) = editor.action %} action="{{ url }}"{% endif %}>
   <div class="field">
@@ -6,15 +7,23 @@
   </div>
   <div class="field-row calendar-form-row">
     <div class="field">
-      <label for="event-date">Date</label>
+      <label for="event-date">{% if editor.form.recurrence.repeat_mode == "rule" %}Series start{% else %}Date{% endif %}</label>
       <input id="event-date" name="date" type="date" value="{{ editor.form.date }}" max="9999-12-31" required>
     </div>
     <div class="field">
-      <label for="event-time">Time</label>
+      <label for="event-time">Start time</label>
       <input id="event-time" name="time" type="time" value="{{ editor.form.time }}" aria-describedby="event-time-help">
       <div id="event-time-help" class="help">Leave blank for an all-day event.</div>
     </div>
+    <div class="field">
+      <label for="event-end-time">End time (optional)</label>
+      <input id="event-end-time" name="end_time" type="time" value="{{ editor.form.end_time }}">
+    </div>
   </div>
+  {% if editor.action.is_some() %}
+    {% let rule = editor.form.recurrence %}
+    {% call recurrence::editor(rule, rule.summary(editor.form.date, ""), true) %}
+  {% endif %}
   <div class="field">
     <label for="event-location">Location (optional)</label>
     <input id="event-location" name="location" value="{{ editor.form.location }}">
@@ -31,6 +40,6 @@
     {% else %}
     <a class="btn" href="{{ editor.back_url }}">Back to calendar</a>
     {% endif %}
-    {% if let Some(url) = editor.delete_url %}<a class="btn danger calendar-delete" href="{{ url }}">Delete event</a>{% endif %}
+    {% if let Some(url) = editor.delete_url %}<a class="btn danger calendar-delete" href="{{ url }}">{% if editor.form.recurrence.repeat_mode == "rule" %}Delete series{% else %}Delete event{% endif %}</a>{% endif %}
   </div>
 </form>

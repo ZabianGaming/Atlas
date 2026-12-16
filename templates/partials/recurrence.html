@@ -1,0 +1,115 @@
+{% macro editor(rule, summary, calendar) %}
+<div class="recurrence-control" data-recurrence data-calendar="{% if calendar %}true{% else %}false{% endif %}">
+  <button type="button" class="btn" data-repeat-open aria-haspopup="dialog">Recurrence…</button>
+  <span class="help" data-repeat-summary>{{ summary }}</span>
+  <input type="hidden" name="repeat_mode" value="{{ rule.repeat_mode }}">
+  <input type="hidden" name="repeat_frequency" value="{{ rule.repeat_frequency }}">
+  <input type="hidden" name="repeat_start" value="{{ rule.repeat_start }}">
+  <input type="hidden" name="repeat_interval" value="{{ rule.repeat_interval }}">
+  <input type="hidden" name="repeat_days" value="{{ rule.repeat_days }}">
+  <input type="hidden" name="repeat_month" value="{{ rule.repeat_month }}">
+  <input type="hidden" name="repeat_month_style" value="{{ rule.repeat_month_style }}">
+  <input type="hidden" name="repeat_month_day" value="{{ rule.repeat_month_day }}">
+  <input type="hidden" name="repeat_ordinal" value="{{ rule.repeat_ordinal }}">
+  <input type="hidden" name="repeat_weekday" value="{{ rule.repeat_weekday }}">
+  <input type="hidden" name="repeat_end" value="{{ rule.repeat_end }}">
+  <input type="hidden" name="repeat_until" value="{{ rule.repeat_until }}">
+  <input type="hidden" name="repeat_count" value="{{ rule.repeat_count }}">
+  <dialog class="atlas-dialog recurrence-dialog" aria-labelledby="recurrence-heading">
+    <h2 id="recurrence-heading">Recurrence</h2>
+    <fieldset class="recurrence-fields" disabled>
+      <div class="recurrence-grid">
+        <label class="field">Start date
+          <input type="date" data-repeat-value="start" min="0001-01-01" max="9999-12-31" required>
+        </label>
+        <label class="field">Repeat
+          <select data-repeat-value="frequency">
+            {% if calendar %}<option value="none">Does not repeat</option>{% else %}<option value="once">Once</option>{% endif %}
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+            <option value="yearly">Yearly</option>
+          </select>
+        </label>
+        {% if calendar %}
+        <label class="field">Start time <input type="time" data-event-field="time"></label>
+        <label class="field">End time <input type="time" data-event-field="end_time"></label>
+        <p class="help recurrence-wide" data-repeat-duration>Leave times blank for an all-day event.</p>
+        {% endif %}
+      </div>
+      <div class="recurrence-pattern recurrence-grid" data-repeat-group="pattern">
+        <label class="field">Repeat every
+          <div class="recurrence-inline">
+            <input type="number" data-repeat-value="interval" min="1" max="4294967295" required aria-label="Repeat interval">
+            <span data-repeat-unit></span>
+          </div>
+        </label>
+        <label class="field" data-repeat-group="month">Month
+          <select data-repeat-value="month">
+            <option value="1">January</option><option value="2">February</option><option value="3">March</option>
+            <option value="4">April</option><option value="5">May</option><option value="6">June</option>
+            <option value="7">July</option><option value="8">August</option><option value="9">September</option>
+            <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+          </select>
+        </label>
+        <div class="recurrence-wide" data-repeat-group="weekly">
+          <p id="recurrence-weekdays" class="recurrence-label">Repeat on</p>
+          <div class="recurrence-weekdays" role="group" aria-labelledby="recurrence-weekdays">
+            <label><input type="checkbox" data-weekday="1">Mon</label>
+            <label><input type="checkbox" data-weekday="2">Tue</label>
+            <label><input type="checkbox" data-weekday="4">Wed</label>
+            <label><input type="checkbox" data-weekday="8">Thu</label>
+            <label><input type="checkbox" data-weekday="16">Fri</label>
+            <label><input type="checkbox" data-weekday="32">Sat</label>
+            <label><input type="checkbox" data-weekday="64">Sun</label>
+          </div>
+        </div>
+        <label class="field" data-repeat-group="month-style">Repeat on
+          <select data-repeat-value="month_style">
+            <option value="day">Day of the month</option>
+            <option value="weekday">Weekday of the month</option>
+          </select>
+        </label>
+        <label class="field" data-repeat-group="month-day">Day of the month
+          <input type="number" data-repeat-value="month_day" min="1" max="31" required>
+        </label>
+        <div class="recurrence-grid recurrence-wide" data-repeat-group="ordinal">
+          <label class="field">Week
+            <select data-repeat-value="ordinal">
+              <option value="1">First</option><option value="2">Second</option><option value="3">Third</option>
+              <option value="4">Fourth</option><option value="5">Last</option>
+            </select>
+          </label>
+          <label class="field">Weekday
+            <select data-repeat-value="weekday">
+              <option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option>
+              <option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option>
+              <option value="6">Sunday</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="recurrence-grid" data-repeat-group="range">
+        <label class="field">Ends
+          <select data-repeat-value="end">
+            <option value="never">No end date</option>
+            <option value="on">On a date</option>
+            <option value="after">After a number of occurrences</option>
+          </select>
+        </label>
+        <label class="field" data-repeat-group="until">End date
+          <input type="date" data-repeat-value="until" min="0001-01-01" max="9999-12-31" required>
+        </label>
+        <label class="field" data-repeat-group="count">Occurrences
+          <input type="number" data-repeat-value="count" min="1" max="4294967295" required>
+        </label>
+      </div>
+      <p class="err recurrence-error" data-repeat-error role="alert" hidden></p>
+      <div class="form-actions">
+        <button type="button" class="primary" data-repeat-apply>Apply</button>
+        <button type="button" data-repeat-cancel>Cancel</button>
+      </div>
+    </fieldset>
+  </dialog>
+</div>
+{% endmacro %}

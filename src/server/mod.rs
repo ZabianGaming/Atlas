@@ -9,6 +9,7 @@ pub mod guard;
 pub mod listviews;
 pub mod notes_page;
 pub mod panels;
+mod recurrence;
 pub mod recurring;
 pub mod views;
 pub mod watch;

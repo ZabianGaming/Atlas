@@ -28,6 +28,39 @@ pub struct CalendarEntry {
     pub event: Event,
 }
 
+#[derive(Clone, Copy)]
+pub struct Occurrence<'a> {
+    pub entry: &'a CalendarEntry,
+    pub date: NaiveDate,
+}
+
+pub fn calendar_between(entries: &[CalendarEntry], start: NaiveDate, end: NaiveDate) -> Vec<Occurrence<'_>> {
+    let mut result = Vec::new();
+    for entry in entries {
+        if let Some(rule) = &entry.event.repeat {
+            result.extend(rule.between(start, end).map(|date| Occurrence { entry, date }));
+        } else if (start..=end).contains(&entry.event.date) {
+            result.push(Occurrence { entry, date: entry.event.date });
+        }
+    }
+    result.sort_by_key(|occurrence| (occurrence.date, occurrence.entry.event.time));
+    result
+}
+
+impl CalendarEntry {
+    pub fn upcoming_reminder(&self, today: NaiveDate, include_completed: bool) -> Option<Occurrence<'_>> {
+        let end = self.event.reminder_end(today);
+        let pending = |date| include_completed || self.event.completion(date).is_none();
+        let date = if let Some(rule) = &self.event.repeat {
+            rule.between(today, end).find(|date| pending(*date))?
+        } else {
+            let date = self.event.date;
+            ((today..=end).contains(&date) && pending(date)).then_some(date)?
+        };
+        Some(Occurrence { entry: self, date })
+    }
+}
+
 impl Store {
     pub fn load_calendar(&self) -> (Vec<CalendarEntry>, Vec<LoadError>) {
         let _guard = self
@@ -99,7 +132,16 @@ impl Store {
             .unwrap_or_else(PoisonError::into_inner);
         let (path, text, old) = self.read_event_source(source)?;
         let mut event = event.clone();
-        event.done_on = old.done_on;
+        if let Some(rule) = &event.repeat {
+            event.occurrence_completions = old.occurrence_completions.clone();
+            if let Some(done) = old.done_on.filter(|_| rule.contains(old.date)) {
+                event.occurrence_completions.entry(old.date).or_insert(done);
+            }
+            event.done_on = None;
+        } else {
+            event.done_on = old.completion(event.date).or(old.done_on);
+            event.occurrence_completions = Default::default();
+        }
         if old == event {
             return Ok(());
         }
@@ -124,10 +166,23 @@ impl Store {
         move_event(&path, &text, &remaining, &destination, &event, &replacement)
     }
 
-    pub fn set_event_completion(&self, source: &EventRef, done_on: Option<NaiveDate>) -> Result<(), StoreError> {
+    pub fn set_event_completion(&self, source: &EventRef, occurrence: Option<NaiveDate>, done_on: Option<NaiveDate>) -> Result<(), StoreError> {
         let _guard = self.calendar_lock.write().unwrap_or_else(PoisonError::into_inner);
         let (path, text, event) = self.read_event_source(source)?;
-        if event.done_on.is_some() != done_on.is_some() {
+        if let Some(rule) = &event.repeat {
+            let date = occurrence.filter(|date| rule.contains(*date)).ok_or(StoreError::NotFound)?;
+            let mut updated = event.clone();
+            if let Some(done) = done_on {
+                updated.occurrence_completions.entry(date).or_insert(done);
+            } else {
+                updated.occurrence_completions.remove(&date);
+            }
+            if updated != event {
+                let raw = raw_event_line(&text, source.line).ok_or(StoreError::Conflict)?;
+                let line = format_event_line(&updated, Some((&event, raw)));
+                write_atomic(&path, &replace_event_line(&text, source.line, Some(&line)))?;
+            }
+        } else if event.done_on.is_some() != done_on.is_some() {
             let raw = raw_event_line(&text, source.line).ok_or(StoreError::Conflict)?;
             let replacement = event_completion_line(raw, done_on);
             write_atomic(&path, &replace_event_line(&text, source.line, Some(&replacement)))?;
@@ -165,6 +220,15 @@ impl Store {
 }
 
 fn validate(event: &Event) -> Result<(), StoreError> {
+    if let Some(rule) = &event.repeat {
+        rule.validate().map_err(|error| StoreError::Invalid(error.to_string()))?;
+        if rule.start != event.date {
+            return Err(StoreError::Invalid("The recurrence start must match the event date.".into()));
+        }
+    }
+    if event.end_time.is_some_and(|end| event.time.is_none_or(|start| end <= start)) {
+        return Err(StoreError::Invalid("End time must be after the start time on the same day.".into()));
+    }
     if event.title.trim().is_empty() {
         return Err(StoreError::Invalid("Enter an event title.".into()));
     }

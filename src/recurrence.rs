@@ -9,6 +9,9 @@ use std::str::FromStr;
 
 use chrono::{Datelike, Days, Months, NaiveDate, Weekday};
 
+mod series;
+pub use series::{day_bit, End, MonthDay, Pattern, Series, WEEKDAYS};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unit {
     Days,
@@ -18,6 +21,7 @@ pub enum Unit {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Schedule {
+    Repeat(Series),
     Monthly { day: u32 },
     Weekly { weekday: Weekday },
     Yearly { month: u32, day: u32 },
@@ -64,6 +68,9 @@ impl FromStr for Schedule {
     type Err = ScheduleError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
+        if s.trim().starts_with("repeat ") {
+            return Ok(Self::Repeat(s.parse()?));
+        }
         let lower = s.trim().to_ascii_lowercase();
         let w: Vec<&str> = lower.split_whitespace().collect();
         match w.as_slice() {
@@ -122,6 +129,7 @@ impl Schedule {
     /// The first occurrence on or after `d`, or `None` if there is none.
     pub fn next_on_or_after(&self, d: NaiveDate) -> Option<NaiveDate> {
         match *self {
+            Schedule::Repeat(ref series) => series.next_on_or_after(d),
             Schedule::Monthly { day } => {
                 let this = clamped(d.year(), d.month(), day);
                 if this >= d {
@@ -173,6 +181,14 @@ impl Schedule {
     /// when the item doesn't set `lead` itself.
     pub fn default_lead(&self) -> u32 {
         match *self {
+            Schedule::Repeat(ref series) => match series.pattern {
+                Pattern::Daily if series.interval <= 7 => 2,
+                Pattern::Daily => 7,
+                Pattern::Weekly { .. } if series.interval == 1 => 2,
+                Pattern::Monthly { .. } if series.interval == 1 => 7,
+                Pattern::Weekly { .. } => 7,
+                Pattern::Monthly { .. } | Pattern::Yearly { .. } => 14,
+            },
             Schedule::Monthly { .. } | Schedule::Once { .. } => 7,
             Schedule::Weekly { .. } => 2,
             Schedule::Yearly { .. } => 14,

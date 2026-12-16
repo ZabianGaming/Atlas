@@ -13,7 +13,7 @@ use crate::model::{Kind, LoadError, NewRecurring, RecurringItem, Snapshot};
 use crate::recurrence::Schedule;
 
 mod calendar;
-pub use calendar::{CalendarEntry, EventRef};
+pub use calendar::{calendar_between, CalendarEntry, EventRef, Occurrence};
 
 const README: &str = include_str!("../data_templates/README.md");
 const SEED: &[(&str, &str)] = &[
