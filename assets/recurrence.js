@@ -22,7 +22,7 @@
     const monthBased = frequency === "monthly" || frequency === "yearly";
     const ordinal = value(widget, "month_style") === "weekday";
     const end = value(widget, "end");
-    changeGroup(widget, "pattern", repeats);
+    changeGroup(widget, "pattern", calendar(widget) ? frequency === "weekly" || monthBased : repeats);
     changeGroup(widget, "weekly", frequency === "weekly");
     changeGroup(widget, "month", frequency === "yearly");
     changeGroup(widget, "month-style", monthBased);

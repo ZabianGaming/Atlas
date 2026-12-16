@@ -352,6 +352,11 @@ html:has(.atlas-dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .recurrence-inline-fields {
   padding: 12px; border: 1px solid var(--border); border-radius: var(--radius);
 }
+.recurrence-compact-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
+.recurrence-compact-field { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.recurrence-compact-field select { min-width: 0; }
+.recurrence-compact-field select[data-repeat-value="frequency"] { width: 7.25rem; }
+.recurrence-compact-field input[data-repeat-value="interval"] { width: 4.25rem; }
 .recurrence-wide { grid-column: 1 / -1; }
 .recurrence-pattern { padding-block: 12px; border-block: 1px solid var(--border); }
 .recurrence-inline { display: flex; align-items: center; gap: 8px; }
@@ -369,6 +374,10 @@ html:has(.atlas-dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .recurrence-dialog .form-actions { justify-content: flex-end; }
 @media (max-width: 560px) {
   .calendar-agenda-day { grid-template-columns: 1fr; gap: 3px; }
+  .recurrence-cadence { column-gap: 10px; }
+  .recurrence-cadence .recurrence-compact-field { display: grid; gap: 4px; }
+  .recurrence-cadence select[data-repeat-value="frequency"] { width: 6.5rem; }
+  .recurrence-cadence input[data-repeat-value="interval"] { width: 3.75rem; }
 }
 @media (max-width: 380px) {
   .form .calendar-form-row, .recurrence-grid { grid-template-columns: minmax(0, 1fr); }

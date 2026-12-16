@@ -1,3 +1,13 @@
+{% macro interval(calendar) %}
+<label class="{% if calendar %}recurrence-compact-field{% else %}field{% endif %}">
+  <span>Repeat every</span>
+  <span class="recurrence-inline">
+    <input type="number" data-repeat-value="interval" min="1" max="4294967295" required aria-label="Repeat interval">
+    <span data-repeat-unit></span>
+  </span>
+</label>
+{% endmacro %}
+
 {% macro editor(rule, summary, calendar) %}
 <div class="recurrence-control" data-recurrence data-calendar="{% if calendar %}true{% else %}false{% endif %}">
   {% if calendar %}
@@ -29,13 +39,13 @@
     <h2 id="recurrence-heading">Recurrence</h2>
     <fieldset class="recurrence-fields" disabled>
   {% endif %}
-      <div class="recurrence-grid">
+      <div class="{% if calendar %}recurrence-compact-row recurrence-cadence{% else %}recurrence-grid{% endif %}">
         {% if !calendar %}
         <label class="field">Start date
           <input type="date" data-repeat-value="start" min="0001-01-01" max="9999-12-31" required>
         </label>
         {% endif %}
-        <label class="field">Repeat
+        <label class="{% if calendar %}recurrence-compact-field{% else %}field{% endif %}"><span>Repeat</span>
           <select data-repeat-value="frequency">
             {% if !calendar %}<option value="once">Once</option>{% endif %}
             <option value="daily">Daily</option>
@@ -44,14 +54,10 @@
             <option value="yearly">Yearly</option>
           </select>
         </label>
+        {% if calendar %}{% call interval(true) %}{% endif %}
       </div>
       <div class="recurrence-pattern recurrence-grid" data-repeat-group="pattern">
-        <label class="field">Repeat every
-          <div class="recurrence-inline">
-            <input type="number" data-repeat-value="interval" min="1" max="4294967295" required aria-label="Repeat interval">
-            <span data-repeat-unit></span>
-          </div>
-        </label>
+        {% if !calendar %}{% call interval(false) %}{% endif %}
         <label class="field" data-repeat-group="month">Month
           <select data-repeat-value="month">
             <option value="1">January</option><option value="2">February</option><option value="3">March</option>
@@ -97,12 +103,12 @@
           </label>
         </div>
       </div>
-      <div class="recurrence-grid" data-repeat-group="range">
-        <label class="field">Ends
+      <div class="{% if calendar %}recurrence-compact-row{% else %}recurrence-grid{% endif %}" data-repeat-group="range">
+        <label class="{% if calendar %}recurrence-compact-field{% else %}field{% endif %}"><span>{% if calendar %}Ends:{% else %}Ends{% endif %}</span>
           <select data-repeat-value="end">
             <option value="never">No end date</option>
             <option value="on">On a date</option>
-            <option value="after">After a number of occurrences</option>
+            <option value="after">{% if calendar %}After occurrences{% else %}After a number of occurrences{% endif %}</option>
           </select>
         </label>
         <label class="field" data-repeat-group="until">End date
