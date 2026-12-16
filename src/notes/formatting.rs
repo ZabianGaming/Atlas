@@ -48,6 +48,16 @@ fn opening(raw: &str) -> Option<(&'static str, String)> {
                 return Some(("span", raw.into()));
             }
         }
+        if let (Some(style), "free-wrap" | "free-wrap note-photo-wrap-left") = (width, placement) {
+            let (width, offsets) = style.split_once(";--note-photo-x:")?;
+            let (x, rest) = offsets.split_once(";--note-photo-y:")?;
+            let (y, ratio) = rest.split_once(";--note-photo-ratio:")?;
+            if bounded_unit(width, "px", 24..=1200) && valid_photo_offset(x) && valid_photo_offset(y)
+                && ratio.parse::<u32>().is_ok_and(|ratio| (1..=1_000_000).contains(&ratio))
+            {
+                return Some(("span", raw.into()));
+            }
+        }
     }
     let style = raw.strip_prefix("<span style=\"")?.strip_suffix("\">")?;
     let mut safe = Vec::new();

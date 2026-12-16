@@ -20,6 +20,7 @@
   const photoPreview = document.getElementById("note-photo-drop-preview");
   const attachmentEndpoint = "/notes/attachments";
   const attachmentPrefix = attachmentEndpoint + "/";
+  const photoWrapperSelector = ".note-photo-inline,.note-photo-wrap,.note-photo-margin,.note-photo-free,.note-photo-free-wrap";
   const maxAttachmentSize = 25 * 1024 * 1024;
   const textTab = "\u2003";
   const converter = new TurndownService({
@@ -102,16 +103,18 @@
   });
 
   converter.addRule("photoPlacement", {
-    filter: node => node.matches("span:is(.note-photo-inline,.note-photo-wrap,.note-photo-margin,.note-photo-free)") && !!node.querySelector(":scope > img"),
+    filter: node => node.matches(photoWrapperSelector) && !!node.querySelector(":scope > img"),
     replacement: (content, node) => {
       const width = node.style.getPropertyValue("--note-photo-width");
       const mode = photoMode(node);
       let dimensions = /^\d+px$/.test(width) ? "--note-photo-width:" + width : "";
-      if (mode === "free") {
+      if (isFreePhoto(node)) {
         dimensions += ";--note-photo-x:" + photoOffset(node, "x") + "px;--note-photo-y:" + photoOffset(node, "y") + "px";
       }
+      if (mode === "free-wrap") dimensions += ";--note-photo-ratio:" + node.style.getPropertyValue("--note-photo-ratio");
       const style = dimensions ? ' style="' + dimensions + '"' : "";
-      return '<span class="note-photo-' + mode + '"' + style + ">" + content + "</span>";
+      const side = mode === "free-wrap" && node.classList.contains("note-photo-wrap-left") ? " note-photo-wrap-left" : "";
+      return '<span class="note-photo-' + mode + side + '"' + style + ">" + content + "</span>";
     }
   });
 
@@ -601,7 +604,7 @@
       const target = editor.contains(range.commonAncestorContainer) ? range : editorRange();
       const element = selectionElement(target.commonAncestorContainer);
       const photo = element?.matches("img") ? photoWrapper(element) ?? element
-        : element?.closest(".note-photo-free,.note-photo-wrap,.note-photo-margin,.note-photo-inline");
+        : element?.closest(photoWrapperSelector);
       const context = photo ?? insideLinkOrCode(target.commonAncestorContainer);
       if (context) {
         target.setStartAfter(context.closest("pre") ?? context);
@@ -746,14 +749,23 @@
   });
 
   function photoWrapper(image) {
-    return image.parentElement?.matches(".note-photo-inline,.note-photo-wrap,.note-photo-margin,.note-photo-free") ? image.parentElement : null;
+    return image.parentElement?.matches(photoWrapperSelector) ? image.parentElement : null;
   }
 
   function photoMode(wrapper) {
     if (wrapper?.classList.contains("note-photo-margin")) return "margin";
     if (wrapper?.classList.contains("note-photo-wrap")) return "wrap";
     if (wrapper?.classList.contains("note-photo-free")) return "free";
+    if (wrapper?.classList.contains("note-photo-free-wrap")) return "free-wrap";
     return "inline";
+  }
+
+  function isFreePhoto(wrapper) {
+    return wrapper?.matches(".note-photo-free,.note-photo-free-wrap");
+  }
+
+  function positionedPhoto(wrapper) {
+    return wrapper.classList.contains("note-photo-free-wrap") ? wrapper.querySelector(":scope > img") : wrapper;
   }
 
   function savedPhotoWidth(wrapper) {
@@ -782,7 +794,9 @@
     if (width) editor.style.setProperty("--note-photo-lane-request", width + "px");
     else editor.style.removeProperty("--note-photo-lane-request");
     const top = editor.getBoundingClientRect().top;
-    const bottom = Math.max(0, ...[...editor.querySelectorAll(".note-photo-free")].map(photo => photo.getBoundingClientRect().bottom - top + 8));
+    const bottom = Math.max(0, ...[...editor.querySelectorAll(".note-photo-free,.note-photo-free-wrap")]
+      .map(photo => positionedPhoto(photo)?.getBoundingClientRect().bottom ?? top)
+      .map(bottom => bottom - top + 8));
     if (bottom) editor.style.setProperty("--note-photo-extent", Math.ceil(bottom) + "px");
     else editor.style.removeProperty("--note-photo-extent");
   }
@@ -792,21 +806,28 @@
   }
 
   function positionFreePhoto(wrapper, left, top) {
-    const anchor = (wrapper.offsetParent ?? editor).getBoundingClientRect();
+    const photo = positionedPhoto(wrapper);
+    const anchor = (photo.offsetParent ?? editor).getBoundingClientRect();
     const bounds = editor.getBoundingClientRect();
-    const maxLeft = Math.max(bounds.left + 4, bounds.right - 4 - wrapper.getBoundingClientRect().width);
+    const width = photo.getBoundingClientRect().width;
+    const maxLeft = Math.max(bounds.left + 4, bounds.right - 4 - width);
+    const clampedLeft = Math.max(bounds.left + 4, Math.min(maxLeft, left));
     const offsets = {
-      x: Math.max(bounds.left + 4, Math.min(maxLeft, left)) - anchor.left,
+      x: clampedLeft - anchor.left,
       y: Math.max(bounds.top + 4, top) - anchor.top
     };
     for (const [axis, value] of Object.entries(offsets)) {
       wrapper.style.setProperty("--note-photo-" + axis, Math.round(Math.max(-100000, Math.min(100000, value))) + "px");
+    }
+    if (photoMode(wrapper) === "free-wrap") {
+      wrapper.classList.toggle("note-photo-wrap-left", clampedLeft + width / 2 < bounds.left + bounds.width / 2);
     }
   }
 
   function resetPhotoOffsets(wrapper) {
     wrapper.style.removeProperty("--note-photo-x");
     wrapper.style.removeProperty("--note-photo-y");
+    wrapper.style.removeProperty("--note-photo-ratio");
   }
 
   function anchorFreePhoto(wrapper, left, top) {
@@ -816,8 +837,23 @@
       if (paragraph.getBoundingClientRect().top > top + 1) break;
       anchor = paragraph;
     }
-    if (anchor && !anchor.contains(wrapper)) anchor.prepend(wrapper);
+    if (photoMode(wrapper) === "free-wrap") {
+      // Start the float before the anchor's text, even if the image was
+      // originally inserted partway through that paragraph.
+      (anchor ?? wrapper.parentElement).prepend(wrapper);
+    } else if (anchor && !anchor.contains(wrapper)) {
+      anchor.prepend(wrapper);
+    }
     positionFreePhoto(wrapper, left, top);
+  }
+
+  function moveFreePhoto(wrapper, left, top) {
+    const anchor = positionedPhoto(wrapper).offsetParent;
+    if (photoMode(wrapper) === "free-wrap" && anchor && top < anchor.getBoundingClientRect().top - 1) {
+      anchorFreePhoto(wrapper, left, top);
+    } else {
+      positionFreePhoto(wrapper, left, top);
+    }
   }
 
   function insertDroppedPhotos(photos, target, point) {
@@ -887,8 +923,16 @@
     const bounds = image.getBoundingClientRect();
     const wrapper = sizePhoto(image, savedPhotoWidth(previous) || bounds.width);
     wrapper.className = "note-photo-" + mode;
-    if (mode === "free") anchorFreePhoto(wrapper, bounds.left, bounds.top);
-    else resetPhotoOffsets(wrapper);
+    if (mode === "free-wrap") {
+      const ratio = image.naturalHeight / image.naturalWidth || bounds.height / bounds.width || 1;
+      wrapper.style.setProperty("--note-photo-ratio", Math.max(1, Math.min(1000000, Math.round(ratio * 1000))));
+    }
+    if (isFreePhoto(wrapper)) {
+      if (mode === "free") wrapper.style.removeProperty("--note-photo-ratio");
+      anchorFreePhoto(wrapper, bounds.left, bounds.top);
+    } else {
+      resetPhotoOffsets(wrapper);
+    }
     updatePhotoLayout();
     updatePhotoSelection();
     queueSave();
@@ -1047,14 +1091,14 @@
     const image = event.target.closest("img");
     if (!image || event.isComposing) return;
     const wrapper = photoWrapper(image);
-    if (photoMode(wrapper) === "free" && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) &&
+    if (isFreePhoto(wrapper) && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) &&
         !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
-      const bounds = wrapper.getBoundingClientRect();
+      const bounds = positionedPhoto(wrapper).getBoundingClientRect();
       const step = event.shiftKey ? 10 : 1;
       const dx = (Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft")) * step;
       const dy = (Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp")) * step;
-      positionFreePhoto(wrapper, bounds.left + dx, bounds.top + dy);
+      moveFreePhoto(wrapper, bounds.left + dx, bounds.top + dy);
       updatePhotoLayout();
       updatePhotoSelection();
       queueSave();
@@ -1077,31 +1121,40 @@
     const image = event.target.closest("img");
     if (!image || event.button !== 0 || event.ctrlKey || event.metaKey) return;
     const wrapper = photoWrapper(image);
-    if (photoMode(wrapper) !== "free") return;
+    if (!isFreePhoto(wrapper)) return;
     event.preventDefault();
     image.focus({ preventScroll: true });
-    const bounds = wrapper.getBoundingClientRect();
-    movingPhoto = { image, wrapper, left: event.clientX - bounds.left, top: event.clientY - bounds.top, x: event.clientX, y: event.clientY, moved: false };
-    image.setPointerCapture(event.pointerId);
+    const bounds = positionedPhoto(wrapper).getBoundingClientRect();
+    movingPhoto = { image, wrapper, pointerId: event.pointerId, left: event.clientX - bounds.left, top: event.clientY - bounds.top, x: event.clientX, y: event.clientY, moved: false };
   });
   editor.addEventListener("pointermove", event => {
-    if (!movingPhoto || event.target !== movingPhoto.image) return;
+    if (movingPhoto?.pointerId !== event.pointerId) return;
     const { wrapper, left, top, x, y, moved } = movingPhoto;
     if (!moved && Math.hypot(event.clientX - x, event.clientY - y) < 3) return;
-    if (!moved) clearTimeout(timer);
+    if (!moved) {
+      // Capture only after a drag starts. A click must still reach the
+      // photo, and the editor keeps capture if its paragraph moves.
+      editor.setPointerCapture(event.pointerId);
+      clearTimeout(timer);
+    }
     movingPhoto.moved = true;
     editor.setAttribute("data-moving-photo", "");
-    positionFreePhoto(wrapper, event.clientX - left, event.clientY - top);
+    moveFreePhoto(wrapper, event.clientX - left, event.clientY - top);
     updatePhotoLayout();
     updatePhotoSelection();
   });
+  function clearPhotoPress(event) {
+    if (movingPhoto?.pointerId === event.pointerId && !movingPhoto.moved) movingPhoto = undefined;
+  }
+  document.addEventListener("pointerup", clearPhotoPress);
+  document.addEventListener("pointercancel", clearPhotoPress);
   editor.addEventListener("lostpointercapture", event => {
-    if (!movingPhoto || event.target !== movingPhoto.image) return;
+    if (movingPhoto?.pointerId !== event.pointerId) return;
     const { image, wrapper, moved } = movingPhoto;
     movingPhoto = undefined;
     editor.removeAttribute("data-moving-photo");
     if (!moved) return;
-    const bounds = wrapper.getBoundingClientRect();
+    const bounds = positionedPhoto(wrapper).getBoundingClientRect();
     anchorFreePhoto(wrapper, bounds.left, bounds.top);
     image.focus({ preventScroll: true });
     updatePhotoLayout();
@@ -1112,7 +1165,7 @@
   editor.addEventListener("dragstart", event => {
     const image = event.target.closest("img");
     if (!image || !event.dataTransfer) return;
-    if (photoMode(photoWrapper(image)) === "free") {
+    if (isFreePhoto(photoWrapper(image))) {
       event.preventDefault();
       return;
     }
