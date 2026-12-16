@@ -39,8 +39,8 @@
     <button class="primary" type="submit">Save event</button>
     {% if editor.in_dialog %}<button type="button" data-event-dismiss>Cancel</button>{% else %}<a class="btn" href="{{ editor.back_url }}">Cancel</a>{% endif %}
     {% else %}
-    <a class="btn" href="{{ editor.back_url }}">Back to calendar</a>
+    {% if editor.in_dialog %}<button type="button" data-event-dismiss>Close</button>{% else %}<a class="btn" href="{{ editor.back_url }}">Back to calendar</a>{% endif %}
     {% endif %}
-    {% if let Some(url) = editor.delete_url %}<a class="btn danger calendar-delete" href="{{ url }}">{% if editor.form.recurrence.repeat_mode == "rule" %}Delete series{% else %}Delete event{% endif %}</a>{% endif %}
+    {% if let Some(url) = editor.delete_url %}<a class="btn danger calendar-delete" href="{{ url }}"{% if editor.in_dialog %} data-event-dialog="Delete event"{% endif %}>{% if editor.form.recurrence.repeat_mode == "rule" %}Delete series{% else %}Delete event{% endif %}</a>{% endif %}
   </div>
 </form>

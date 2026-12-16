@@ -315,6 +315,10 @@ button.icon:hover, .btn.icon:hover { background: var(--surface-3); border-color:
 .calendar-editor .help { color: var(--muted); }
 .calendar-editor .form-actions { flex-wrap: wrap; align-items: center; }
 .calendar-editor .calendar-completion { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.calendar-detail-title { margin: 0 0 12px; overflow-wrap: anywhere; }
+.calendar-details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 0 0 16px; }
+.calendar-details dt { color: var(--muted); }
+.calendar-details dd { margin: 0; overflow-wrap: anywhere; }
 .atlas-dialog {
   width: min(100% - 24px, 540px); max-height: calc(100dvh - 24px);
   border: 0; padding: 0; border-radius: var(--radius);

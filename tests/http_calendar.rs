@@ -37,6 +37,50 @@ fn link(html: &str, prefix: &str, query_part: &str) -> String {
         .replace("&amp;", "&")
 }
 
+async fn edit_link(state: &atlas::server::AppState, calendar: &str, query_part: &str) -> String {
+    let details = link(calendar, "/calendar/event?", query_part);
+    let details = body_string(get(state, &details).await).await;
+    link(&details, "/calendar/edit?", query_part)
+}
+
+#[tokio::test]
+async fn event_details_dialog_can_edit_and_delete_without_leaving_calendar() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = state(dir.path());
+    let file = "calendar/2026.md";
+    put(dir.path(), file, "- 2026-11-25 09:30 | Checkup | location: Main St | end time: 10:00\n");
+    let calendar = body_string(get(&state, "/calendar?view=week&date=2026-11-25").await).await;
+    assert!(calendar.contains("data-event-dialog=\"Event details\""));
+    assert!(!calendar.contains("/calendar/edit?"));
+    let details_url = link(&calendar, "/calendar/event?", "line=1");
+    let details = body_string(get(&state, &format!("{details_url}&dialog=true")).await).await;
+    for text in ["Checkup", "Wednesday, November 25, 2026", "9:30 AM – 10:00 AM", "Main St"] {
+        assert!(details.contains(text), "missing {text}");
+    }
+    assert!(!details.contains("<html") && !details.contains("<form"));
+    let edit = link(&details, "/calendar/edit?", "line=1");
+    let edit_url = format!("{edit}&dialog=true");
+    let editor = body_string(get(&state, &edit_url).await).await;
+    assert!(editor.contains("Save event") && !editor.contains("<html"));
+    let invalid = post_form(&state, &edit_url, "title=Updated+checkup&date=2026-02-30").await;
+    assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body_string(invalid).await.contains("value=\"Updated checkup\""));
+    let saved = post_form(&state, &edit_url, "title=Updated+checkup&date=2026-11-25").await;
+    assert_eq!(saved.status(), StatusCode::NO_CONTENT);
+    assert!(read(dir.path(), file).contains("Updated checkup"));
+    assert_eq!(get(&state, &details_url).await.status(), StatusCode::CONFLICT);
+
+    let calendar = body_string(get(&state, "/calendar?view=week&date=2026-11-25").await).await;
+    let edit = edit_link(&state, &calendar, "line=1").await;
+    let editor = body_string(get(&state, &format!("{edit}&dialog=true")).await).await;
+    let delete = link(&editor, "/calendar/delete?", "line=1");
+    let confirmation = body_string(get(&state, &format!("{delete}&dialog=true")).await).await;
+    assert!(confirmation.contains("Delete <strong>Updated checkup</strong>") && !confirmation.contains("<html"));
+    let action = link(&confirmation, "/calendar/delete?", "dialog=true");
+    assert_eq!(post_form(&state, &action, "").await.status(), StatusCode::NO_CONTENT);
+    assert!(!read(dir.path(), file).contains("Updated checkup"));
+}
+
 const FRIDAY_SERIES: &str = "title=Friday+Reminder&date=2026-11-27&time=09%3A00&end_time=09%3A30&repeat_mode=rule&repeat_frequency=weekly&repeat_interval=1&repeat_days=16&repeat_end=never";
 
 #[tokio::test]
@@ -62,7 +106,10 @@ async fn calendar_series_projects_across_years_and_checks_off_one_date() {
     let dashboard = body_string(get(&state, "/").await).await;
     assert!(!dashboard.contains(&check));
     let week = body_string(get(&state, "/calendar?view=week&date=2026-11-27").await).await;
-    let edit = link(&week, "/calendar/edit?", "occurrence=2026-11-27");
+    let details = link(&week, "/calendar/event?", "occurrence=2026-11-27");
+    let details = body_string(get(&state, &format!("{details}&dialog=true")).await).await;
+    assert!(details.contains("Every week on Fri") && details.contains("Checked off on 2026-11-25"));
+    let edit = edit_link(&state, &week, "occurrence=2026-11-27").await;
     let page = body_string(get(&state, &edit).await).await;
     let reopen = link(&page, "/calendar/reopen?", "occurrence=2026-11-27");
     assert_eq!(post_form(&state, &reopen, "").await.status(), StatusCode::SEE_OTHER);
@@ -72,7 +119,7 @@ async fn calendar_series_projects_across_years_and_checks_off_one_date() {
     assert_eq!(future.matches("Friday Reminder").count(), 1);
     assert!(future.contains("9:00 AM – 9:30 AM"));
     assert!(!dir.path().join("calendar/2099.md").exists());
-    let edit = link(&future, "/calendar/edit?", "occurrence=2099-");
+    let edit = edit_link(&state, &future, "occurrence=2099-").await;
     let page = body_string(get(&state, &edit).await).await;
     assert!(page.contains("Series start") && page.contains("value=\"2026-11-27\""));
     assert!(page.contains("aria-controls=\"recurrence-options\" checked"));
@@ -99,7 +146,7 @@ async fn calendar_recurrence_validates_and_editing_the_series_can_remove_it() {
     let month = body_string(get(&state, "/calendar?date=2026-12-04").await).await;
     assert!(month.contains("occurrence=2026-12-04"));
     assert!(!month.contains("occurrence=2026-12-11"));
-    let edit = link(&month, "/calendar/edit?", "occurrence=2026-12-04");
+    let edit = edit_link(&state, &month, "occurrence=2026-12-04").await;
     let one_time = "title=Friday+Reminder&date=2026-11-27&repeat_mode=none";
     assert_eq!(post_form(&state, &edit, one_time).await.status(), StatusCode::SEE_OTHER);
     let saved = read(dir.path(), "calendar/2026.md");
@@ -168,7 +215,7 @@ async fn events_create_move_and_delete_with_existing_markdown_intact() {
     );
 
     let month = body_string(get(&state, "/calendar?date=2026-12-31").await).await;
-    let edit = link(&month, "/calendar/edit?", "line=3");
+    let edit = edit_link(&state, &month, "line=3").await;
     let form = body_string(get(&state, &edit).await).await;
     assert!(form.contains("value=\"Dentist\"") && form.contains("value=\"09:15\""));
     assert!(form.contains("value=\"Old St\"") && form.contains("value=\"3\""));
@@ -205,7 +252,7 @@ async fn events_create_move_and_delete_with_existing_markdown_intact() {
         .contains("- 2027-01-01 | Day off | remind: 12d\n* 2027-01-01 10:30"));
 
     let week = body_string(get(&state, "/calendar?view=week&date=2027-01-01").await).await;
-    let form = body_string(get(&state, &link(&week, "/calendar/edit?", "line=4")).await).await;
+    let form = body_string(get(&state, &edit_link(&state, &week, "line=4").await).await).await;
     let delete = link(&form, "/calendar/delete?", "line=4");
     let confirm = body_string(get(&state, &delete).await).await;
     assert!(confirm.contains("Delete <strong>Dentist</strong>"));
@@ -226,7 +273,7 @@ async fn stale_edits_preserve_duplicates_and_validation_keeps_input() {
     let text = "- 2026-11-25 | Duplicate\n- 2026-11-25 | Duplicate\n";
     put(dir.path(), file, text);
     let month = body_string(get(&state, "/calendar").await).await;
-    let edit = link(&month, "/calendar/edit?", "line=2");
+    let edit = edit_link(&state, &month, "line=2").await;
     assert!(edit.contains("%23"));
     let form = body_string(get(&state, &edit).await).await;
     let delete = link(&form, "/calendar/delete?", "line=2");
@@ -258,7 +305,7 @@ async fn stale_edits_preserve_duplicates_and_validation_keeps_input() {
     assert!(read(dir.path(), "INDEX.md").contains("Second"));
 
     let month = body_string(get(&state, "/calendar").await).await;
-    let edit = link(&month, "/calendar/edit?", "line=2");
+    let edit = edit_link(&state, &month, "line=2").await;
     let external_edit = format!("{expected}\nAn external note\n");
     put(dir.path(), file, &external_edit);
     assert_eq!(
@@ -282,7 +329,7 @@ async fn year_move_restores_destination_if_source_write_fails() {
     put(dir.path(), "calendar/2026.md", source);
     put(dir.path(), "calendar/2027.md", destination);
     let month = body_string(get(&state, "/calendar?date=2026-12-15").await).await;
-    let edit = link(&month, "/calendar/edit?", "line=1");
+    let edit = edit_link(&state, &month, "line=1").await;
     std::fs::create_dir(dir.path().join("calendar/2026.md.tmp")).unwrap();
 
     let resp = post_form(&state, &edit, "title=Move&date=2027-01-01").await;

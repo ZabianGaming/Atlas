@@ -3,6 +3,7 @@
   const dialog = document.getElementById("event-dialog");
   const content = document.getElementById("event-dialog-content");
   const status = document.getElementById("event-dialog-status");
+  const title = document.getElementById("event-dialog-title");
   let opener = null;
   let load = null;
   let saving = false;
@@ -18,32 +19,45 @@
     content.dispatchEvent(new Event("atlas:event-form", { bubbles: true }));
   }
 
-  async function openEditor(url, trigger) {
+  async function openEvent(url, trigger, heading = "Add event") {
     if (typeof dialog.showModal !== "function") {
       window.location.assign(url);
       return;
     }
-    if (dialog.open) return;
+    const navigating = dialog.open;
+    if (saving || (navigating && !content.contains(trigger))) return;
     load?.abort();
-    content.replaceChildren();
-    pressedBackdrop = false;
-    opener = trigger;
-    setStatus("Loading event form…");
-    dialog.showModal();
+    if (!navigating) {
+      content.replaceChildren();
+      pressedBackdrop = false;
+      opener = trigger;
+      title.textContent = heading;
+      dialog.showModal();
+    }
+    setStatus("Loading event…");
     const request = new AbortController();
     load = request;
     const endpoint = new URL(url, location.href);
     endpoint.searchParams.set("dialog", "true");
     try {
       const response = await fetch(endpoint, { signal: request.signal });
-      if (!response.ok) throw new Error("Could not load event form");
+      if (!response.ok) {
+        if (load === request) {
+          setStatus(response.status === 409 || response.status === 404
+            ? "This event changed. Refresh Calendar and reopen it."
+            : "Could not load the event. Try again.");
+        }
+        return;
+      }
       const html = await response.text();
-      if (load !== request) return;
+      if (load !== request || !dialog.open) return;
+      title.textContent = heading;
       showForm(html);
       setStatus();
-      content.querySelector("#event-title").focus();
+      const focus = content.querySelector("[data-event-focus], #event-title, button[type=submit]");
+      (focus ?? dialog.querySelector("[data-event-dismiss]")).focus();
     } catch {
-      if (load === request) setStatus("Could not load the event form. Close it and try again.");
+      if (load === request) setStatus("Could not load the event. Try again.");
     }
   }
 
@@ -52,7 +66,7 @@
     if (!link || event.defaultPrevented || event.button !== 0
         || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    openEditor(link.href, link);
+    openEvent(link.href, link, link.dataset.eventDialog || undefined);
   });
 
   document.addEventListener("dblclick", function (event) {
@@ -60,7 +74,7 @@
     if (!day) return;
     const control = event.target.closest("a, button");
     if (control && control !== day) return;
-    openEditor(day.dataset.addEvent, control || day.querySelector("[data-event-dialog]"));
+    openEvent(day.dataset.addEvent, control || day.querySelector("[data-event-dialog]"));
   });
 
   dialog.addEventListener("pointerdown", function (event) {
@@ -107,10 +121,13 @@
       if (response.status === 204) {
         dialog.close();
         htmx.trigger(document.body, "atlas:changed");
-      } else if (response.status === 422) {
+      } else if ((response.status === 422 || response.status === 409)
+          && response.headers.get("content-type")?.startsWith("text/html")) {
         showForm(await response.text());
         setStatus();
-        content.querySelector("[role=alert]").focus();
+        content.querySelector("[role=alert]")?.focus();
+      } else if (response.status === 409 || response.status === 404) {
+        setStatus("This event changed. Refresh Calendar and reopen it.");
       } else {
         setStatus("Atlas could not confirm the save. Check the calendar before trying again.");
       }

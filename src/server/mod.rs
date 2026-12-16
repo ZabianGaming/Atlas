@@ -112,6 +112,7 @@ pub fn router(state: AppState) -> Router {
         .route("/calendar", get(calendar::page))
         .route("/calendar/period", get(calendar::period))
         .route("/calendar/new", get(calendar::new_event).post(calendar::create))
+        .route("/calendar/event", get(calendar::details))
         .route("/calendar/edit", get(calendar::edit).post(calendar::update))
         .route("/calendar/complete", post(calendar::complete))
         .route("/calendar/reopen", post(calendar::reopen))

@@ -1,0 +1,18 @@
+<h3 class="calendar-detail-title" tabindex="-1" data-event-focus>{{ details.event.title }}</h3>
+<dl class="calendar-details">
+  <dt>Date</dt><dd><time datetime="{{ details.date }}">{{ details.date.format("%A, %B %-d, %Y") }}</time></dd>
+  <dt>Time</dt><dd>{{ details.event.time_label() }}</dd>
+  {% if let Some(location) = details.event.location %}
+  <dt>Location</dt><dd>{{ location }}</dd>
+  {% endif %}
+  {% if let Some(series) = details.event.repeat %}
+  <dt>Recurrence</dt><dd>{{ series.label() }}</dd>
+  {% endif %}
+  {% if let Some(done) = details.completion() %}
+  <dt>Reminder</dt><dd>Checked off on {{ done }}</dd>
+  {% endif %}
+</dl>
+<div class="form-actions">
+  <a class="btn primary" href="{{ details.edit_url }}"{% if details.in_dialog %} data-event-dialog="Edit event"{% endif %}>{% if details.event.repeat.is_some() %}Edit series{% else %}Edit event{% endif %}</a>
+  {% if details.in_dialog %}<button type="button" data-event-dismiss>Close</button>{% else %}<a class="btn" href="{{ details.back_url }}">Back to Calendar</a>{% endif %}
+</div>

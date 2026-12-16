@@ -194,7 +194,7 @@ impl PeriodVm {
         for occurrence in calendar_between(&entries, start, end) {
             let entry = occurrence.entry;
             let event = &entry.event;
-            let mut href = period.event_url("/calendar/edit", &entry.source);
+            let mut href = period.event_url("/calendar/event", &entry.source);
             if event.repeat.is_some() {
                 href.push_str(&format!("&occurrence={}", occurrence.date));
             }
@@ -374,6 +374,63 @@ impl EventForm {
     }
 }
 
+#[derive(Template)]
+#[template(path = "calendar_event.html")]
+struct EventDetailsPage {
+    shell: Shell,
+    details: EventDetails,
+}
+
+#[derive(Template)]
+#[template(path = "partials/calendar_event_details.html")]
+struct EventDetailsDialog {
+    details: EventDetails,
+}
+
+struct EventDetails {
+    event: Event,
+    date: NaiveDate,
+    edit_url: String,
+    back_url: String,
+    in_dialog: bool,
+}
+
+impl EventDetails {
+    fn completion(&self) -> Option<NaiveDate> {
+        self.event.completion(self.date)
+    }
+}
+
+pub async fn details(State(state): State<AppState>, Query(query): Query<CalendarQuery>) -> Response {
+    let (source, event) = match query.source().and_then(|source| {
+        state.store.read_event(&source).map(|event| (source, event))
+    }) {
+        Ok(found) => found,
+        Err(error) => return super::dashboard::store_error(error),
+    };
+    let date = match query.occurrence {
+        Some(date) if event.repeat.as_ref().is_some_and(|rule| rule.contains(date)) => date,
+        Some(_) => return super::dashboard::store_error(StoreError::NotFound),
+        None => event.repeat.as_ref().and_then(|rule| rule.next_on_or_after(event.date)).unwrap_or(event.date),
+    };
+    let today = state.clock.today();
+    let period = query.period(today);
+    let edit_url = period.event_url("/calendar/edit", &source);
+    let edit_url = if event.repeat.is_some() { format!("{edit_url}&occurrence={date}") } else { edit_url };
+    let details = EventDetails {
+        event,
+        date,
+        edit_url,
+        back_url: period.url("/calendar"),
+        in_dialog: query.dialog,
+    };
+    if query.dialog {
+        render(&EventDetailsDialog { details })
+    } else {
+        render(&EventDetailsPage { shell: Shell::new("calendar", &state.store.load_all(), today), details })
+    }
+}
+
 #[derive(Clone, Copy)]
 enum FormMode {
     New,
@@ -409,9 +466,10 @@ struct FormPage {
 }
 
 #[derive(Template)]
-#[template(path = "partials/calendar_event_editor.html")]
+#[template(path = "partials/calendar_event_form.html")]
 struct EventDialog {
     editor: EventEditor,
+    confirm: bool,
 }
 
 struct EventEditor {
@@ -436,7 +494,7 @@ fn form_page(
     let period = query.period(today);
     let source = query.source().ok();
     let from_dashboard = query.dashboard && matches!(mode, FormMode::New);
-    let in_dialog = query.dialog && matches!(mode, FormMode::New);
+    let in_dialog = query.dialog;
     let (status, message, can_save) = match error {
         None => (StatusCode::OK, None, true),
         Some(StoreError::Conflict) => (
@@ -471,7 +529,11 @@ fn form_page(
             let event = state.store.read_event(source).ok()?;
             let date = query.occurrence.unwrap_or(event.date);
             let done = event.completion(date)?;
-            Some((done, query.occurrence_url(period.event_url("/calendar/reopen", source))))
+            let mut url = query.occurrence_url(period.event_url("/calendar/reopen", source));
+            if in_dialog {
+                url.push_str("&dialog=true");
+            }
+            Some((done, url))
         })
     } else {
         None
@@ -486,13 +548,14 @@ fn form_page(
         completion,
         occurrence: query.occurrence,
     };
+    let confirm = matches!(mode, FormMode::Delete);
     let response = if in_dialog {
-        render(&EventDialog { editor })
+        render(&EventDialog { editor, confirm })
     } else {
         render(&FormPage {
             shell: Shell::new("calendar", &state.store.load_all(), today),
             heading: mode.heading(),
-            confirm: matches!(mode, FormMode::Delete),
+            confirm,
             editor,
         })
     };
@@ -552,7 +615,7 @@ fn save(state: &AppState, query: &CalendarQuery, mode: FormMode, form: EventForm
     match result {
         Ok(date) => {
             state.notify_changed();
-            if query.dialog && matches!(mode, FormMode::New) {
+            if query.dialog {
                 return StatusCode::NO_CONTENT.into_response();
             }
             if query.dashboard && matches!(mode, FormMode::New) {
@@ -598,6 +661,9 @@ pub async fn reopen(State(state): State<AppState>, Query(query): Query<CalendarQ
     match query.source().and_then(|source| state.store.set_event_completion(&source, query.occurrence, None)) {
         Ok(()) => {
             state.notify_changed();
+            if query.dialog {
+                return StatusCode::NO_CONTENT.into_response();
+            }
             Redirect::to(&query.period(state.clock.today()).url("/calendar")).into_response()
         }
         Err(error) => super::dashboard::store_error(error),
@@ -611,6 +677,9 @@ pub async fn delete(State(state): State<AppState>, Query(query): Query<CalendarQ
     {
         Ok(()) => {
             state.notify_changed();
+            if query.dialog {
+                return StatusCode::NO_CONTENT.into_response();
+            }
             Redirect::to(&query.period(state.clock.today()).url("/calendar")).into_response()
         }
         Err(error) => form_page(

@@ -212,7 +212,9 @@ async fn due_soon_shows_calendar_reminders_and_can_check_off_and_reopen_one() {
     assert!(due_soon(&page).contains("Early reminder"));
     let calendar = body_string(get(&st, "/calendar?date=2026-12-02").await).await;
     assert!(calendar.contains("Dentist"));
-    let edit = action(&calendar, "/calendar/edit?", 2);
+    let details = action(&calendar, "/calendar/event?", 2);
+    let details = body_string(get(&st, &details).await).await;
+    let edit = action(&details, "/calendar/edit?", 2);
     let editor = body_string(get(&st, &edit).await).await;
     assert!(editor.contains("Reopen reminder"));
     let reopen = action(&editor, "/calendar/reopen?", 2);

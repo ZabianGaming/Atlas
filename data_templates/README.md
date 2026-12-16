@@ -189,9 +189,9 @@ One event per line, any other lines (headings, notes) are ignored:
   (`location`, `remind: Nd`, `done: YYYY-MM-DD`, `end time: HH:MM`).
 - Checking off an event in Dashboard Due Soon writes its completion date to
   `done` and hides its reminder. The event stays on Calendar. Reopen the
-  reminder from the event’s edit page or remove the `done` field directly.
-- The Calendar page has month and week views and lets you add, edit, or delete events. Changing an
-  event's year moves it to the destination year file.
+  reminder from the event editor or remove the `done` field directly.
+- Select an event in Month or Week view to open its details, then use Edit to make changes.
+  Changing an event's year moves it to the destination year file.
 - The Recurrence dialog is shared with Recurring tasks. Calendar series use an optional
   `recurrence: repeat {…}` rule on one line in the start year. Recurring tasks put the
   same rule in their `schedule` field. Existing task schedules and one-time calendar

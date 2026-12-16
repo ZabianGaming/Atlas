@@ -36,7 +36,7 @@
       {% else %}
       <ul class="calendar-event-list">
         {% for event in day.events %}
-        <li><a class="calendar-agenda-event" href="{{ event.href }}">
+        <li><a class="calendar-agenda-event" href="{{ event.href }}" data-event-dialog="Event details" aria-haspopup="dialog">
           <span class="calendar-event-time">{{ event.time }}</span>
           <span><strong>{{ event.title }}</strong>{% if let Some(location) = event.location %}<span class="calendar-event-location">{{ location }}</span>{% endif %}</span>
         </a></li>
@@ -62,7 +62,7 @@
           {% if !day.events.is_empty() %}
           <ul class="calendar-event-list">
             {% for event in day.events %}
-            <li><a class="calendar-month-event" href="{{ event.href }}" title="{{ event.time }} · {{ event.title }}">
+            <li><a class="calendar-month-event" href="{{ event.href }}" title="{{ event.time }} · {{ event.title }}" data-event-dialog="Event details" aria-haspopup="dialog">
               <span class="calendar-event-time">{{ event.start_time }}</span><span class="calendar-event-name">{{ event.title }}</span>
             </a></li>
             {% endfor %}

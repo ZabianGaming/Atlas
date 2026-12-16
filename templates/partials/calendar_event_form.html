@@ -1,0 +1,27 @@
+  {% if confirm %}
+    {% if let Some(message) = editor.error %}<p class="calendar-form-error" role="alert" tabindex="-1">{{ message }}</p>{% endif %}
+    {% if let Some(url) = editor.action %}
+    {% if editor.form.recurrence.repeat_mode == "rule" %}
+    <p>Delete the entire <strong>{{ editor.form.title }}</strong> series, including all its occurrences?</p>
+    {% else %}
+    <p>Delete <strong>{{ editor.form.title }}</strong> on <time datetime="{{ editor.form.date }}">{{ editor.form.date }}</time>?</p>
+    {% endif %}
+    <form method="post" action="{{ url }}" class="form-actions">
+      <button class="danger" type="submit">{% if editor.form.recurrence.repeat_mode == "rule" %}Delete series{% else %}Delete event{% endif %}</button>
+      {% if editor.in_dialog %}<button type="button" data-event-dismiss>Cancel</button>{% else %}<a class="btn" href="{{ editor.back_url }}">Cancel</a>{% endif %}
+    </form>
+    {% else %}
+    {% if editor.in_dialog %}<button type="button" data-event-dismiss>Close</button>{% else %}<a class="btn" href="{{ editor.back_url }}">Back to calendar</a>{% endif %}
+    {% endif %}
+  {% else %}
+    {% if let Some(date) = editor.occurrence %}
+    {% if editor.form.recurrence.repeat_mode == "rule" %}<p class="muted">Editing the series for the {{ date }} occurrence. Changes apply to the whole series.</p>{% endif %}
+    {% endif %}
+    {% include "partials/calendar_event_editor.html" %}
+    {% if let Some((date, url)) = editor.completion %}
+    <form class="form-actions calendar-completion" method="post" action="{{ url }}">
+      <span class="muted">Checked off on {{ date }}</span>
+      <button type="submit">Reopen reminder</button>
+    </form>
+    {% endif %}
+  {% endif %}
