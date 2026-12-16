@@ -78,15 +78,17 @@
             <label><input type="checkbox" data-weekday="64">Sun</label>
           </div>
         </div>
-        <label class="field" data-repeat-group="month-style">Repeat on
+        {% if calendar %}<div class="recurrence-compact-row recurrence-wide recurrence-month-options">{% endif %}
+        <label class="{% if calendar %}recurrence-compact-field{% else %}field{% endif %}" data-repeat-group="month-style"><span>Repeat on</span>
           <select data-repeat-value="month_style">
             <option value="day">Day of the month</option>
             <option value="weekday">Weekday of the month</option>
           </select>
         </label>
-        <label class="field" data-repeat-group="month-day">Day of the month
+        <label class="{% if calendar %}recurrence-compact-field{% else %}field{% endif %}" data-repeat-group="month-day"><span>Day of the month</span>
           <input type="number" data-repeat-value="month_day" min="1" max="31" required>
         </label>
+        {% if calendar %}</div>{% endif %}
         <div class="recurrence-grid recurrence-wide" data-repeat-group="ordinal">
           <label class="field">Week
             <select data-repeat-value="ordinal">
