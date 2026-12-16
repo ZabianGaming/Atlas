@@ -150,6 +150,9 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   periodically during continuous typing, and when you leave the page.
 - The visual editor stores font size, colors, alignment, and a few other text styles as
   allowlisted inline HTML alongside ordinary Markdown.
+- Backspace at the start of a list item removes a bullet level before merging lines.
+  Tab and Shift+Tab adjust list levels or add and remove a tab in text. Press Escape
+  before Tab to move focus out of the editor. Pasted lists retain their bullets and nesting.
 - Right-click a page or section tab to move it to Trash. Blank Untitled pages and
   Untitled sections containing only blank Untitled pages are deleted immediately.
   Open Trash to restore saved items or confirm permanent deletion. Deleting a page leaves

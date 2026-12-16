@@ -10,7 +10,16 @@
   const fontSize = document.getElementById("note-font-size");
   const paragraph = document.getElementById("note-paragraph");
   const alignment = document.getElementById("note-alignment");
-  const converter = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-" });
+  const textTab = "\u2003";
+  const converter = new TurndownService({
+    headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-",
+    blankReplacement: (_content, node) => {
+      const tabs = (node.textContent.match(/\u2003/g) ?? []).map(() => "&emsp;").join("");
+      return node.isBlock ? "\n\n" + tabs + "\n\n" : tabs;
+    }
+  });
+  const escapeMarkdown = converter.escape.bind(converter);
+  converter.escape = text => escapeMarkdown(text).replaceAll(textTab, "&emsp;");
   converter.use(turndownPluginGfm.gfm);
   converter.addRule("paragraphDiv", {
     filter: "div",
@@ -289,6 +298,7 @@
     const blocks = [...editor.querySelectorAll("p,h1,h2,h3,h4,h5,h6")].filter(block => range.intersectsNode(block));
     if (!blocks.length || blocks.some(block => block.closest("li"))) {
       document.execCommand(direction === 1 ? "indent" : "outdent");
+      normalizeLists();
       return;
     }
     for (const block of blocks) {
@@ -297,6 +307,90 @@
       block.style.marginLeft = next ? next + "px" : "";
     }
   }
+
+  function selectionElement(node) {
+    return node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
+  }
+
+  function normalizeLists() {
+    // Chromium's indent commands can leave lists or items under invalid
+    // parents. Repair those after the command so Markdown keeps each level.
+    const selection = window.getSelection();
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+    let repaired = false;
+    for (const nested of editor.querySelectorAll("ul > :is(ul,ol), ol > :is(ul,ol)")) {
+      const previous = nested.previousElementSibling;
+      if (previous?.matches("li")) previous.append(nested);
+      else nested.replaceWith(...nested.childNodes);
+      repaired = true;
+    }
+    for (const item of [...editor.querySelectorAll("li > li")].reverse()) {
+      const parent = item.parentElement;
+      const tail = item.nextElementSibling;
+      if (tail?.matches("ul,ol")) {
+        if (tail.children.length) item.append(tail);
+        else tail.remove();
+      }
+      parent.after(item);
+      repaired = true;
+    }
+    if (repaired && editor.contains(anchorNode) && editor.contains(focusNode)) {
+      const limit = (node, offset) => Math.min(offset, node.nodeType === Node.TEXT_NODE ? node.length : node.childNodes.length);
+      selection.setBaseAndExtent(anchorNode, limit(anchorNode, anchorOffset), focusNode, limit(focusNode, focusOffset));
+    }
+  }
+
+  function changeListIndent(item, decrease) {
+    const list = item.parentElement;
+    if (!decrease && !item.previousElementSibling) return;
+    if (decrease && !list.parentElement.closest("ul,ol")) {
+      document.execCommand(list.nodeName === "OL" ? "insertOrderedList" : "insertUnorderedList");
+    } else {
+      document.execCommand(decrease ? "outdent" : "indent");
+    }
+    normalizeLists();
+  }
+
+  function removeTextTab(range, tab) {
+    const { startContainer: node, startOffset: offset } = range;
+    if (node.nodeType !== Node.TEXT_NODE) return false;
+    const start = node.data.lastIndexOf("\n", offset - 1) + 1;
+    const index = node.data[offset - 1] === tab ? offset - 1 : start;
+    if (node.data[index] !== tab) return false;
+    const deletion = range.cloneRange();
+    deletion.setStart(node, index);
+    deletion.setEnd(node, index + 1);
+    restoreSelection(deletion);
+    document.execCommand("delete");
+    if (index < offset - 1 && node.isConnected) window.getSelection().collapse(node, offset - 1);
+    return true;
+  }
+
+  let tabMovesFocus = false;
+  editor.addEventListener("keydown", event => {
+    const moveFocus = tabMovesFocus;
+    tabMovesFocus = event.key === "Escape";
+    if (moveFocus && event.key === "Tab") return;
+    if (event.key !== "Tab" || event.target !== editor || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
+    const current = window.getSelection();
+    if (!current.rangeCount || !editor.contains(current.anchorNode)) return;
+    event.preventDefault();
+    const range = current.getRangeAt(0);
+    const element = selectionElement(range.startContainer);
+    const item = element?.closest("li");
+    if (item) {
+      changeListIndent(item, event.shiftKey);
+    } else if (!range.collapsed) {
+      adjustIndent(range, event.shiftKey ? -1 : 1);
+    } else {
+      const tab = element?.closest("pre") ? "\t" : textTab;
+      if (!event.shiftKey) document.execCommand("insertText", false, tab);
+      else if (!removeTextTab(range, tab) && element?.closest("p,h1,h2,h3,h4,h5,h6")?.style.marginLeft) {
+        adjustIndent(range, -1);
+      }
+    }
+    queueSave();
+  });
   fontSize.addEventListener("change", () => {
     pendingSize = fontSize.value || "11";
     document.execCommand("styleWithCSS", false, false);
@@ -414,8 +508,87 @@
   }
 
   function insideLinkOrCode(node) {
-    const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
-    return element?.closest("a,code,pre");
+    return selectionElement(node)?.closest("a,code,pre");
+  }
+
+  function appendLinkedText(container, text, linkify = true) {
+    let offset = 0;
+    const append = value => value.split(/\r\n?|\n/).forEach((line, index) => {
+      if (index) container.append(document.createElement("br"));
+      container.append(line);
+    });
+    for (const { start, end, link } of linkify ? webLinks(text) : []) {
+      append(text.slice(offset, start));
+      container.append(link);
+      offset = end;
+    }
+    append(text.slice(offset));
+  }
+
+  function pasteHtmlList(html) {
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    if (!template.content.querySelector("ul > li, ol > li")) return null;
+    const fragment = document.createElement("div");
+    function copy(source, target) {
+      for (const node of source.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          if (target.matches("ul,ol") && !node.data.trim()) continue;
+          if (!node.data.trim()) target.append(node.data);
+          else appendLinkedText(target, node.data.replace(/[\r\n]+/g, " "), !target.closest("a,code,pre"));
+        } else if (node.nodeType === Node.ELEMENT_NODE && !node.matches("script,style,template,svg,math,iframe,object")) {
+          if (!node.matches("ul,ol,li,p,div,br,b,strong,i,em,u,s,del,code,pre,a")) {
+            copy(node, target);
+            continue;
+          }
+          const child = document.createElement(node.localName);
+          if (node.matches("ol[start]") && /^\d+$/.test(node.getAttribute("start"))) {
+            child.start = node.start;
+          }
+          if (child.matches("a") && node.hasAttribute("href") && ["http:", "https:", "mailto:"].includes(node.protocol)) {
+            child.href = node.href;
+          }
+          target.append(child);
+          copy(node, child);
+        }
+      }
+    }
+    copy(template.content, fragment);
+    return fragment;
+  }
+
+  function pasteTextList(text) {
+    const lines = text.split(/\r\n?|\n/);
+    const bullet = /^([\t \u00a0]*)(?:[-*+•◦▪‣●○·\uf0b7]|\d+\.)[\t \u00a0]+(.+)$/;
+    if (!lines.some(line => bullet.test(line))) return null;
+    const fragment = document.createElement("div");
+    const levels = [];
+    for (const line of lines) {
+      const match = line.match(bullet);
+      if (!match) {
+        levels.length = 0;
+        const paragraph = document.createElement("p");
+        if (line) appendLinkedText(paragraph, line);
+        else paragraph.append(document.createElement("br"));
+        fragment.append(paragraph);
+        continue;
+      }
+      const depth = match[1].replaceAll("\t", "    ").length;
+      const number = line.trimStart().match(/^\d+/);
+      const type = number ? "ol" : "ul";
+      while (levels.at(-1)?.depth > depth) levels.pop();
+      if (levels.at(-1)?.depth === depth && levels.at(-1).list.localName !== type) levels.pop();
+      if (levels.at(-1)?.depth !== depth) {
+        const list = document.createElement(type);
+        if (number && Number(number[0]) > 1) list.start = Number(number[0]);
+        (levels.at(-1)?.list.lastElementChild ?? fragment).append(list);
+        levels.push({ depth, list });
+      }
+      const item = document.createElement("li");
+      appendLinkedText(item, match[2]);
+      levels.at(-1).list.append(item);
+    }
+    return fragment;
   }
 
   editor.addEventListener("click", event => {
@@ -435,22 +608,11 @@
   editor.addEventListener("paste", event => {
     event.preventDefault();
     const text = event.clipboardData?.getData("text/plain") ?? "";
-    const links = insideLinkOrCode(window.getSelection()?.anchorNode) ? [] : [...webLinks(text)];
-    if (links.length) {
-      const fragment = document.createElement("div");
-      const appendText = value => {
-        value.split(/\r\n?|\n/).forEach((line, index) => {
-          if (index) fragment.append(document.createElement("br"));
-          fragment.append(line);
-        });
-      };
-      let offset = 0;
-      for (const { start, end, link } of links) {
-        appendText(text.slice(offset, start));
-        fragment.append(link);
-        offset = end;
-      }
-      appendText(text.slice(offset));
+    const plainOnly = insideLinkOrCode(window.getSelection()?.anchorNode);
+    const list = plainOnly ? null : pasteHtmlList(event.clipboardData?.getData("text/html") ?? "") ?? pasteTextList(text);
+    const fragment = list ?? document.createElement("div");
+    if (!list && !plainOnly) appendLinkedText(fragment, text);
+    if (list || fragment.querySelector("a")) {
       document.execCommand("insertHTML", false, fragment.innerHTML);
     } else {
       document.execCommand("insertText", false, text);
@@ -458,9 +620,22 @@
     queueSave();
   });
   editor.addEventListener("beforeinput", event => {
-    if (event.inputType !== "insertText" || event.data !== " " || event.isComposing || !event.cancelable) return;
+    if (event.isComposing || !event.cancelable) return;
     const current = window.getSelection();
     const node = current?.anchorNode;
+    if (event.inputType === "deleteContentBackward" && current?.isCollapsed) {
+      const item = selectionElement(node)?.closest("li");
+      if (!item || !editor.contains(item)) return;
+      const prefix = document.createRange();
+      prefix.selectNodeContents(item);
+      prefix.setEnd(node, current.anchorOffset);
+      if (prefix.toString().trim() || prefix.cloneContents().querySelector("br,img,ul,ol")) return;
+      event.preventDefault();
+      changeListIndent(item, true);
+      queueSave();
+      return;
+    }
+    if (event.inputType !== "insertText" || event.data !== " ") return;
     if (!current?.isCollapsed || node?.nodeType !== Node.TEXT_NODE || insideLinkOrCode(node)) return;
     const text = node.data.slice(0, current.anchorOffset);
     const match = [...webLinks(text)].at(-1);
