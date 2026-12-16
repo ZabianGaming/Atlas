@@ -89,14 +89,14 @@
           <input type="number" data-repeat-value="month_day" min="1" max="31" required>
         </label>
         {% if calendar %}</div>{% endif %}
-        <div class="recurrence-grid recurrence-wide" data-repeat-group="ordinal">
-          <label class="field">Week
+        <div class="{% if calendar %}recurrence-compact-row{% else %}recurrence-grid{% endif %} recurrence-wide" data-repeat-group="ordinal">
+          <label class="{% if calendar %}recurrence-compact-field{% else %}field{% endif %}"><span>Week</span>
             <select data-repeat-value="ordinal">
               <option value="1">First</option><option value="2">Second</option><option value="3">Third</option>
               <option value="4">Fourth</option><option value="5">Last</option>
             </select>
           </label>
-          <label class="field">Weekday
+          <label class="{% if calendar %}recurrence-compact-field{% else %}field{% endif %}"><span>Weekday</span>
             <select data-repeat-value="weekday">
               <option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option>
               <option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option>
