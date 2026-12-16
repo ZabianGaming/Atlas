@@ -156,6 +156,9 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   raster images display inline and other files download from their links. Each file can be
   up to 25 MiB. Back up `attachments/` alongside `notes/`. Removing a link or permanently
   deleting a note leaves the uploaded file available to other notes and backups.
+- Drag a photo to move it. Drop it into the text, toward the right to wrap text, or
+  at the far right on a wide page to use the margin. Select a photo and press Delete
+  or Backspace to remove it from the note.
 - Backspace at the start of a list item removes a bullet level before merging lines.
   Tab and Shift+Tab adjust list levels or add and remove a tab in text. Press Escape
   before Tab to move focus out of the editor. Pasted lists retain their bullets and nesting.

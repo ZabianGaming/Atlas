@@ -33,6 +33,7 @@ fn opening(raw: &str) -> Option<(&'static str, String)> {
         "<u>" => return Some(("u", raw.into())),
         "<sub>" => return Some(("sub", raw.into())),
         "<sup>" => return Some(("sup", raw.into())),
+        "<span class=\"note-photo-wrap\">" | "<span class=\"note-photo-margin\">" => return Some(("span", raw.into())),
         _ => {}
     }
     let style = raw.strip_prefix("<span style=\"")?.strip_suffix("\">")?;

@@ -96,6 +96,12 @@
     }
   });
 
+  converter.addRule("photoPlacement", {
+    filter: node => node.matches("span:is(.note-photo-wrap, .note-photo-margin)") && !!node.querySelector(":scope > img"),
+    replacement: (content, node) =>
+      '<span class="note-photo-' + (node.classList.contains("note-photo-margin") ? "margin" : "wrap") + '">' + content + "</span>"
+  });
+
   // Restore block layout onto the actual paragraph so native alignment
   // commands can replace it instead of styling an outer wrapper.
   for (const span of editor.querySelectorAll('span[style*="display:block"]')) {
@@ -108,6 +114,7 @@
     }
   }
   editor.querySelectorAll('input[type="checkbox"]').forEach(input => { input.disabled = false; });
+  editor.querySelectorAll("img").forEach(image => { image.tabIndex = 0; });
   const original = new Map([...editor.children].map(block => [
     block.dataset.noteBlock, { html: block.innerHTML, prefix: block.dataset.prefix, markdown: block.dataset.markdown }
   ]));
@@ -121,6 +128,7 @@
   let flushing;
   let reopening = false;
   let uploading;
+  let draggingPhoto;
   const saveIdleMs = 1500;
   const saveMaxMs = 15000;
   let selection;
@@ -551,6 +559,7 @@
           if (saved.image) {
             item.src = saved.url;
             item.alt = name;
+            item.tabIndex = 0;
           } else {
             item.href = saved.url;
             item.textContent = name;
@@ -679,6 +688,12 @@
   }
 
   editor.addEventListener("click", event => {
+    const image = event.target.closest("img");
+    if (image && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      image.focus({ preventScroll: true });
+      return;
+    }
     const link = event.target.closest("a[href]");
     if (!link) return;
     event.preventDefault();
@@ -693,6 +708,82 @@
       window.open(link.href, "_blank", "noopener,noreferrer");
     }
   });
+
+  function photoWrapper(image) {
+    return image.parentElement?.matches(".note-photo-wrap,.note-photo-margin") ? image.parentElement : null;
+  }
+
+  function photoDropMode(event) {
+    const bounds = editor.getBoundingClientRect();
+    const position = (event.clientX - bounds.left) / bounds.width;
+    const hasMargin = getComputedStyle(editor).getPropertyValue("--note-photo-margin-enabled").trim() === "1";
+    if (position >= .78 && hasMargin) return "margin";
+    return position >= .57 ? "wrap" : "inline";
+  }
+
+  function movePhoto(image, event) {
+    const mode = photoDropMode(event);
+    const bounds = editor.getBoundingClientRect();
+    const x = mode === "inline" ? event.clientX : Math.min(event.clientX, bounds.left + bounds.width * .5);
+    let target = document.caretRangeFromPoint(x, event.clientY);
+    if (!target || !editor.contains(target.startContainer)) {
+      target = document.createRange();
+      target.selectNodeContents(editor);
+      target.collapse(false);
+    }
+    const wrapper = photoWrapper(image);
+    if ((wrapper ?? image).contains(target.startContainer)) {
+      target.setStartBefore(wrapper ?? image);
+      target.collapse(true);
+    }
+    const inCodeOrLink = insideLinkOrCode(target.startContainer);
+    if (inCodeOrLink) {
+      target.setStartAfter(inCodeOrLink.closest("pre") ?? inCodeOrLink);
+      target.collapse(true);
+    }
+    if (mode === "inline") {
+      target.insertNode(image);
+      wrapper?.remove();
+    } else {
+      const positioned = wrapper ?? document.createElement("span");
+      positioned.className = "note-photo-" + mode;
+      if (!wrapper) {
+        target.insertNode(positioned);
+        positioned.append(image);
+      } else {
+        target.insertNode(positioned);
+      }
+    }
+    image.focus({ preventScroll: true });
+    queueSave();
+  }
+
+  editor.addEventListener("keydown", event => {
+    const image = event.target.closest("img");
+    if (!image || !["Backspace", "Delete"].includes(event.key) || event.isComposing) return;
+    event.preventDefault();
+    const photo = photoWrapper(image) ?? image;
+    const range = document.createRange();
+    range.selectNode(photo);
+    restoreSelection(range);
+    document.execCommand("delete");
+    if (photo.isConnected) photo.remove();
+    queueSave();
+  });
+
+  editor.addEventListener("dragstart", event => {
+    const image = event.target.closest("img");
+    if (!image || !event.dataTransfer) return;
+    draggingPhoto = image;
+    event.dataTransfer.clearData();
+    event.dataTransfer.setData("application/x-atlas-note-photo", "move");
+    event.dataTransfer.effectAllowed = "move";
+  });
+  function endPhotoDrag() {
+    draggingPhoto = undefined;
+    editor.removeAttribute("data-photo-drop");
+  }
+  document.addEventListener("dragend", endPhotoDrag);
   editor.addEventListener("change", event => {
     if (event.target.matches('input[type="checkbox"]')) {
       event.target.toggleAttribute("checked", event.target.checked);
@@ -747,17 +838,31 @@
     queueSave();
   });
   editor.addEventListener("dragover", event => {
+    if (draggingPhoto) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      editor.dataset.photoDrop = { margin: "Right margin", wrap: "Wrap text", inline: "Inline" }[photoDropMode(event)];
+      return;
+    }
     if (!attachButton || !event.dataTransfer?.types.includes("Files")) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
     editor.setAttribute("data-file-drop", "");
   });
   editor.addEventListener("dragleave", event => {
-    if (!editor.contains(event.relatedTarget)) editor.removeAttribute("data-file-drop");
+    if (!editor.contains(event.relatedTarget)) {
+      editor.removeAttribute("data-file-drop");
+      editor.removeAttribute("data-photo-drop");
+    }
   });
   editor.addEventListener("drop", event => {
     event.preventDefault();
     editor.removeAttribute("data-file-drop");
+    if (draggingPhoto) {
+      movePhoto(draggingPhoto, event);
+      endPhotoDrag();
+      return;
+    }
     const files = [...(event.dataTransfer?.files ?? [])];
     if (!attachButton || !files.length) return;
     const range = document.caretRangeFromPoint(event.clientX, event.clientY);

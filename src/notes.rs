@@ -516,6 +516,17 @@ mod tests {
     use super::*;
     use std::fs;
 
+    #[test]
+    fn editor_preserves_allowlisted_photo_placement() {
+        let body = "Text <span class=\"note-photo-margin\">![Photo](/photo.png)</span> more text\n\n<span class=\"note-photo-wrap\">![Photo](/photo.png)</span> wrapped\n";
+        let (blocks, tail) = editor_blocks(body);
+        assert!(blocks[0].html.contains("<span class=\"note-photo-margin\"><img src=\"/photo.png\" alt=\"Photo\" /></span>"));
+        assert!(blocks[1].html.contains("<span class=\"note-photo-wrap\"><img src=\"/photo.png\" alt=\"Photo\" /></span>"));
+        assert!(tail.trim().is_empty());
+        let invalid = render_markdown("<span class=\"note-photo-wrap\" id=\"unexpected\">![Photo](/photo.png)</span>");
+        assert!(!invalid.contains("<span class="));
+    }
+
     fn d(y: i32, m: u32, day: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, day).unwrap()
     }
