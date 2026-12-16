@@ -58,7 +58,7 @@
       </div>
       <div class="recurrence-pattern recurrence-grid" data-repeat-group="pattern">
         {% if !calendar %}{% call interval(false) %}{% endif %}
-        <label class="field" data-repeat-group="month">Month
+        <label class="{% if calendar %}recurrence-compact-field recurrence-wide{% else %}field{% endif %}" data-repeat-group="month"><span>Month</span>
           <select data-repeat-value="month">
             <option value="1">January</option><option value="2">February</option><option value="3">March</option>
             <option value="4">April</option><option value="5">May</option><option value="6">June</option>
