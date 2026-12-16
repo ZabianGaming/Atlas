@@ -1,7 +1,14 @@
 {% macro editor(rule, summary, calendar) %}
 <div class="recurrence-control" data-recurrence data-calendar="{% if calendar %}true{% else %}false{% endif %}">
+  {% if calendar %}
+  <label class="recurrence-toggle">
+    <input type="checkbox" role="switch" data-repeat-toggle aria-controls="recurrence-options"{% if rule.repeat_mode == "rule" %} checked{% endif %}>
+    Recurrence
+  </label>
+  {% else %}
   <button type="button" class="btn" data-repeat-open aria-haspopup="dialog">Recurrence…</button>
   <span class="help" data-repeat-summary>{{ summary }}</span>
+  {% endif %}
   <input type="hidden" name="repeat_mode" value="{{ rule.repeat_mode }}">
   <input type="hidden" name="repeat_frequency" value="{{ rule.repeat_frequency }}">
   <input type="hidden" name="repeat_start" value="{{ rule.repeat_start }}">
@@ -15,27 +22,28 @@
   <input type="hidden" name="repeat_end" value="{{ rule.repeat_end }}">
   <input type="hidden" name="repeat_until" value="{{ rule.repeat_until }}">
   <input type="hidden" name="repeat_count" value="{{ rule.repeat_count }}">
+  {% if calendar %}
+  <fieldset id="recurrence-options" class="recurrence-fields recurrence-inline-fields" aria-label="Recurrence options"{% if rule.repeat_mode != "rule" %} disabled hidden{% endif %}>
+  {% else %}
   <dialog class="atlas-dialog recurrence-dialog" aria-labelledby="recurrence-heading">
     <h2 id="recurrence-heading">Recurrence</h2>
     <fieldset class="recurrence-fields" disabled>
+  {% endif %}
       <div class="recurrence-grid">
+        {% if !calendar %}
         <label class="field">Start date
           <input type="date" data-repeat-value="start" min="0001-01-01" max="9999-12-31" required>
         </label>
+        {% endif %}
         <label class="field">Repeat
           <select data-repeat-value="frequency">
-            {% if calendar %}<option value="none">Does not repeat</option>{% else %}<option value="once">Once</option>{% endif %}
+            {% if !calendar %}<option value="once">Once</option>{% endif %}
             <option value="daily">Daily</option>
             <option value="weekly">Weekly</option>
             <option value="monthly">Monthly</option>
             <option value="yearly">Yearly</option>
           </select>
         </label>
-        {% if calendar %}
-        <label class="field">Start time <input type="time" data-event-field="time"></label>
-        <label class="field">End time <input type="time" data-event-field="end_time"></label>
-        <p class="help recurrence-wide" data-repeat-duration>Leave times blank for an all-day event.</p>
-        {% endif %}
       </div>
       <div class="recurrence-pattern recurrence-grid" data-repeat-group="pattern">
         <label class="field">Repeat every
@@ -105,11 +113,15 @@
         </label>
       </div>
       <p class="err recurrence-error" data-repeat-error role="alert" hidden></p>
+      {% if !calendar %}
       <div class="form-actions">
         <button type="button" class="primary" data-repeat-apply>Apply</button>
         <button type="button" data-repeat-cancel>Cancel</button>
       </div>
+      {% endif %}
     </fieldset>
+  {% if !calendar %}
   </dialog>
+  {% endif %}
 </div>
 {% endmacro %}

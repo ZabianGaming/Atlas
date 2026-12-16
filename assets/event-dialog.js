@@ -13,6 +13,11 @@
     status.textContent = message;
   }
 
+  function showForm(html) {
+    content.innerHTML = html;
+    content.dispatchEvent(new Event("atlas:event-form", { bubbles: true }));
+  }
+
   async function openEditor(url, trigger) {
     if (typeof dialog.showModal !== "function") {
       window.location.assign(url);
@@ -34,7 +39,7 @@
       if (!response.ok) throw new Error("Could not load event form");
       const html = await response.text();
       if (load !== request) return;
-      content.innerHTML = html;
+      showForm(html);
       setStatus();
       content.querySelector("#event-title").focus();
     } catch {
@@ -86,6 +91,7 @@
   });
 
   dialog.addEventListener("submit", async function (event) {
+    if (event.defaultPrevented) return;
     event.preventDefault();
     if (saving) return;
     saving = true;
@@ -102,7 +108,7 @@
         dialog.close();
         htmx.trigger(document.body, "atlas:changed");
       } else if (response.status === 422) {
-        content.innerHTML = await response.text();
+        showForm(await response.text());
         setStatus();
         content.querySelector("[role=alert]").focus();
       } else {

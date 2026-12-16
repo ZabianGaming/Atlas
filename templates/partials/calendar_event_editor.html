@@ -18,11 +18,12 @@
     <div class="field">
       <label for="event-end-time">End time (optional)</label>
       <input id="event-end-time" name="end_time" type="time" value="{{ editor.form.end_time }}">
+      <div class="help" data-event-duration hidden></div>
     </div>
   </div>
   {% if editor.action.is_some() %}
     {% let rule = editor.form.recurrence %}
-    {% call recurrence::editor(rule, rule.summary(editor.form.date, ""), true) %}
+    {% call recurrence::editor(rule, "", true) %}
   {% endif %}
   <div class="field">
     <label for="event-location">Location (optional)</label>

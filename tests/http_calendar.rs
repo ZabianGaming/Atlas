@@ -11,6 +11,10 @@ async fn add_event_dialog_validates_and_saves_without_redirecting() {
     let form = body_string(get(&state, url).await).await;
     assert!(form.contains("value=\"2026-11-25\""));
     assert!(form.contains("dialog=true") && form.contains("data-event-dismiss"));
+    assert!(form.contains("role=\"switch\" data-repeat-toggle aria-controls=\"recurrence-options\""));
+    assert!(form.contains("aria-label=\"Recurrence options\" disabled hidden"));
+    assert!(form.find("recurrence-options").unwrap() < form.find("event-location").unwrap());
+    assert!(!form.contains("class=\"atlas-dialog recurrence-dialog\""));
     assert!(!form.contains("<html"));
 
     let invalid = post_form(&state, url, "title=Keep+this+title&date=2026-02-30").await;
@@ -71,6 +75,8 @@ async fn calendar_series_projects_across_years_and_checks_off_one_date() {
     let edit = link(&future, "/calendar/edit?", "occurrence=2099-");
     let page = body_string(get(&state, &edit).await).await;
     assert!(page.contains("Series start") && page.contains("value=\"2026-11-27\""));
+    assert!(page.contains("aria-controls=\"recurrence-options\" checked"));
+    assert!(!page.contains("aria-label=\"Recurrence options\" disabled hidden"));
     let delete = link(&page, "/calendar/delete?", "occurrence=2099-");
     let confirmation = body_string(get(&state, &delete).await).await;
     assert!(confirmation.contains("including all its occurrences"));

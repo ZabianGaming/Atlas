@@ -334,7 +334,24 @@ html:has(.atlas-dialog[open]) { overflow: hidden; scrollbar-gutter: stable; }
 .recurrence-dialog h2 { margin: 0 0 14px; font-size: 19px; }
 .recurrence-fields { display: grid; gap: 12px; padding: 0; margin: 0; border: 0; min-width: 0; }
 .recurrence-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.recurrence-dialog [hidden] { display: none; }
+.recurrence-control [hidden] { display: none; }
+.recurrence-control[data-calendar="true"] { display: grid; }
+.recurrence-toggle {
+  display: inline-flex; align-items: center; gap: 8px; justify-self: start; cursor: pointer;
+}
+.recurrence-toggle input {
+  appearance: none; width: 34px; height: 20px; padding: 0; margin: 0;
+  border: 1px solid var(--border); border-radius: 20px; background: var(--surface-2); cursor: pointer;
+}
+.recurrence-toggle input::before {
+  content: ""; display: block; width: 12px; height: 12px; margin: 3px;
+  border-radius: 50%; background: var(--muted);
+}
+.recurrence-toggle input:checked { background: var(--accent); border-color: var(--accent); }
+.recurrence-toggle input:checked::before { transform: translateX(14px); background: var(--bg); }
+.recurrence-inline-fields {
+  padding: 12px; border: 1px solid var(--border); border-radius: var(--radius);
+}
 .recurrence-wide { grid-column: 1 / -1; }
 .recurrence-pattern { padding-block: 12px; border-block: 1px solid var(--border); }
 .recurrence-inline { display: flex; align-items: center; gap: 8px; }

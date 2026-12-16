@@ -8,6 +8,8 @@
   const eventField = (widget, key) => widget.closest("form").elements.namedItem(key);
   const weekdays = widget => [...widget.querySelectorAll("[data-weekday]")];
   const value = (widget, key) => field(widget, key).value;
+  const toggle = widget => widget.querySelector("[data-repeat-toggle]");
+  const initialized = new WeakSet();
 
   function changeGroup(widget, key, show) {
     const group = widget.querySelector(`[data-repeat-group="${key}"]`);
@@ -29,24 +31,12 @@
     changeGroup(widget, "range", repeats);
     changeGroup(widget, "until", end === "on");
     changeGroup(widget, "count", end === "after");
-    for (const control of widget.querySelectorAll("dialog input, dialog select")) {
+    for (const control of widget.querySelectorAll(".recurrence-fields input, .recurrence-fields select")) {
       control.disabled = !!control.closest("[hidden]");
     }
     const unit = choices[frequency] ?? "";
     widget.querySelector("[data-repeat-unit]").textContent = unit && Number(value(widget, "interval")) !== 1 ? `${unit}s` : unit;
-    field(widget, "until").min = value(widget, "start") || "0001-01-01";
-
-    if (calendar(widget)) {
-      const minutes = time => time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : null;
-      const start = minutes(widget.querySelector('[data-event-field="time"]').value);
-      const finish = minutes(widget.querySelector('[data-event-field="end_time"]').value);
-      let label = "Leave times blank for an all-day event.";
-      if (start !== null && finish !== null && finish > start) {
-        const duration = finish - start;
-        label = `Duration ${Math.floor(duration / 60)} h ${duration % 60} min`;
-      }
-      widget.querySelector("[data-repeat-duration]").textContent = label;
-    }
+    field(widget, "until").min = (calendar(widget) ? eventField(widget, "date").value : value(widget, "start")) || "0001-01-01";
     widget.querySelector("[data-repeat-error]").hidden = true;
   }
 
@@ -64,24 +54,49 @@
     };
   }
 
-  function open(widget) {
-    const dialog = widget.querySelector("dialog");
+  function populate(widget) {
     const initial = defaults(widget);
-    const mode = saved(widget, "mode").value;
-    dialog.querySelector("fieldset").disabled = false;
-    for (const control of dialog.querySelectorAll("[data-repeat-value]")) {
+    for (const control of widget.querySelectorAll("[data-repeat-value]")) {
       const key = control.dataset.repeatValue;
-      control.value = key === "start" && calendar(widget)
-        ? initial.start : saved(widget, key).value || initial[key];
+      control.value = saved(widget, key).value || initial[key];
     }
-    if (mode === "none") field(widget, "frequency").value = "none";
     const mask = Number(saved(widget, "days").value || initial.days);
     for (const day of weekdays(widget)) day.checked = (mask & Number(day.dataset.weekday)) !== 0;
-    for (const time of dialog.querySelectorAll("[data-event-field]")) {
-      time.value = eventField(widget, time.dataset.eventField).value;
-    }
+  }
+
+  function open(widget) {
+    const dialog = widget.querySelector("dialog");
+    dialog.querySelector("fieldset").disabled = false;
+    populate(widget);
     refresh(widget);
     dialog.showModal();
+  }
+
+  function updateDuration(form) {
+    const output = form.querySelector("[data-event-duration]");
+    const minutes = time => time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) : null;
+    const start = minutes(form.elements.time.value);
+    const end = minutes(form.elements.end_time.value);
+    output.hidden = start === null || end === null || end <= start;
+    if (!output.hidden) {
+      const duration = end - start;
+      output.textContent = `Duration ${Math.floor(duration / 60)} h ${duration % 60} min`;
+    }
+  }
+
+  function updateInline(widget) {
+    const enabled = toggle(widget).checked;
+    const options = widget.querySelector("fieldset");
+    options.hidden = options.disabled = !enabled;
+    saved(widget, "mode").value = enabled ? "rule" : "none";
+    eventField(widget, "date").labels[0].textContent = enabled ? "Series start" : "Date";
+    if (enabled) {
+      if (!initialized.has(widget)) {
+        populate(widget);
+        initialized.add(widget);
+      }
+      refresh(widget);
+    }
   }
 
   function showError(widget, message, control) {
@@ -95,7 +110,6 @@
 
   function summary(widget, frequency) {
     if (frequency === "once") return `Once on ${value(widget, "start")}`;
-    if (frequency === "none") return "Does not repeat";
     const interval = Number(value(widget, "interval"));
     const unit = choices[frequency];
     let text = interval === 1 ? `Every ${unit}` : `Every ${interval} ${unit}s`;
@@ -128,32 +142,35 @@
     for (const control of dialog.querySelectorAll("input, select")) {
       if (!control.reportValidity()) return;
     }
+    if (!saveRule(widget)) return;
+    widget.querySelector("[data-repeat-summary]").textContent = summary(widget, frequency);
+    close(widget);
+  }
+
+  function saveRule(widget) {
+    const frequency = value(widget, "frequency");
     const mask = weekdays(widget).reduce((mask, day) => mask + (day.checked ? Number(day.dataset.weekday) : 0), 0);
     if (frequency === "weekly" && !mask) {
       showError(widget, "Select at least one weekday.", weekdays(widget)[0]);
-      return;
+      return false;
     }
-    if (calendar(widget)) {
-      const start = dialog.querySelector('[data-event-field="time"]');
-      const end = dialog.querySelector('[data-event-field="end_time"]');
-      if (end.value && (!start.value || end.value <= start.value)) {
-        showError(widget, "End time must be after the start time on the same day.", end);
-        return;
-      }
-      const date = eventField(widget, "date");
-      date.value = value(widget, "start");
-      date.labels[0].textContent = frequency === "none" ? "Date" : "Series start";
-      eventField(widget, "time").value = start.value;
-      eventField(widget, "end_time").value = end.value;
-    }
-    for (const control of dialog.querySelectorAll("[data-repeat-value]")) {
+    for (const control of widget.querySelectorAll("[data-repeat-value]")) {
       saved(widget, control.dataset.repeatValue).value = control.value;
     }
     saved(widget, "days").value = String(mask);
     saved(widget, "mode").value = choices[frequency] ? "rule" : frequency;
-    widget.querySelector("[data-repeat-summary]").textContent = summary(widget, frequency);
-    close(widget);
+    return true;
   }
+
+  function initCalendarForms(root) {
+    for (const widget of root.querySelectorAll('[data-calendar="true"][data-recurrence]')) {
+      updateInline(widget);
+      updateDuration(widget.closest("form"));
+    }
+  }
+
+  initCalendarForms(document);
+  document.addEventListener("atlas:event-form", event => initCalendarForms(event.target));
 
   document.addEventListener("click", event => {
     const widget = event.target.closest("[data-recurrence]");
@@ -164,9 +181,22 @@
   });
 
   document.addEventListener("change", event => {
-    const widget = event.target.closest("[data-recurrence] dialog");
-    if (widget) refresh(widget.closest("[data-recurrence]"));
+    const form = event.target.closest("form");
+    const widget = form?.querySelector("[data-recurrence]");
+    if (!widget) return;
+    if (calendar(widget)) {
+      if (event.target === toggle(widget)) updateInline(widget);
+      else if (toggle(widget).checked && (widget.contains(event.target) || event.target.id === "event-date")) refresh(widget);
+      if (event.target.id === "event-time" || event.target.id === "event-end-time") updateDuration(form);
+    } else if (event.target.closest(".recurrence-dialog")) {
+      refresh(widget);
+    }
   });
+
+  document.addEventListener("submit", event => {
+    const widget = event.target.querySelector('[data-calendar="true"][data-recurrence]');
+    if (widget && toggle(widget).checked && !saveRule(widget)) event.preventDefault();
+  }, true);
 
   document.addEventListener("cancel", event => {
     if (!event.target.matches(".recurrence-dialog")) return;
