@@ -555,8 +555,9 @@
     attachmentStatus.classList.toggle("note-action-error", failed);
   }
 
-  async function uploadFiles(files, range) {
+  async function uploadFiles(files, range, dropPoint) {
     const fragment = document.createElement("div");
+    const droppedPhotos = [];
     const failures = [];
     attachButton.disabled = true;
     editor.inert = true;
@@ -577,6 +578,11 @@
             item.src = saved.url;
             item.alt = name;
             item.tabIndex = 0;
+            if (dropPoint) {
+              await item.decode().catch(() => {});
+              droppedPhotos.push(item);
+              continue;
+            }
           } else {
             item.href = saved.url;
             item.textContent = name;
@@ -591,23 +597,37 @@
       editor.inert = false;
       attachButton.disabled = false;
     }
-    if (fragment.firstChild) {
+    showAttachmentStatus(failures.join(" "), failures.length > 0);
+    if (fragment.firstChild || droppedPhotos.length) {
       const target = editor.contains(range.commonAncestorContainer) ? range : editorRange();
-      const separate = insideLinkOrCode(target.commonAncestorContainer);
-      if (separate) {
-        target.setStartAfter(separate);
+      const element = selectionElement(target.commonAncestorContainer);
+      const photo = element?.matches("img") ? photoWrapper(element) ?? element
+        : element?.closest(".note-photo-free,.note-photo-wrap,.note-photo-margin,.note-photo-inline");
+      const context = photo ?? insideLinkOrCode(target.commonAncestorContainer);
+      if (context) {
+        target.setStartAfter(context.closest("pre") ?? context);
         target.collapse(true);
       }
       restoreSelection(target);
-      if (document.execCommand("insertHTML", false, fragment.innerHTML)) queueSave();
-      else failures.push("Could not insert the attachments. Try again from the page text.");
+      let inserted = false;
+      if (fragment.firstChild) {
+        inserted = document.execCommand("insertHTML", false, fragment.innerHTML);
+        if (!inserted) {
+          failures.push("Could not insert the attachments. Try again from the page text.");
+          showAttachmentStatus(failures.join(" "), true);
+        }
+      }
+      if (droppedPhotos.length) {
+        insertDroppedPhotos(droppedPhotos, target, dropPoint);
+        inserted = true;
+      }
+      if (inserted) queueSave();
     }
-    showAttachmentStatus(failures.join(" "), failures.length > 0);
   }
 
-  function insertAttachments(files, range) {
+  function insertAttachments(files, range, dropPoint) {
     if (attachButton && files.length && !uploading) {
-      uploading = uploadFiles(files, range).finally(() => { uploading = undefined; });
+      uploading = uploadFiles(files, range, dropPoint).finally(() => { uploading = undefined; });
     }
   }
 
@@ -799,6 +819,20 @@
     }
     if (anchor && !anchor.contains(wrapper)) anchor.prepend(wrapper);
     positionFreePhoto(wrapper, left, top);
+  }
+
+  function insertDroppedPhotos(photos, target, point) {
+    const bounds = editor.getBoundingClientRect();
+    const left = bounds.left + point.x;
+    let top = bounds.top + point.y;
+    for (const image of photos) {
+      target.insertNode(image);
+      const wrapper = sizePhoto(image, Math.min(image.naturalWidth || 240, 480));
+      wrapper.className = "note-photo-free";
+      anchorFreePhoto(wrapper, left, top);
+      top += wrapper.getBoundingClientRect().height + 12;
+    }
+    updatePhotoLayout();
   }
 
   function positionPhotoOverlay(overlay, left, top, width, height) {
@@ -1125,7 +1159,9 @@
     const files = [...(event.dataTransfer?.files ?? [])];
     if (!attachButton || !files.length) return;
     const range = document.caretRangeFromPoint(event.clientX, event.clientY);
-    insertAttachments(files, range && editor.contains(range.startContainer) ? range : editorRange());
+    const bounds = editor.getBoundingClientRect();
+    insertAttachments(files, range && editor.contains(range.startContainer) ? range : editorRange(),
+      { x: event.clientX - bounds.left, y: event.clientY - bounds.top });
   });
   editor.addEventListener("input", () => {
     normalizeSize();

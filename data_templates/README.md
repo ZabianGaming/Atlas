@@ -161,7 +161,8 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   keep the current placement. Select a photo to change its placement or width from
   the toolbar, or drag its corner handle to resize it. Delete and Backspace remove
   the selected photo from the note.
-- Choose **Free position** to drag a photo directly over the page. Its position is
+- Photos dropped onto a page default to **Free position** at the drop location.
+  Choose this placement for an existing photo to drag it directly over the page. Its position is
   saved relative to nearby text, which can continue underneath it. Use the arrow keys
   for one-pixel steps, or hold Shift for ten pixels.
 - Backspace at the start of a list item removes a bullet level before merging lines.
