@@ -538,6 +538,9 @@ mod tests {
         let body = format!("{wrapped}![Photo](/photo.png)</span> text");
         let (blocks, _) = editor_blocks(&body);
         assert!(blocks[0].html.contains(&wrapped));
+        let measured = body.replace(";--note-photo-ratio:440", "");
+        let (blocks, _) = editor_blocks(&measured);
+        assert!(blocks[0].html.contains("note-photo-free-wrap note-photo-wrap-left"));
         let invalid = render_markdown(&body.replace("ratio:440", "ratio:440;position:fixed"));
         assert!(!invalid.contains("<span class="));
         for width in ["1300px", "50%", "100px;position:fixed"] {

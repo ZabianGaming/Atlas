@@ -595,7 +595,8 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 #note-title:focus { border-color: var(--accent); }
 #note-save-status { font-size: 12px; max-width: 38ch; }
 .note-save-recovery:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-.note-writing { display: flow-root; position: relative; min-height: max(54vh, var(--note-photo-extent, 0px)); min-width: 0; width: 100%; padding: 4px 8px; overflow-wrap: anywhere; line-height: 1.6; border-radius: 8px; }
+.note-writing-flow { display: flow-root; min-width: 0; }
+.note-writing { position: relative; min-height: max(54vh, var(--note-photo-extent, 0px)); min-width: 0; width: 100%; padding: 4px 8px; overflow-wrap: anywhere; line-height: 1.6; border-radius: 8px; }
 .note-writing:focus-visible { outline: 1px solid var(--border-strong); }
 .note-writing:empty::before { content: "Write here…"; color: var(--muted); pointer-events: none; }
 .note-writing img { max-width: 100%; height: auto; cursor: grab; }
@@ -614,18 +615,12 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 }
 .note-writing .note-photo-free > img { display: block; width: 100%; touch-action: none; }
 .note-writing .note-photo-free-wrap > img { display: block; max-width: none; touch-action: none; }
-/* Float an invisible rectangle alongside the positioned photo. Its shape
-   starts at the photo's top, so lines above it retain their full width. */
-.note-writing .note-photo-free-wrap::before {
-  content: ""; float: right; pointer-events: none;
-  width: clamp(0px, calc(100% - var(--free-photo-left) + 10px), 100%);
-  height: max(0px, calc(var(--note-photo-y) + var(--free-photo-width) * var(--note-photo-ratio) / 1000 + 8px));
-  shape-outside: inset(max(0px, calc(var(--note-photo-y) - 8px)) 0 0 0);
-}
-.note-writing .note-photo-free-wrap.note-photo-wrap-left::before {
-  float: left;
-  width: clamp(0px, calc(var(--free-photo-left) + var(--free-photo-width) + 10px), 100%);
-}
+.note-photo-exclusion { pointer-events: none; }
+/* Outside markers follow the float's box rather than its wrapping shape.
+   Keep markers on the first text line when a note has wrapping photos. */
+.note-writing-flow[data-photo-wrap] .note-writing li { list-style-position: inside; }
+.note-writing-flow[data-photo-wrap] .note-writing li:has(> p:first-child) { margin-block: 1em; }
+.note-writing-flow[data-photo-wrap] .note-writing li > p:first-child { display: inline; position: static; }
 .note-writing[data-moving-photo] :is(.note-photo-free,.note-photo-free-wrap) > img { cursor: grabbing; }
 .note-writing :is(.note-photo-wrap, .note-photo-margin):has(> img) {
   float: inline-end; max-width: min(var(--note-photo-width, 250px), 60%);

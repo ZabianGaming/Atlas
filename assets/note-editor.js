@@ -2,6 +2,7 @@
   "use strict";
   const shell = document.getElementById("note-editor");
   const editor = document.getElementById("note-text");
+  const writingFlow = editor.parentElement;
   const title = document.getElementById("note-title");
   const status = document.getElementById("note-save-status");
   const retry = document.getElementById("note-save-retry");
@@ -111,7 +112,6 @@
       if (isFreePhoto(node)) {
         dimensions += ";--note-photo-x:" + photoOffset(node, "x") + "px;--note-photo-y:" + photoOffset(node, "y") + "px";
       }
-      if (mode === "free-wrap") dimensions += ";--note-photo-ratio:" + node.style.getPropertyValue("--note-photo-ratio");
       const style = dimensions ? ' style="' + dimensions + '"' : "";
       const side = mode === "free-wrap" && node.classList.contains("note-photo-wrap-left") ? " note-photo-wrap-left" : "";
       return '<span class="note-photo-' + mode + side + '"' + style + ">" + content + "</span>";
@@ -788,11 +788,50 @@
     return getComputedStyle(editor).getPropertyValue("--note-photo-margin-enabled").trim() === "1";
   }
 
+  const photoExclusions = new Map();
+  function updatePhotoExclusions(movedPhoto, nextBounds) {
+    const flow = writingFlow.getBoundingClientRect();
+    const gap = 14;
+    const photos = [...editor.querySelectorAll(".note-photo-free-wrap:has(> img)")].map(wrapper => {
+      const bounds = wrapper === movedPhoto ? nextBounds : positionedPhoto(wrapper).getBoundingClientRect();
+      const onLeft = wrapper.classList.contains("note-photo-wrap-left");
+      const reserved = onLeft ? bounds.right - flow.left : flow.right - bounds.left;
+      const width = flow.width - reserved - gap < 112 ? flow.width : Math.max(0, reserved + gap);
+      return { wrapper, onLeft, width, top: Math.max(0, bounds.top - flow.top - gap), bottom: Math.max(0, bounds.bottom - flow.top + gap) };
+    });
+    const current = new Set(photos.map(photo => photo.wrapper));
+    writingFlow.toggleAttribute("data-photo-wrap", photos.length > 0);
+    for (const [wrapper, float] of photoExclusions) {
+      if (!current.has(wrapper)) {
+        float.remove();
+        photoExclusions.delete(wrapper);
+      }
+    }
+
+    // Keep exclusion boxes ahead of all editable content, including lists.
+    // Their shapes start at the photo edge, independently of its text anchor.
+    for (const { wrapper, onLeft, width, top, bottom } of photos) {
+      let float = photoExclusions.get(wrapper);
+      if (!float) {
+        float = document.createElement("span");
+        float.className = "note-photo-exclusion";
+        float.setAttribute("aria-hidden", "true");
+        writingFlow.insertBefore(float, editor);
+        photoExclusions.set(wrapper, float);
+      }
+      float.style.cssFloat = onLeft ? "left" : "right";
+      float.style.width = Math.ceil(width) + "px";
+      float.style.height = Math.ceil(bottom) + "px";
+      float.style.shapeOutside = `inset(${Math.floor(top)}px 0 0 0)`;
+    }
+  }
+
   function updatePhotoLayout() {
     const defaultWidth = Math.max(130, Math.min(260, editor.clientWidth * .24));
     const width = Math.max(0, ...[...editor.querySelectorAll(".note-photo-margin:has(> img)")].map(wrap => savedPhotoWidth(wrap) || defaultWidth));
     if (width) editor.style.setProperty("--note-photo-lane-request", width + "px");
     else editor.style.removeProperty("--note-photo-lane-request");
+    updatePhotoExclusions();
     const top = editor.getBoundingClientRect().top;
     const bottom = Math.max(0, ...[...editor.querySelectorAll(".note-photo-free,.note-photo-free-wrap")]
       .map(photo => positionedPhoto(photo)?.getBoundingClientRect().bottom ?? top)
@@ -807,20 +846,22 @@
 
   function positionFreePhoto(wrapper, left, top) {
     const photo = positionedPhoto(wrapper);
-    const anchor = (photo.offsetParent ?? editor).getBoundingClientRect();
     const bounds = editor.getBoundingClientRect();
-    const width = photo.getBoundingClientRect().width;
+    const { width, height } = photo.getBoundingClientRect();
     const maxLeft = Math.max(bounds.left + 4, bounds.right - 4 - width);
     const clampedLeft = Math.max(bounds.left + 4, Math.min(maxLeft, left));
-    const offsets = {
-      x: clampedLeft - anchor.left,
-      y: Math.max(bounds.top + 4, top) - anchor.top
-    };
-    for (const [axis, value] of Object.entries(offsets)) {
-      wrapper.style.setProperty("--note-photo-" + axis, Math.round(Math.max(-100000, Math.min(100000, value))) + "px");
-    }
+    const clampedTop = Math.max(bounds.top + 4, top);
     if (photoMode(wrapper) === "free-wrap") {
-      wrapper.classList.toggle("note-photo-wrap-left", clampedLeft + width / 2 < bounds.left + bounds.width / 2);
+      const center = clampedLeft + width / 2 - (bounds.left + bounds.width / 2);
+      const wrappedLeft = wrapper.classList.contains("note-photo-wrap-left");
+      wrapper.classList.toggle("note-photo-wrap-left", center < (wrappedLeft ? 36 : -36));
+      // Apply the new exclusion before measuring the anchor. Reflow can
+      // otherwise move the paragraph and pull the photo away from the pointer.
+      updatePhotoExclusions(wrapper, { left: clampedLeft, right: clampedLeft + width, top: clampedTop, bottom: clampedTop + height });
+    }
+    const anchor = (photo.offsetParent ?? editor).getBoundingClientRect();
+    for (const [axis, value] of Object.entries({ x: clampedLeft - anchor.left, y: clampedTop - anchor.top })) {
+      wrapper.style.setProperty("--note-photo-" + axis, Math.round(Math.max(-100000, Math.min(100000, value))) + "px");
     }
   }
 
@@ -831,17 +872,23 @@
   }
 
   function anchorFreePhoto(wrapper, left, top) {
+    if (photoMode(wrapper) === "free-wrap") {
+      const blocks = [...editor.children];
+      const block = blocks.findLast(block => block.getBoundingClientRect().top <= top - 14) ?? blocks[0];
+      const leading = block?.hasAttribute("data-note-block") ? block.firstElementChild : block;
+      const item = leading?.matches("ul,ol") ? leading.querySelector(":scope > li") : null;
+      const anchor = item?.querySelector(":scope > p") ?? item ?? leading ?? wrapper.parentElement;
+      if (anchor !== wrapper && !wrapper.contains(anchor) && anchor.firstChild !== wrapper) anchor.prepend(wrapper);
+      positionFreePhoto(wrapper, left, top);
+      return;
+    }
     const paragraphs = editor.querySelectorAll(":scope > :is(p,h1,h2,h3,h4,h5,h6), :scope > div > :is(p,h1,h2,h3,h4,h5,h6)");
     let anchor;
     for (const paragraph of paragraphs) {
       if (paragraph.getBoundingClientRect().top > top + 1) break;
       anchor = paragraph;
     }
-    if (photoMode(wrapper) === "free-wrap") {
-      // Start the float before the anchor's text, even if the image was
-      // originally inserted partway through that paragraph.
-      (anchor ?? wrapper.parentElement).prepend(wrapper);
-    } else if (anchor && !anchor.contains(wrapper)) {
+    if (anchor && !anchor.contains(wrapper)) {
       anchor.prepend(wrapper);
     }
     positionFreePhoto(wrapper, left, top);
@@ -892,6 +939,14 @@
     updatePhotoLayout();
     updatePhotoSelection();
   });
+  // Older notes could anchor a wrapping photo partway through a list.
+  // Move the anchor in memory before layout, preserving the saved position.
+  const savedWraps = [...editor.querySelectorAll(".note-photo-free-wrap:has(> img)")];
+  writingFlow.toggleAttribute("data-photo-wrap", savedWraps.length > 0);
+  const savedWrapPositions = savedWraps
+    .map(wrapper => ({ wrapper, bounds: positionedPhoto(wrapper).getBoundingClientRect() }));
+  for (const { wrapper, bounds } of savedWrapPositions) anchorFreePhoto(wrapper, bounds.left, bounds.top);
+  savedHtml = editor.innerHTML;
   photoObserver.observe(editor);
   editor.addEventListener("load", event => {
     if (event.target.matches("img")) updatePhotoLayout();
@@ -923,10 +978,6 @@
     const bounds = image.getBoundingClientRect();
     const wrapper = sizePhoto(image, savedPhotoWidth(previous) || bounds.width);
     wrapper.className = "note-photo-" + mode;
-    if (mode === "free-wrap") {
-      const ratio = image.naturalHeight / image.naturalWidth || bounds.height / bounds.width || 1;
-      wrapper.style.setProperty("--note-photo-ratio", Math.max(1, Math.min(1000000, Math.round(ratio * 1000))));
-    }
     if (isFreePhoto(wrapper)) {
       if (mode === "free") wrapper.style.removeProperty("--note-photo-ratio");
       anchorFreePhoto(wrapper, bounds.left, bounds.top);
