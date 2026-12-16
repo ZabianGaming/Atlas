@@ -106,6 +106,7 @@ pub fn render_index(snap: &Snapshot, today: NaiveDate) -> String {
         let _ = writeln!(out, "- calendar/{} — {}{time} {}{done}", entry.source.file, e.date, e.title);
     }
     let _ = writeln!(out, "## Notes ({})", snap.notes.len());
+    let _ = writeln!(out, "Note attachment files are stored in attachments/.");
     for n in &snap.notes {
         let _ = writeln!(out, "- notes/{} — {}", n.path, n.title);
     }
@@ -174,6 +175,7 @@ Schema and file formats: data/README.md
 ## Lists (0)
 ## Events next 30 days (0)
 ## Notes (0)
+Note attachment files are stored in attachments/.
 ## Load errors (0)
 ";
 

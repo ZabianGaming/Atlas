@@ -12,7 +12,7 @@ feature ships or the priorities change.
 | 1. Foundation | Done |
 | 2. Dashboard + Recurring | Done. Dashboard tiles reflow with the window and can be reordered per browser profile. |
 | 3. Lists + Quick Add | Done. Edit item text and due dates from Dashboard or Lists, recover removed lists from the trash, and reorder Quick Tasks by Area from the dashboard. |
-| 4. Notes | Section tabs, last-page restore, drag to indent or promote pages, collapsible subpages, recoverable Trash that skips blank Untitled items, Quick Notes Inbox, visual editing with list keyboard controls, automatic links, batched autosave and draft recovery, and drag-and-drop page placement. |
+| 4. Notes | Section tabs, last-page restore, drag to indent or promote pages, collapsible subpages, recoverable Trash that skips blank Untitled items, Quick Notes Inbox, visual editing with inline pictures and file attachments, list keyboard controls, automatic links, batched autosave and draft recovery, and drag-and-drop page placement. |
 | 5. Calendar | Done. Month and week views, dashboard day details, an Add Event dialog, and `event:` Quick Add. |
 | 6. Polish | Partial. Launch at login and daily overdue summaries are available. |
 
@@ -34,7 +34,7 @@ from the sidebar and allow browser notifications. Atlas checks while a window is
    fields and the check-off log in `log/*.jsonl` (spec §10).
 2. **Phone capture.** Bind to the Tailscale interface, add a token and a mobile-friendly capture
    page (spec §10). No data model change.
-3. **Notes attachments and import.** Add local attachments and test importing one OneNote notebook.
+3. **Notes import and document previews.** Test importing a OneNote notebook and previewing attached documents.
 
 Later polish (phase 6): a system-tray icon (open / quit), then visual polish against
 `docs/design/ref-*.png`.

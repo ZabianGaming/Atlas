@@ -3,6 +3,7 @@ mod common;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use common::*;
+use http_body_util::BodyExt;
 use serde_json::json;
 use tower::ServiceExt;
 
@@ -15,6 +16,71 @@ async fn post_json(st: &atlas::server::AppState, path: &str, value: serde_json::
 fn seed(dir: &std::path::Path) {
     put(dir, "notes/General.md", "# Household to-dos\nBuy filters\n");
     put(dir, "notes/Projects/AI ideas.md", "---\ntitle: AI Ideas\npinned: true\n---\nDashboard v2\n");
+}
+
+async fn upload_attachment(st: &atlas::server::AppState, id: &str, name: &str, bytes: Vec<u8>) -> axum::response::Response {
+    atlas::server::router(st.clone()).oneshot(
+        Request::post(format!("/notes/attachments?path=General.md&id={id}&name={name}"))
+            .body(Body::from(bytes)).unwrap()
+    ).await.unwrap()
+}
+
+#[tokio::test]
+async fn note_attachments_preserve_bytes_through_moves_and_trash() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let note = "General.md";
+    let id = atlas::notes::page_id(t.path(), note).unwrap();
+    let png = b"\x89PNG\r\n\x1a\nimage bytes";
+    let image = upload_attachment(&st, &id, "photo.png", png.to_vec()).await;
+    assert_eq!(image.status(), StatusCode::CREATED);
+    let image: serde_json::Value = serde_json::from_str(&body_string(image).await).unwrap();
+    assert_eq!(image["image"], true);
+    let url = image["url"].as_str().unwrap();
+    let attachment = get(&st, url).await;
+    assert_eq!(attachment.headers()["content-type"], "image/png");
+    assert_eq!(attachment.headers()["content-disposition"], "inline; filename*=UTF-8''photo.png");
+    assert_eq!(attachment.into_body().collect().await.unwrap().to_bytes().as_ref(), png);
+
+    let initial = read(t.path(), "notes/General.md");
+    let base = atlas::notes::autosave_revision(note, &initial);
+    let updated = format!("{initial}\n![Photo]({url})\n");
+    let saved = post_json(&st, "/notes/autosave", json!({"path":note,"base":base,"text":updated})).await;
+    assert_eq!(saved.status(), StatusCode::OK);
+    let move_page = json!({"path":note,"id":id,"folder":"Projects","after":false});
+    assert_eq!(post_json(&st, "/notes/pages/place", move_page).await.status(), StatusCode::OK);
+    let path = format!("/notes?id={id}");
+    let page = body_string(get(&st, &path).await).await;
+    assert!(page.contains(&format!("src=\"{url}\"")));
+    assert!(page.contains("data-path=\"Projects/General.md\""));
+
+    let delete = format!("path=Projects%2FGeneral.md&id={id}&section=false");
+    assert_eq!(post_form(&st, "/notes/trash", &delete).await.status(), StatusCode::SEE_OTHER);
+    let entry = atlas::notes::trash_entries(t.path()).unwrap().pop().unwrap();
+    assert_eq!(get(&st, url).await.status(), StatusCode::OK);
+    assert_eq!(post_form(&st, "/notes/trash/restore", &format!("id={}", entry.id)).await.status(), StatusCode::SEE_OTHER);
+    assert!(body_string(get(&st, &path).await).await.contains(&format!("src=\"{url}\"")));
+}
+
+#[tokio::test]
+async fn attachments_download_unrecognized_formats_and_reject_invalid_uploads() {
+    let t = tempfile::tempdir().unwrap();
+    let st = state(t.path());
+    seed(t.path());
+    let id = atlas::notes::page_id(t.path(), "General.md").unwrap();
+    let file = upload_attachment(&st, &id, "signed%20document.svg", b"<svg></svg>".to_vec()).await;
+    assert_eq!(file.status(), StatusCode::CREATED);
+    let file: serde_json::Value = serde_json::from_str(&body_string(file).await).unwrap();
+    assert_eq!(file["image"], false);
+    let response = get(&st, file["url"].as_str().unwrap()).await;
+    assert_eq!(response.headers()["content-type"], "application/octet-stream");
+    assert_eq!(response.headers()["content-disposition"], "attachment; filename*=UTF-8''signed%20document.svg");
+    assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(body_string(response).await, "<svg></svg>");
+    assert_eq!(upload_attachment(&st, "stale", "doc.pdf", vec![1]).await.status(), StatusCode::CONFLICT);
+    assert_eq!(upload_attachment(&st, &id, "folder%2Fdoc.pdf", vec![1]).await.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(upload_attachment(&st, &id, "large.pdf", vec![0; 25 * 1024 * 1024 + 1]).await.status(), StatusCode::PAYLOAD_TOO_LARGE);
 }
 
 #[tokio::test]

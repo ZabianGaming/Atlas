@@ -599,6 +599,12 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 .note-writing:focus-visible { outline: 1px solid var(--border-strong); }
 .note-writing:empty::before { content: "Write here…"; color: var(--muted); pointer-events: none; }
 .note-writing img { max-width: 100%; height: auto; }
+.note-writing a[href^="/notes/attachments/"] {
+  display: inline-block; max-width: 100%; padding: 1px 7px; border-radius: 5px;
+  border: 1px solid var(--border-strong); background: var(--surface-2);
+}
+.note-writing[data-file-drop] { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.note-attachment-status { margin: 5px 0; font-size: 13px; }
 .note-writing [data-note-block] > :first-child { margin-top: 0; }
 .note-writing [data-note-block] { margin-bottom: .7em; }
 .note-writing table { max-width: 100%; }

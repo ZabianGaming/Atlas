@@ -10,6 +10,12 @@
   const fontSize = document.getElementById("note-font-size");
   const paragraph = document.getElementById("note-paragraph");
   const alignment = document.getElementById("note-alignment");
+  const attachButton = document.getElementById("note-attach");
+  const attachmentPicker = document.getElementById("note-attachment-picker");
+  const attachmentStatus = document.getElementById("note-attachment-status");
+  const attachmentEndpoint = "/notes/attachments";
+  const attachmentPrefix = attachmentEndpoint + "/";
+  const maxAttachmentSize = 25 * 1024 * 1024;
   const textTab = "\u2003";
   const converter = new TurndownService({
     headingStyle: "atx", codeBlockStyle: "fenced", bulletListMarker: "-",
@@ -20,6 +26,11 @@
   });
   const escapeMarkdown = converter.escape.bind(converter);
   converter.escape = text => escapeMarkdown(text).replaceAll(textTab, "&emsp;");
+  converter.addRule("attachmentImage", {
+    filter: node => node.matches(`img[src^="${attachmentPrefix}"]`),
+    replacement: (_content, node) =>
+      "![" + escapeMarkdown(node.alt) + "](" + node.getAttribute("src") + ")"
+  });
   converter.use(turndownPluginGfm.gfm);
   converter.addRule("paragraphDiv", {
     filter: "div",
@@ -109,6 +120,7 @@
   let saving;
   let flushing;
   let reopening = false;
+  let uploading;
   const saveIdleMs = 1500;
   const saveMaxMs = 15000;
   let selection;
@@ -239,6 +251,7 @@
 
   function save() {
     clearTimeout(timer);
+    if (uploading) return uploading.then(save);
     flushing ??= flushChanges().finally(() => { flushing = undefined; });
     return flushing;
   }
@@ -511,6 +524,80 @@
     return selectionElement(node)?.closest("a,code,pre");
   }
 
+  function showAttachmentStatus(message, failed = false) {
+    attachmentStatus.textContent = message;
+    attachmentStatus.hidden = !message;
+    attachmentStatus.classList.toggle("note-action-error", failed);
+  }
+
+  async function uploadFiles(files, range) {
+    const fragment = document.createElement("div");
+    const failures = [];
+    attachButton.disabled = true;
+    editor.inert = true;
+    showAttachmentStatus(files.length === 1 ? "Attaching file…" : "Attaching files…");
+    try {
+      for (const file of files) {
+        const name = file.name || "Pasted image.png";
+        try {
+          if (file.size > maxAttachmentSize) throw new Error("Files can be up to 25 MiB.");
+          const query = new URLSearchParams({ path: shell.dataset.path, id: shell.dataset.id, name });
+          const response = await fetch(attachmentEndpoint + "?" + query, {
+            method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file
+          });
+          if (!response.ok) throw new Error((await response.text()).slice(0, 160) || "Upload failed.");
+          const saved = await response.json();
+          const item = document.createElement(saved.image ? "img" : "a");
+          if (saved.image) {
+            item.src = saved.url;
+            item.alt = name;
+          } else {
+            item.href = saved.url;
+            item.textContent = name;
+          }
+          if (fragment.firstChild) fragment.append(document.createElement("br"));
+          fragment.append(item);
+        } catch (error) {
+          failures.push(name + " — " + error.message);
+        }
+      }
+    } finally {
+      editor.inert = false;
+      attachButton.disabled = false;
+    }
+    if (fragment.firstChild) {
+      const target = editor.contains(range.commonAncestorContainer) ? range : editorRange();
+      const separate = insideLinkOrCode(target.commonAncestorContainer);
+      if (separate) {
+        target.setStartAfter(separate);
+        target.collapse(true);
+      }
+      restoreSelection(target);
+      if (document.execCommand("insertHTML", false, fragment.innerHTML)) queueSave();
+      else failures.push("Could not insert the attachments. Try again from the page text.");
+    }
+    showAttachmentStatus(failures.join(" "), failures.length > 0);
+  }
+
+  function insertAttachments(files, range) {
+    if (attachButton && files.length && !uploading) {
+      uploading = uploadFiles(files, range).finally(() => { uploading = undefined; });
+    }
+  }
+
+  if (attachButton) {
+    let pickerRange;
+    attachButton.addEventListener("mousedown", event => event.preventDefault());
+    attachButton.addEventListener("click", () => {
+      pickerRange = editorRange();
+      attachmentPicker.click();
+    });
+    attachmentPicker.addEventListener("change", () => {
+      insertAttachments([...attachmentPicker.files], pickerRange ?? editorRange());
+      attachmentPicker.value = "";
+    });
+  }
+
   function appendLinkedText(container, text, linkify = true) {
     let offset = 0;
     const append = value => value.split(/\r\n?|\n/).forEach((line, index) => {
@@ -595,6 +682,13 @@
     const link = event.target.closest("a[href]");
     if (!link) return;
     event.preventDefault();
+    if (link.getAttribute("href").startsWith(attachmentPrefix)) {
+      const download = document.createElement("a");
+      download.href = link.href;
+      download.download = link.textContent;
+      download.click();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && ["http:", "https:", "mailto:"].includes(link.protocol)) {
       window.open(link.href, "_blank", "noopener,noreferrer");
     }
@@ -607,6 +701,11 @@
   });
   editor.addEventListener("paste", event => {
     event.preventDefault();
+    const files = [...(event.clipboardData?.files ?? [])];
+    if (attachButton && files.length) {
+      insertAttachments(files, editorRange());
+      return;
+    }
     const text = event.clipboardData?.getData("text/plain") ?? "";
     const plainOnly = insideLinkOrCode(window.getSelection()?.anchorNode);
     const list = plainOnly ? null : pasteHtmlList(event.clipboardData?.getData("text/html") ?? "") ?? pasteTextList(text);
@@ -647,7 +746,23 @@
     document.execCommand("insertHTML", false, fragment.innerHTML);
     queueSave();
   });
-  editor.addEventListener("drop", event => event.preventDefault());
+  editor.addEventListener("dragover", event => {
+    if (!attachButton || !event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    editor.setAttribute("data-file-drop", "");
+  });
+  editor.addEventListener("dragleave", event => {
+    if (!editor.contains(event.relatedTarget)) editor.removeAttribute("data-file-drop");
+  });
+  editor.addEventListener("drop", event => {
+    event.preventDefault();
+    editor.removeAttribute("data-file-drop");
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (!attachButton || !files.length) return;
+    const range = document.caretRangeFromPoint(event.clientX, event.clientY);
+    insertAttachments(files, range && editor.contains(range.startContainer) ? range : editorRange());
+  });
   editor.addEventListener("input", () => {
     normalizeSize();
     queueSave();
@@ -669,6 +784,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   document.getElementById("note-reopen-saved").addEventListener("click", () => {
+    if (uploading) return;
     if (dirty() && !window.confirm("Reopen the saved page and discard unsaved edits? Cancel to download a draft first.")) return;
     reopening = true;
     clearTimeout(timer);
@@ -677,7 +793,7 @@
   });
 
   window.atlasSaveNote = save;
-  window.atlasHasUnsaved = dirty;
+  window.atlasHasUnsaved = () => dirty() || Boolean(uploading);
   document.addEventListener("keydown", event => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
       event.preventDefault();
@@ -685,10 +801,10 @@
     }
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && dirty()) void save();
+    if (document.visibilityState === "hidden" && window.atlasHasUnsaved()) void save();
   });
   window.addEventListener("beforeunload", event => {
-    if (!dirty()) return;
+    if (!window.atlasHasUnsaved()) return;
     void save();
     event.preventDefault();
     event.returnValue = "";

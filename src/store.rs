@@ -560,6 +560,10 @@ fn load_recurring(path: &Path) -> Result<RecurringItem, String> {
 
 /// Write via a temp file in the same directory, then rename over the target.
 pub fn write_atomic(path: &Path, contents: &str) -> io::Result<()> {
+    write_atomic_bytes(path, contents.as_bytes())
+}
+
+pub(crate) fn write_atomic_bytes(path: &Path, contents: &[u8]) -> io::Result<()> {
     let tmp = path.with_extension(format!(
         "{}.tmp",
         path.extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default()

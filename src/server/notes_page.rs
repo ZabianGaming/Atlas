@@ -1,5 +1,6 @@
 use askama::Template;
-use axum::extract::{Query, State};
+use axum::body::Bytes;
+use axum::extract::{Path as RoutePath, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::{Form, Json};
@@ -492,6 +493,55 @@ pub async fn autosave(State(state): State<AppState>, Json(form): Json<AutomaticS
         }
         Err(error) => note_error(error),
     }
+}
+
+#[derive(Deserialize)]
+pub struct AttachmentUpload {
+    path: String,
+    id: String,
+    name: String,
+}
+
+#[derive(Serialize)]
+struct UploadedAttachment {
+    url: String,
+    image: bool,
+}
+
+pub async fn attach(State(state): State<AppState>, Query(upload): Query<AttachmentUpload>, bytes: Bytes) -> Response {
+    if !notes::valid_attachment_name(&upload.name) {
+        return note_error(NoteError::Invalid("Choose a file with a valid name.".into()));
+    }
+    let image = notes::attachment_image_type(&bytes).is_some();
+    let result = tokio::task::spawn_blocking(move || {
+        notes::save_attachment(state.store.root(), &upload.path, &upload.id, &bytes)
+            .map(|id| UploadedAttachment { url: format!("/notes/attachments/{id}/{}", enc(&upload.name)), image })
+    }).await;
+    match result {
+        Ok(Ok(file)) => (StatusCode::CREATED, Json(file)).into_response(),
+        Ok(Err(error)) => note_error(error),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "Could not store the attachment.").into_response(),
+    }
+}
+
+pub async fn attachment(State(state): State<AppState>, RoutePath((id, name)): RoutePath<(String, String)>) -> Response {
+    if !notes::valid_attachment_name(&name) {
+        return note_error(NoteError::NotFound);
+    }
+    let bytes = match tokio::task::spawn_blocking(move || notes::load_attachment(state.store.root(), &id)).await {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(error)) => return note_error(error),
+        Err(_) => return (StatusCode::INTERNAL_SERVER_ERROR, "Could not open the attachment.").into_response(),
+    };
+    let mime = notes::attachment_image_type(&bytes);
+    let disposition = if mime.is_some() { "inline" } else { "attachment" };
+    ([
+        ("content-type", mime.unwrap_or("application/octet-stream").to_string()),
+        ("content-disposition", format!("{disposition}; filename*=UTF-8''{}", enc(&name))),
+        ("x-content-type-options", "nosniff".into()),
+        ("content-security-policy", "default-src 'none'; sandbox".into()),
+        ("cross-origin-resource-policy", "same-origin".into()),
+    ], bytes).into_response()
 }
 
 #[derive(Deserialize, Default)]

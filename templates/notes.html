@@ -265,9 +265,14 @@
           <button type="button" data-note-format="link">Link</button>
           <button type="button" data-note-format="table">Table</button>
           <button type="button" data-note-format="code">Code</button>
+          {% if !e.inbox %}
+          <button type="button" id="note-attach">Attach</button>
+          <input type="file" id="note-attachment-picker" multiple hidden>
+          {% endif %}
         </div>
       </div>
       </div>
+      {% if !e.inbox %}<p id="note-attachment-status" class="note-attachment-status muted" role="status" hidden></p>{% endif %}
       <div class="md note-writing" id="note-text" role="textbox" aria-label="Page text" aria-multiline="true" spellcheck="true">{% for block in e.blocks %}<div data-note-block="{{ loop.index0 }}" data-prefix="{{ block.prefix }}" data-markdown="{{ block.source }}">{{ block.html|safe }}</div>{% endfor %}</div>
       <dialog class="atlas-dialog" id="note-link-dialog" aria-labelledby="note-link-title">
         <form class="panel new-note-form" method="dialog">

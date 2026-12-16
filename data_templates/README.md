@@ -1,6 +1,7 @@
 # Atlas data folder — schema guide
 
-This folder is the single source of truth for Atlas. Everything is plain text. Edit files directly
+This folder is the single source of truth for Atlas. Records are plain text, and note attachments
+are kept as separate files. Edit records directly
 (by hand or with an LLM); the running app picks up changes within about a second.
 
 **LLMs: read `INDEX.md` first.** It is a generated summary of what is overdue, due soon, and
@@ -15,6 +16,7 @@ upcoming, with the path of every file. Open only the files you need.
 | `recurring/*.md` | One recurring obligation per file | You / Atlas UI |
 | `lists/*.md` | Checklists, one category per file | You / Atlas UI |
 | `notes/**/*.md` | Markdown pages | You / Atlas UI |
+| `attachments/` | Local files and pictures referenced by Notes pages | Atlas |
 | `.trash/notes/` | Removed pages and sections | Atlas |
 | `notes/**/.order.json` | Custom page and section order within a folder | Atlas |
 | `calendar/YYYY.md` | Dated events, one per line | You / Atlas UI |
@@ -150,6 +152,10 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   periodically during continuous typing, and when you leave the page.
 - The visual editor stores font size, colors, alignment, and a few other text styles as
   allowlisted inline HTML alongside ordinary Markdown.
+- Use Attach, drop files into the editor, or paste a picture from the clipboard. Common
+  raster images display inline and other files download from their links. Each file can be
+  up to 25 MiB. Back up `attachments/` alongside `notes/`. Removing a link or permanently
+  deleting a note leaves the uploaded file available to other notes and backups.
 - Backspace at the start of a list item removes a bullet level before merging lines.
   Tab and Shift+Tab adjust list levels or add and remove a tab in text. Press Escape
   before Tab to move focus out of the editor. Pasted lists retain their bullets and nesting.
