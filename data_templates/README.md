@@ -158,8 +158,8 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
   deleting a note leaves the uploaded file available to other notes and backups.
 - Drag a photo to move it. Drop it into the text, toward the right to wrap text, or
   at the far right on a wide page to use the margin. Hold Shift while dragging to
-  keep the current placement. Select a photo to change its placement or width from
-  the toolbar, or drag its corner handle to resize it. Delete and Backspace remove
+  keep the current placement. Right-click a photo to change its placement, or
+  select it and drag its corner handle to resize it. Delete and Backspace remove
   the selected photo from the note.
 - Photos dropped onto a page default to **Free position** at the drop location.
   Choose this placement for an existing photo to drag it directly over the page. Its position is

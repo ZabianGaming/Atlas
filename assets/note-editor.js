@@ -13,9 +13,8 @@
   const attachButton = document.getElementById("note-attach");
   const attachmentPicker = document.getElementById("note-attachment-picker");
   const attachmentStatus = document.getElementById("note-attachment-status");
-  const photoTools = document.getElementById("note-photo-tools");
-  const photoPlacement = document.getElementById("note-photo-placement");
-  const photoWidth = document.getElementById("note-photo-width");
+  const photoMenu = document.getElementById("note-photo-menu");
+  const photoChoices = [...photoMenu.querySelectorAll("[data-photo-placement]")];
   const photoSelection = document.getElementById("note-photo-selection");
   const photoResize = document.getElementById("note-photo-resize");
   const photoPreview = document.getElementById("note-photo-drop-preview");
@@ -849,8 +848,6 @@
     const wrapper = photoWrapper(selectedPhoto);
     const box = selectedPhoto.getBoundingClientRect();
     const mode = photoMode(wrapper);
-    photoPlacement.value = mode;
-    if (document.activeElement !== photoWidth) photoWidth.value = savedPhotoWidth(wrapper) || Math.round(box.width);
     photoSelection.toggleAttribute("data-margin", mode === "margin" && hasPhotoMargin());
     positionPhotoOverlay(photoSelection, box.left, box.top, box.width, box.height);
   }
@@ -867,40 +864,98 @@
     if (image === selectedPhoto) return;
     if (selectedPhoto) photoObserver.unobserve(selectedPhoto);
     selectedPhoto = image;
-    photoTools.hidden = !image;
     if (image) photoObserver.observe(image);
     updatePhotoSelection();
   }
 
   document.addEventListener("focusin", event => {
+    if (photoMenu.contains(event.target)) return;
+    closePhotoMenu();
     const image = event.target.closest("img");
     if (image && editor.contains(image)) selectPhoto(image);
-    else if (!photoTools.contains(event.target) && !photoSelection.contains(event.target)) selectPhoto(undefined);
+    else if (!photoSelection.contains(event.target)) selectPhoto(undefined);
   });
   document.addEventListener("pointerdown", event => {
-    if (!event.target.closest("img") && !photoTools.contains(event.target) && !photoSelection.contains(event.target)) selectPhoto(undefined);
+    if (photoMenu.contains(event.target)) return;
+    closePhotoMenu();
+    if (!event.target.closest("img") && !photoSelection.contains(event.target)) selectPhoto(undefined);
   });
 
-  photoPlacement.addEventListener("change", () => {
-    if (!selectedPhoto) return;
-    const bounds = selectedPhoto.getBoundingClientRect();
-    const width = savedPhotoWidth(photoWrapper(selectedPhoto)) || bounds.width;
-    const wrapper = sizePhoto(selectedPhoto, width);
-    wrapper.className = "note-photo-" + photoPlacement.value;
-    if (photoPlacement.value === "free") anchorFreePhoto(wrapper, bounds.left, bounds.top);
+  function setPhotoPlacement(image, mode) {
+    const previous = photoWrapper(image);
+    if (mode === photoMode(previous)) return;
+    const bounds = image.getBoundingClientRect();
+    const wrapper = sizePhoto(image, savedPhotoWidth(previous) || bounds.width);
+    wrapper.className = "note-photo-" + mode;
+    if (mode === "free") anchorFreePhoto(wrapper, bounds.left, bounds.top);
     else resetPhotoOffsets(wrapper);
     updatePhotoLayout();
     updatePhotoSelection();
     queueSave();
+  }
+
+  function closePhotoMenu(restoreFocus = false) {
+    if (photoMenu.hidden) return;
+    photoMenu.hidden = true;
+    if (restoreFocus) selectedPhoto?.focus({ preventScroll: true });
+  }
+
+  function openPhotoMenu(image, x, y) {
+    selectPhoto(image);
+    const current = photoMode(photoWrapper(image));
+    for (const choice of photoChoices) {
+      choice.setAttribute("aria-checked", String(choice.dataset.photoPlacement === current));
+    }
+    photoMenu.hidden = false;
+    photoMenu.style.left = Math.max(4, Math.min(x, innerWidth - photoMenu.offsetWidth - 4)) + "px";
+    photoMenu.style.top = Math.max(4, Math.min(y, innerHeight - photoMenu.offsetHeight - 4)) + "px";
+    photoChoices.find(choice => choice.dataset.photoPlacement === current)?.focus({ preventScroll: true });
+  }
+
+  editor.addEventListener("contextmenu", event => {
+    const image = event.target.closest("img");
+    if (!image) return;
+    event.preventDefault();
+    openPhotoMenu(image, event.clientX, event.clientY);
   });
-  photoWidth.addEventListener("change", () => {
-    if (!selectedPhoto || !photoWidth.value) return;
-    const wrapper = sizePhoto(selectedPhoto, photoWidth.valueAsNumber);
-    photoWidth.value = savedPhotoWidth(wrapper);
-    updatePhotoLayout();
-    updatePhotoSelection();
-    queueSave();
+  editor.addEventListener("keydown", event => {
+    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
+    const image = event.target.closest("img");
+    if (!image) return;
+    event.preventDefault();
+    const bounds = image.getBoundingClientRect();
+    openPhotoMenu(image, bounds.left, bounds.bottom);
   });
+  photoMenu.addEventListener("click", event => {
+    const choice = event.target.closest("[data-photo-placement]");
+    if (!choice || !selectedPhoto) return;
+    setPhotoPlacement(selectedPhoto, choice.dataset.photoPlacement);
+    closePhotoMenu(true);
+  });
+  photoMenu.addEventListener("keydown", event => {
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") event.preventDefault();
+      closePhotoMenu(true);
+      return;
+    }
+    const index = photoChoices.indexOf(event.target);
+    if (index >= 0 && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      photoChoices[index].click();
+      return;
+    }
+    const next = {
+      ArrowDown: (index + 1) % photoChoices.length,
+      ArrowUp: (index + photoChoices.length - 1) % photoChoices.length,
+      Home: 0,
+      End: photoChoices.length - 1
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    photoChoices[next].focus({ preventScroll: true });
+  });
+  window.addEventListener("scroll", () => closePhotoMenu(true), { passive: true });
+  window.addEventListener("resize", () => closePhotoMenu(true));
 
   photoResize.addEventListener("pointerdown", event => {
     if (!selectedPhoto || event.button !== 0) return;

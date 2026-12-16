@@ -78,6 +78,15 @@
     <button class="danger" type="submit">Move to Trash</button>
   </form>
 </div>
+{% if editor.is_some() %}
+<div class="notes-context-menu note-photo-menu" id="note-photo-menu" role="menu" aria-labelledby="note-photo-menu-label" hidden>
+  <span id="note-photo-menu-label" class="muted" role="presentation">Placement</span>
+  <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-photo-placement="inline">Inline</button>
+  <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-photo-placement="wrap">Wrap text</button>
+  <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-photo-placement="margin">Right margin</button>
+  <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-photo-placement="free">Free position</button>
+</div>
+{% endif %}
 <dialog class="atlas-dialog" id="notes-parent-dialog" aria-labelledby="notes-parent-title">
   <form class="panel new-note-form" method="post" action="/notes/pages/parent" data-note-action>
     <header class="dialog-header"><h2 id="notes-parent-title">Make subpage</h2></header>
@@ -269,17 +278,6 @@
           <button type="button" id="note-attach">Attach</button>
           <input type="file" id="note-attachment-picker" multiple hidden>
           {% endif %}
-        </div>
-        <div class="note-format-group note-photo-tools" id="note-photo-tools" role="group" aria-label="Selected photo" hidden>
-          <label>Placement
-            <select id="note-photo-placement">
-              <option value="inline">Inline</option>
-              <option value="wrap">Wrap text</option>
-              <option value="margin">Right margin</option>
-              <option value="free">Free position</option>
-            </select>
-          </label>
-          <label>Width (px) <input id="note-photo-width" type="number" min="24" max="1200" step="1"></label>
         </div>
       </div>
       </div>

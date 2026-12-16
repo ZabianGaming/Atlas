@@ -626,9 +626,8 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
     margin-inline-start: calc(12px + var(--note-photo-lane) - min(var(--note-photo-width, clamp(130px, 24cqw, 260px)), var(--note-photo-lane)));
   }
 }
-.note-photo-tools { display: flex; gap: 8px 16px; flex-wrap: wrap; }
-.note-photo-tools label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.note-photo-tools input { width: 84px; }
+.note-photo-menu > span { padding: 3px 8px; font-size: 12px; }
+.note-photo-menu button[aria-checked="true"]::after { content: "✓"; margin-inline-start: auto; color: var(--accent); }
 .note-photo-selection, .note-photo-drop-preview { position: absolute; pointer-events: none; z-index: 2; }
 .note-photo-selection { outline: 2px solid var(--accent); }
 .note-photo-selection button {
