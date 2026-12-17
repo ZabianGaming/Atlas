@@ -85,6 +85,7 @@
   <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-photo-placement="wrap">Wrap text</button>
   <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-photo-placement="margin">Right margin</button>
   <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-photo-placement="free">Free position</button>
+  <button type="button" role="menuitemradio" aria-checked="false" tabindex="-1" data-photo-placement="free-wrap">Free position with wrap</button>
 </div>
 {% endif %}
 <dialog class="atlas-dialog" id="notes-parent-dialog" aria-labelledby="notes-parent-title">
@@ -282,7 +283,9 @@
       </div>
       </div>
       {% if !e.inbox %}<p id="note-attachment-status" class="note-attachment-status muted" role="status" hidden></p>{% endif %}
-      <div class="md note-writing" id="note-text" role="textbox" aria-label="Page text" aria-multiline="true" spellcheck="true">{% for block in e.blocks %}<div data-note-block="{{ loop.index0 }}" data-prefix="{{ block.prefix }}" data-markdown="{{ block.source }}">{{ block.html|safe }}</div>{% endfor %}</div>
+      <div class="note-writing-flow">
+        <div class="md note-writing" id="note-text" role="textbox" aria-label="Page text" aria-multiline="true" spellcheck="true">{% for block in e.blocks %}<div data-note-block="{{ loop.index0 }}" data-prefix="{{ block.prefix }}" data-markdown="{{ block.source }}">{{ block.html|safe }}</div>{% endfor %}</div>
+      </div>
       <div id="note-photo-selection" class="note-photo-selection" hidden>
         <button id="note-photo-resize" type="button" aria-label="Resize photo" title="Drag to resize or press an arrow key"></button>
       </div>

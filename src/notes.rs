@@ -533,6 +533,16 @@ mod tests {
         assert!(blocks[0].html.contains(free));
         let invalid = render_markdown(&body.replace("--note-photo-x:265px", "--note-photo-x:100001px"));
         assert!(!invalid.contains("<span class="));
+        let wrapped = free.replace("note-photo-free", "note-photo-free-wrap note-photo-wrap-left")
+            .replace("-9px", "9px;--note-photo-ratio:440");
+        let body = format!("{wrapped}![Photo](/photo.png)</span> text");
+        let (blocks, _) = editor_blocks(&body);
+        assert!(blocks[0].html.contains(&wrapped));
+        let measured = body.replace(";--note-photo-ratio:440", "");
+        let (blocks, _) = editor_blocks(&measured);
+        assert!(blocks[0].html.contains("note-photo-free-wrap note-photo-wrap-left"));
+        let invalid = render_markdown(&body.replace("ratio:440", "ratio:440;position:fixed"));
+        assert!(!invalid.contains("<span class="));
         for width in ["1300px", "50%", "100px;position:fixed"] {
             let html = render_markdown(&format!("<span class=\"note-photo-margin\" style=\"--note-photo-width:{width}\">![Photo](/photo.png)</span>"));
             assert!(!html.contains("<span class="));

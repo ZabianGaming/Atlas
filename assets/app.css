@@ -648,22 +648,33 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 #note-title:focus { border-color: var(--accent); }
 #note-save-status { font-size: 12px; max-width: 38ch; }
 .note-save-recovery:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
-.note-writing { display: flow-root; position: relative; min-height: max(54vh, var(--note-photo-extent, 0px)); min-width: 0; width: 100%; padding: 4px 8px; overflow-wrap: anywhere; line-height: 1.6; border-radius: 8px; }
+.note-writing-flow { display: flow-root; min-width: 0; }
+.note-writing { position: relative; min-height: max(54vh, var(--note-photo-extent, 0px)); min-width: 0; width: 100%; padding: 4px 8px; overflow-wrap: anywhere; line-height: 1.6; border-radius: 8px; }
 .note-writing:focus-visible { outline: 1px solid var(--border-strong); }
 .note-writing:empty::before { content: "Write here…"; color: var(--muted); pointer-events: none; }
 .note-writing img { max-width: 100%; height: auto; cursor: grab; }
 .note-writing img:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .note-writing .note-photo-inline > img { width: var(--note-photo-width, auto); }
-.note-writing :is(p,h1,h2,h3,h4,h5,h6,li,blockquote,div,td,th):has(.note-photo-free) { position: relative; }
-.note-writing .note-photo-free {
-  position: absolute; z-index: 1;
+.note-writing :is(p,h1,h2,h3,h4,h5,h6,li,blockquote,div,td,th):has(:is(.note-photo-free,.note-photo-free-wrap)) { position: relative; }
+.note-writing :is(.note-photo-free,.note-photo-free-wrap) {
   --free-photo-width: min(var(--note-photo-width), calc(100cqw - 40px));
+  --free-photo-left: min(var(--note-photo-x), max(0px, calc(100% - var(--free-photo-width))));
+}
+.note-writing .note-photo-free, .note-writing .note-photo-free-wrap > img {
+  position: absolute; z-index: 1;
   width: var(--free-photo-width);
-  left: min(var(--note-photo-x), max(0px, calc(100% - var(--free-photo-width))));
+  left: var(--free-photo-left);
   top: var(--note-photo-y);
 }
 .note-writing .note-photo-free > img { display: block; width: 100%; touch-action: none; }
-.note-writing[data-moving-photo] .note-photo-free > img { cursor: grabbing; }
+.note-writing .note-photo-free-wrap > img { display: block; max-width: none; touch-action: none; }
+.note-photo-exclusion { pointer-events: none; }
+/* Outside markers follow the float's box rather than its wrapping shape.
+   Keep markers on the first text line when a note has wrapping photos. */
+.note-writing-flow[data-photo-wrap] .note-writing li { list-style-position: inside; }
+.note-writing-flow[data-photo-wrap] .note-writing li:has(> p:first-child) { margin-block: 1em; }
+.note-writing-flow[data-photo-wrap] .note-writing li > p:first-child { display: inline; position: static; }
+.note-writing[data-moving-photo] :is(.note-photo-free,.note-photo-free-wrap) > img { cursor: grabbing; }
 .note-writing :is(.note-photo-wrap, .note-photo-margin):has(> img) {
   float: inline-end; max-width: min(var(--note-photo-width, 250px), 60%);
   margin-inline-start: 12px; margin-block-end: 8px;

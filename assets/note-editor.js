@@ -2,6 +2,7 @@
   "use strict";
   const shell = document.getElementById("note-editor");
   const editor = document.getElementById("note-text");
+  const writingFlow = editor.parentElement;
   const title = document.getElementById("note-title");
   const status = document.getElementById("note-save-status");
   const retry = document.getElementById("note-save-retry");
@@ -20,6 +21,7 @@
   const photoPreview = document.getElementById("note-photo-drop-preview");
   const attachmentEndpoint = "/notes/attachments";
   const attachmentPrefix = attachmentEndpoint + "/";
+  const photoWrapperSelector = ".note-photo-inline,.note-photo-wrap,.note-photo-margin,.note-photo-free,.note-photo-free-wrap";
   const maxAttachmentSize = 25 * 1024 * 1024;
   const textTab = "\u2003";
   const converter = new TurndownService({
@@ -102,16 +104,17 @@
   });
 
   converter.addRule("photoPlacement", {
-    filter: node => node.matches("span:is(.note-photo-inline,.note-photo-wrap,.note-photo-margin,.note-photo-free)") && !!node.querySelector(":scope > img"),
+    filter: node => node.matches(photoWrapperSelector) && !!node.querySelector(":scope > img"),
     replacement: (content, node) => {
       const width = node.style.getPropertyValue("--note-photo-width");
       const mode = photoMode(node);
       let dimensions = /^\d+px$/.test(width) ? "--note-photo-width:" + width : "";
-      if (mode === "free") {
+      if (isFreePhoto(node)) {
         dimensions += ";--note-photo-x:" + photoOffset(node, "x") + "px;--note-photo-y:" + photoOffset(node, "y") + "px";
       }
       const style = dimensions ? ' style="' + dimensions + '"' : "";
-      return '<span class="note-photo-' + mode + '"' + style + ">" + content + "</span>";
+      const side = mode === "free-wrap" && node.classList.contains("note-photo-wrap-left") ? " note-photo-wrap-left" : "";
+      return '<span class="note-photo-' + mode + side + '"' + style + ">" + content + "</span>";
     }
   });
 
@@ -601,7 +604,7 @@
       const target = editor.contains(range.commonAncestorContainer) ? range : editorRange();
       const element = selectionElement(target.commonAncestorContainer);
       const photo = element?.matches("img") ? photoWrapper(element) ?? element
-        : element?.closest(".note-photo-free,.note-photo-wrap,.note-photo-margin,.note-photo-inline");
+        : element?.closest(photoWrapperSelector);
       const context = photo ?? insideLinkOrCode(target.commonAncestorContainer);
       if (context) {
         target.setStartAfter(context.closest("pre") ?? context);
@@ -746,14 +749,23 @@
   });
 
   function photoWrapper(image) {
-    return image.parentElement?.matches(".note-photo-inline,.note-photo-wrap,.note-photo-margin,.note-photo-free") ? image.parentElement : null;
+    return image.parentElement?.matches(photoWrapperSelector) ? image.parentElement : null;
   }
 
   function photoMode(wrapper) {
     if (wrapper?.classList.contains("note-photo-margin")) return "margin";
     if (wrapper?.classList.contains("note-photo-wrap")) return "wrap";
     if (wrapper?.classList.contains("note-photo-free")) return "free";
+    if (wrapper?.classList.contains("note-photo-free-wrap")) return "free-wrap";
     return "inline";
+  }
+
+  function isFreePhoto(wrapper) {
+    return wrapper?.matches(".note-photo-free,.note-photo-free-wrap");
+  }
+
+  function positionedPhoto(wrapper) {
+    return wrapper.classList.contains("note-photo-free-wrap") ? wrapper.querySelector(":scope > img") : wrapper;
   }
 
   function savedPhotoWidth(wrapper) {
@@ -776,13 +788,66 @@
     return getComputedStyle(editor).getPropertyValue("--note-photo-margin-enabled").trim() === "1";
   }
 
+  const photoExclusions = new Map();
+  const photoWrapGap = 14;
+  const minimumPhotoWrapWidth = 128;
+
+  function photoFloatsLeft(photo, flow) {
+    const leftRoom = photo.left - flow.left - photoWrapGap;
+    const rightRoom = flow.right - photo.right - photoWrapGap;
+    return leftRoom < minimumPhotoWrapWidth && rightRoom >= minimumPhotoWrapWidth;
+  }
+
+  function updatePhotoExclusions(movedPhoto, nextBounds) {
+    const flow = writingFlow.getBoundingClientRect();
+    const photos = [...editor.querySelectorAll(".note-photo-free-wrap:has(> img)")].map(wrapper => {
+      const bounds = wrapper === movedPhoto ? nextBounds : positionedPhoto(wrapper).getBoundingClientRect();
+      const floatLeft = photoFloatsLeft(bounds, flow);
+      const reserved = floatLeft ? bounds.right - flow.left : flow.right - bounds.left;
+      const width = flow.width - reserved - photoWrapGap < minimumPhotoWrapWidth ? flow.width : Math.max(0, reserved + photoWrapGap);
+      return {
+        wrapper, floatLeft, width,
+        top: Math.max(0, bounds.top - flow.top - photoWrapGap),
+        bottom: Math.max(0, bounds.bottom - flow.top + photoWrapGap)
+      };
+    });
+    const current = new Set(photos.map(photo => photo.wrapper));
+    writingFlow.toggleAttribute("data-photo-wrap", photos.length > 0);
+    for (const [wrapper, float] of photoExclusions) {
+      if (!current.has(wrapper)) {
+        float.remove();
+        photoExclusions.delete(wrapper);
+      }
+    }
+
+    // Keep exclusion boxes ahead of all editable content, including lists.
+    // Their shapes start at the photo edge, independently of its text anchor.
+    for (const { wrapper, floatLeft, width, top, bottom } of photos) {
+      let float = photoExclusions.get(wrapper);
+      if (!float) {
+        float = document.createElement("span");
+        float.className = "note-photo-exclusion";
+        float.setAttribute("aria-hidden", "true");
+        writingFlow.insertBefore(float, editor);
+        photoExclusions.set(wrapper, float);
+      }
+      float.style.cssFloat = floatLeft ? "left" : "right";
+      float.style.width = Math.ceil(width) + "px";
+      float.style.height = Math.ceil(bottom) + "px";
+      float.style.shapeOutside = `inset(${Math.floor(top)}px 0 0 0)`;
+    }
+  }
+
   function updatePhotoLayout() {
     const defaultWidth = Math.max(130, Math.min(260, editor.clientWidth * .24));
     const width = Math.max(0, ...[...editor.querySelectorAll(".note-photo-margin:has(> img)")].map(wrap => savedPhotoWidth(wrap) || defaultWidth));
     if (width) editor.style.setProperty("--note-photo-lane-request", width + "px");
     else editor.style.removeProperty("--note-photo-lane-request");
+    updatePhotoExclusions();
     const top = editor.getBoundingClientRect().top;
-    const bottom = Math.max(0, ...[...editor.querySelectorAll(".note-photo-free")].map(photo => photo.getBoundingClientRect().bottom - top + 8));
+    const bottom = Math.max(0, ...[...editor.querySelectorAll(".note-photo-free,.note-photo-free-wrap")]
+      .map(photo => positionedPhoto(photo)?.getBoundingClientRect().bottom ?? top)
+      .map(bottom => bottom - top + 8));
     if (bottom) editor.style.setProperty("--note-photo-extent", Math.ceil(bottom) + "px");
     else editor.style.removeProperty("--note-photo-extent");
   }
@@ -792,14 +857,21 @@
   }
 
   function positionFreePhoto(wrapper, left, top) {
-    const anchor = (wrapper.offsetParent ?? editor).getBoundingClientRect();
+    const photo = positionedPhoto(wrapper);
     const bounds = editor.getBoundingClientRect();
-    const maxLeft = Math.max(bounds.left + 4, bounds.right - 4 - wrapper.getBoundingClientRect().width);
-    const offsets = {
-      x: Math.max(bounds.left + 4, Math.min(maxLeft, left)) - anchor.left,
-      y: Math.max(bounds.top + 4, top) - anchor.top
-    };
-    for (const [axis, value] of Object.entries(offsets)) {
+    const { width, height } = photo.getBoundingClientRect();
+    const maxLeft = Math.max(bounds.left + 4, bounds.right - 4 - width);
+    const clampedLeft = Math.max(bounds.left + 4, Math.min(maxLeft, left));
+    const clampedTop = Math.max(bounds.top + 4, top);
+    if (photoMode(wrapper) === "free-wrap") {
+      const nextBounds = { left: clampedLeft, right: clampedLeft + width, top: clampedTop, bottom: clampedTop + height };
+      wrapper.classList.toggle("note-photo-wrap-left", photoFloatsLeft(nextBounds, writingFlow.getBoundingClientRect()));
+      // Apply the new exclusion before measuring the anchor. Reflow can
+      // otherwise move the paragraph and pull the photo away from the pointer.
+      updatePhotoExclusions(wrapper, nextBounds);
+    }
+    const anchor = (photo.offsetParent ?? editor).getBoundingClientRect();
+    for (const [axis, value] of Object.entries({ x: clampedLeft - anchor.left, y: clampedTop - anchor.top })) {
       wrapper.style.setProperty("--note-photo-" + axis, Math.round(Math.max(-100000, Math.min(100000, value))) + "px");
     }
   }
@@ -807,17 +879,39 @@
   function resetPhotoOffsets(wrapper) {
     wrapper.style.removeProperty("--note-photo-x");
     wrapper.style.removeProperty("--note-photo-y");
+    wrapper.style.removeProperty("--note-photo-ratio");
   }
 
   function anchorFreePhoto(wrapper, left, top) {
+    if (photoMode(wrapper) === "free-wrap") {
+      const blocks = [...editor.children];
+      const block = blocks.findLast(block => block.getBoundingClientRect().top <= top - 14) ?? blocks[0];
+      const leading = block?.hasAttribute("data-note-block") ? block.firstElementChild : block;
+      const item = leading?.matches("ul,ol") ? leading.querySelector(":scope > li") : null;
+      const anchor = item?.querySelector(":scope > p") ?? item ?? leading ?? wrapper.parentElement;
+      if (anchor !== wrapper && !wrapper.contains(anchor) && anchor.firstChild !== wrapper) anchor.prepend(wrapper);
+      positionFreePhoto(wrapper, left, top);
+      return;
+    }
     const paragraphs = editor.querySelectorAll(":scope > :is(p,h1,h2,h3,h4,h5,h6), :scope > div > :is(p,h1,h2,h3,h4,h5,h6)");
     let anchor;
     for (const paragraph of paragraphs) {
       if (paragraph.getBoundingClientRect().top > top + 1) break;
       anchor = paragraph;
     }
-    if (anchor && !anchor.contains(wrapper)) anchor.prepend(wrapper);
+    if (anchor && !anchor.contains(wrapper)) {
+      anchor.prepend(wrapper);
+    }
     positionFreePhoto(wrapper, left, top);
+  }
+
+  function moveFreePhoto(wrapper, left, top) {
+    const anchor = positionedPhoto(wrapper).offsetParent;
+    if (photoMode(wrapper) === "free-wrap" && anchor && top < anchor.getBoundingClientRect().top - 1) {
+      anchorFreePhoto(wrapper, left, top);
+    } else {
+      positionFreePhoto(wrapper, left, top);
+    }
   }
 
   function insertDroppedPhotos(photos, target, point) {
@@ -856,6 +950,14 @@
     updatePhotoLayout();
     updatePhotoSelection();
   });
+  // Older notes could anchor a wrapping photo partway through a list.
+  // Move the anchor in memory before layout, preserving the saved position.
+  const savedWraps = [...editor.querySelectorAll(".note-photo-free-wrap:has(> img)")];
+  writingFlow.toggleAttribute("data-photo-wrap", savedWraps.length > 0);
+  const savedWrapPositions = savedWraps
+    .map(wrapper => ({ wrapper, bounds: positionedPhoto(wrapper).getBoundingClientRect() }));
+  for (const { wrapper, bounds } of savedWrapPositions) anchorFreePhoto(wrapper, bounds.left, bounds.top);
+  savedHtml = editor.innerHTML;
   photoObserver.observe(editor);
   editor.addEventListener("load", event => {
     if (event.target.matches("img")) updatePhotoLayout();
@@ -887,8 +989,12 @@
     const bounds = image.getBoundingClientRect();
     const wrapper = sizePhoto(image, savedPhotoWidth(previous) || bounds.width);
     wrapper.className = "note-photo-" + mode;
-    if (mode === "free") anchorFreePhoto(wrapper, bounds.left, bounds.top);
-    else resetPhotoOffsets(wrapper);
+    if (isFreePhoto(wrapper)) {
+      if (mode === "free") wrapper.style.removeProperty("--note-photo-ratio");
+      anchorFreePhoto(wrapper, bounds.left, bounds.top);
+    } else {
+      resetPhotoOffsets(wrapper);
+    }
     updatePhotoLayout();
     updatePhotoSelection();
     queueSave();
@@ -1047,14 +1153,14 @@
     const image = event.target.closest("img");
     if (!image || event.isComposing) return;
     const wrapper = photoWrapper(image);
-    if (photoMode(wrapper) === "free" && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) &&
+    if (isFreePhoto(wrapper) && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key) &&
         !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
-      const bounds = wrapper.getBoundingClientRect();
+      const bounds = positionedPhoto(wrapper).getBoundingClientRect();
       const step = event.shiftKey ? 10 : 1;
       const dx = (Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft")) * step;
       const dy = (Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp")) * step;
-      positionFreePhoto(wrapper, bounds.left + dx, bounds.top + dy);
+      moveFreePhoto(wrapper, bounds.left + dx, bounds.top + dy);
       updatePhotoLayout();
       updatePhotoSelection();
       queueSave();
@@ -1077,31 +1183,40 @@
     const image = event.target.closest("img");
     if (!image || event.button !== 0 || event.ctrlKey || event.metaKey) return;
     const wrapper = photoWrapper(image);
-    if (photoMode(wrapper) !== "free") return;
+    if (!isFreePhoto(wrapper)) return;
     event.preventDefault();
     image.focus({ preventScroll: true });
-    const bounds = wrapper.getBoundingClientRect();
-    movingPhoto = { image, wrapper, left: event.clientX - bounds.left, top: event.clientY - bounds.top, x: event.clientX, y: event.clientY, moved: false };
-    image.setPointerCapture(event.pointerId);
+    const bounds = positionedPhoto(wrapper).getBoundingClientRect();
+    movingPhoto = { image, wrapper, pointerId: event.pointerId, left: event.clientX - bounds.left, top: event.clientY - bounds.top, x: event.clientX, y: event.clientY, moved: false };
   });
   editor.addEventListener("pointermove", event => {
-    if (!movingPhoto || event.target !== movingPhoto.image) return;
+    if (movingPhoto?.pointerId !== event.pointerId) return;
     const { wrapper, left, top, x, y, moved } = movingPhoto;
     if (!moved && Math.hypot(event.clientX - x, event.clientY - y) < 3) return;
-    if (!moved) clearTimeout(timer);
+    if (!moved) {
+      // Capture only after a drag starts. A click must still reach the
+      // photo, and the editor keeps capture if its paragraph moves.
+      editor.setPointerCapture(event.pointerId);
+      clearTimeout(timer);
+    }
     movingPhoto.moved = true;
     editor.setAttribute("data-moving-photo", "");
-    positionFreePhoto(wrapper, event.clientX - left, event.clientY - top);
+    moveFreePhoto(wrapper, event.clientX - left, event.clientY - top);
     updatePhotoLayout();
     updatePhotoSelection();
   });
+  function clearPhotoPress(event) {
+    if (movingPhoto?.pointerId === event.pointerId && !movingPhoto.moved) movingPhoto = undefined;
+  }
+  document.addEventListener("pointerup", clearPhotoPress);
+  document.addEventListener("pointercancel", clearPhotoPress);
   editor.addEventListener("lostpointercapture", event => {
-    if (!movingPhoto || event.target !== movingPhoto.image) return;
+    if (movingPhoto?.pointerId !== event.pointerId) return;
     const { image, wrapper, moved } = movingPhoto;
     movingPhoto = undefined;
     editor.removeAttribute("data-moving-photo");
     if (!moved) return;
-    const bounds = wrapper.getBoundingClientRect();
+    const bounds = positionedPhoto(wrapper).getBoundingClientRect();
     anchorFreePhoto(wrapper, bounds.left, bounds.top);
     image.focus({ preventScroll: true });
     updatePhotoLayout();
@@ -1112,7 +1227,7 @@
   editor.addEventListener("dragstart", event => {
     const image = event.target.closest("img");
     if (!image || !event.dataTransfer) return;
-    if (photoMode(photoWrapper(image)) === "free") {
+    if (isFreePhoto(photoWrapper(image))) {
       event.preventDefault();
       return;
     }
