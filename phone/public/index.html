@@ -12,32 +12,52 @@
   <script type="module" src="/notes.mjs"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <h1>Atlas Notes</h1>
-      <button type="button" id="sync">Sync now</button>
-    </header>
-    <p id="status" role="status">Opening local notes…</p>
-    <section id="library" aria-label="Notes library">
-      <div class="toolbar">
-        <input id="search" type="search" aria-label="Search notes" placeholder="Search notes">
-        <button type="button" class="primary" id="new" disabled>New note</button>
+  <header class="app-bar">
+    <div class="app-bar-inner">
+      <h1><span>Atlas</span> Notes</h1>
+      <div class="app-actions">
+        <button type="button" class="icon-button" id="sync" aria-label="Sync now" title="Sync now">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>
+        </button>
+        <button type="button" class="icon-button" id="open-settings" aria-label="Sync settings" aria-haspopup="dialog" title="Sync settings">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"></use></svg>
+        </button>
       </div>
-      <ul id="notes" aria-label="Notes"></ul>
+      <p id="status" role="status">Opening local notes…</p>
+    </div>
+  </header>
+  <main id="workspace" class="workspace">
+    <section id="library" class="library" aria-label="Notes library">
+      <nav id="sections" class="section-tabs" aria-label="Note sections"></nav>
+      <div class="panel pages">
+        <label class="search">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg>
+          <input id="search" type="search" aria-label="Search all pages" placeholder="Search all pages…" autocomplete="off">
+        </label>
+        <button type="button" class="primary" id="new" disabled>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"></use></svg>
+          New page
+        </button>
+        <ul id="notes" aria-label="Notes"></ul>
+      </div>
     </section>
-    <section id="editor" aria-label="Note editor" hidden>
-      <div class="toolbar">
-        <button type="button" id="back">‹ Notes</button>
+    <section id="editor" class="panel editor" aria-label="Note editor" hidden>
+      <div class="editor-bar">
+        <button type="button" id="back">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"></use></svg>
+          Pages
+        </button>
         <span id="folder"></span>
       </div>
-      <label for="title">Title</label>
-      <input id="title" maxlength="240" placeholder="Untitled">
-      <label for="body">Note</label>
-      <textarea id="body" spellcheck="true" placeholder="Write your note"></textarea>
+      <input id="title" aria-label="Page title" maxlength="240" placeholder="Untitled">
       <p id="conflict" hidden>This is a conflict copy. The other version is still in your notes.</p>
+      <textarea id="body" aria-label="Note text" spellcheck="true" placeholder="Write here…"></textarea>
     </section>
-    <details id="settings">
-      <summary>Sync settings</summary>
+    <dialog id="settings" class="panel settings" aria-labelledby="settings-title">
+      <div class="settings-heading">
+        <h2 id="settings-title">Sync settings</h2>
+        <button type="button" id="close-settings">Close</button>
+      </div>
       <form id="key-form">
         <label for="key">Sync key</label>
         <input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="32" maxlength="128" required>
@@ -45,7 +65,20 @@
       </form>
       <p id="offline-storage"></p>
       <button type="button" id="export" disabled>Export unsynced notes</button>
-    </details>
+    </dialog>
   </main>
+  <template id="page-row">
+    <li>
+      <button type="button" class="page">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-text"></use></svg>
+        <span class="page-copy">
+          <span class="page-title"></span>
+          <span class="page-snippet" hidden></span>
+          <span class="metadata" hidden></span>
+        </span>
+        <svg class="icon page-arrow" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
+      </button>
+    </li>
+  </template>
 </body>
 </html>

@@ -5,6 +5,8 @@ const title = element('title');
 const body = element('body');
 let db;
 let selected;
+let section = null;
+let libraryVersion = 0;
 let editorRevision = null;
 let editorVersion = 0;
 let syncKey;
@@ -25,37 +27,82 @@ function schedule() {
   timer = setTimeout(() => void sync(), 1200);
 }
 
-async function showLibrary() {
-  const records = await read(db, 'notes');
-  const search = element('search').value.trim().toLocaleLowerCase();
-  const list = element('notes');
-  element('export').disabled = !records.some(note => note.draft);
-  list.replaceChildren();
-  for (const note of records.sort((a, b) => a.title.localeCompare(b.title))) {
-    if (search && ![note.title, note.body, note.folder].some(value => value.toLocaleLowerCase().includes(search))) continue;
-    const item = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = note.title || 'Untitled';
-    const meta = [note.folder, note.draft ? 'Waiting to sync' : ''].filter(Boolean);
-    if (meta.length) {
-      const small = document.createElement('span');
-      small.className = 'metadata';
-      small.textContent = meta.join(' · ');
-      button.append(small);
-    }
-    button.addEventListener('click', () => void showNote(note.id));
-    item.append(button);
-    list.append(item);
+function folderLabel(folder) {
+  return folder.replace(/^\.general\/?/, '').replaceAll('/', ' / ') || 'Overview';
+}
+
+function showSections(records, searching) {
+  const tabs = element('sections');
+  const folders = [...new Set(records.map(note => note.folder))].sort();
+  if (!folders.includes('')) folders.unshift('');
+  if (section !== null && !folders.includes(section)) section = null;
+  const options = [null, ...folders];
+  if (tabs.children.length !== options.length || options.some((folder, i) => tabs.children[i].dataset.section !== (folder ?? '/'))) {
+    const buttons = options.map(folder => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.section = folder ?? '/';
+      button.textContent = folder === null ? 'All pages' : folderLabel(folder);
+      button.addEventListener('click', () => {
+        section = folder;
+        element('search').value = '';
+        void showLibrary();
+      });
+      return button;
+    });
+    tabs.replaceChildren(...buttons);
   }
-  if (!list.children.length) {
-    const hint = document.createElement('li');
-    hint.textContent = search ? 'No matching notes.' : 'No notes on this iPhone yet.';
-    list.append(hint);
+  for (const [i, button] of [...tabs.children].entries()) {
+    button.setAttribute('aria-pressed', String(!searching && options[i] === section));
   }
 }
 
-async function showNote(id) {
+async function showLibrary() {
+  const version = ++libraryVersion;
+  const records = await read(db, 'notes');
+  if (version !== libraryVersion) return;
+  const search = element('search').value.trim().toLocaleLowerCase();
+  const list = element('notes');
+  const focusedPage = list.contains(document.activeElement) ? document.activeElement.dataset.page : null;
+  element('export').disabled = !saveFailed && !records.some(note => note.draft);
+  showSections(records, Boolean(search));
+  const rows = document.createDocumentFragment();
+  let focus;
+  for (const note of records.sort((a, b) => a.title.localeCompare(b.title))) {
+    if (search && ![note.title, note.body, note.folder].some(value => value.toLocaleLowerCase().includes(search))) continue;
+    if (!search && section !== null && note.folder !== section) continue;
+    const item = element('page-row').content.cloneNode(true);
+    const button = item.querySelector('button');
+    button.dataset.page = note.id;
+    if (note.id === selected) button.setAttribute('aria-current', 'page');
+    item.querySelector('.page-title').textContent = note.title || 'Untitled';
+    const snippet = note.body.split(/\r?\n/).map(line => line.trim())
+      .find(line => line && !/^(?:#{1,6}\s|[!`|])/.test(line));
+    const preview = item.querySelector('.page-snippet');
+    preview.textContent = snippet?.slice(0, 160) ?? '';
+    preview.hidden = !snippet;
+    const meta = item.querySelector('.metadata');
+    meta.textContent = [
+      (section === null || search) && note.folder ? folderLabel(note.folder) : '',
+      note.draft ? 'Waiting to sync' : '',
+    ].filter(Boolean).join(' · ');
+    meta.hidden = !meta.textContent;
+    button.addEventListener('click', () => void showNote(note.id, true));
+    if (note.id === focusedPage) focus = button;
+    rows.append(item);
+  }
+  if (!rows.children.length) {
+    const hint = document.createElement('li');
+    hint.className = 'empty';
+    hint.textContent = search ? 'No pages match your search.'
+      : section === null ? 'No pages on this iPhone yet.' : 'No pages in this section yet.';
+    rows.append(hint);
+  }
+  list.replaceChildren(rows);
+  focus?.focus({ preventScroll: true });
+}
+
+async function showNote(id, focusPage = false) {
   const version = editorVersion;
   await pendingWrite;
   if (saveFailed) return;
@@ -65,10 +112,15 @@ async function showNote(id) {
   editorRevision = note.revision;
   title.value = note.title;
   body.value = note.body;
-  element('folder').textContent = note.folder;
+  element('folder').textContent = folderLabel(note.folder);
   element('conflict').hidden = !note.conflict_of;
-  element('library').hidden = true;
   element('editor').hidden = false;
+  element('workspace').setAttribute('data-editing', '');
+  if (focusPage) {
+    window.scrollTo(0, 0);
+    element('back').focus({ preventScroll: true });
+  }
+  await showLibrary();
 }
 
 function saveEdit() {
@@ -213,18 +265,21 @@ async function start() {
   db = await openNotes();
   syncKey = await read(db, 'settings', 'key');
   workspace = await read(db, 'settings', 'workspace');
-  element('settings').open = !syncKey;
+  const settings = element('settings');
+  if (!syncKey) settings.showModal();
   element('new').disabled = false;
   await showLibrary();
   title.addEventListener('input', saveEdit);
   body.addEventListener('input', saveEdit);
   element('search').addEventListener('input', () => void showLibrary());
   element('sync').addEventListener('click', () => void sync());
+  element('open-settings').addEventListener('click', () => settings.showModal());
+  element('close-settings').addEventListener('click', () => settings.close());
   element('export').addEventListener('click', () => void exportDrafts());
   element('new').addEventListener('click', async () => {
     const id = crypto.randomUUID().replaceAll('-', '');
     try {
-      await editNote(db, id, {});
+      await editNote(db, id, { folder: section ?? '' });
       await showNote(id);
       element('export').disabled = false;
       title.focus();
@@ -236,10 +291,12 @@ async function start() {
   element('back').addEventListener('click', async () => {
     await pendingWrite;
     if (saveFailed) return;
+    const previous = selected;
     selected = undefined;
     element('editor').hidden = true;
-    element('library').hidden = false;
+    element('workspace').removeAttribute('data-editing');
     await showLibrary();
+    ([...element('notes').querySelectorAll('button')].find(button => button.dataset.page === previous) ?? element('search')).focus();
   });
   element('key-form').addEventListener('submit', async event => {
     event.preventDefault();
@@ -252,7 +309,7 @@ async function start() {
       await storeSetting(db, 'key', value);
       syncKey = value;
       element('key').value = '';
-      element('settings').open = false;
+      settings.close();
       schedule();
     } catch {
       status('Could not store the sync key on this iPhone.', true);

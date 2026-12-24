@@ -35,8 +35,9 @@ saves the competing edit as a separate **(sync conflict)** note. Both devices do
 versions. **Export unsynced notes** saves pending changes as JSON. Use it if an offline edit
 needs a second copy before the next sync.
 
-This pilot syncs titles and Markdown text. It shows the desktop folder for each note, and new
-phone notes appear at the top level on desktop. Attachments, outline changes, Trash, and the
+This pilot syncs titles and Markdown text. Browse desktop folders as sections, or search all
+pages on the phone. New phone pages use the selected section when it exists on desktop;
+pages created from All pages use Overview. Attachments, outline changes, Trash, and the
 Quick Notes Inbox stay on desktop. A desktop deletion leaves the cloud copy intact and sync
 will not recreate a previously synced page locally. The phone may show Markdown syntax and
 attachment references in text. Each note body can be up to 256 KiB.
