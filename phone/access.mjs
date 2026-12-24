@@ -1,0 +1,31 @@
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+
+let issuerForKeys;
+let keys;
+
+export function accessSettings(env) {
+  const issuer = env.ATLAS_ACCESS_ISSUER;
+  const audience = env.ATLAS_ACCESS_AUD;
+  if (typeof issuer !== 'string' || !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer)
+    || typeof audience !== 'string' || !/^[a-f0-9]{64}$/.test(audience)) return null;
+  return { issuer, audience };
+}
+
+export async function hasAccess(request, { issuer, audience }) {
+  // The Static Assets router does not forward ctx.access. Verify the assertion
+  // from the gateway with its rotating public keys and the app's own audience.
+  const token = request.headers.get('Cf-Access-Jwt-Assertion');
+  if (!token) return false;
+  if (issuer !== issuerForKeys) {
+    keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', issuer));
+    issuerForKeys = issuer;
+  }
+  try {
+    await jwtVerify(token, keys, {
+      issuer, audience, algorithms: ['RS256'], requiredClaims: ['exp'],
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

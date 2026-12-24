@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
+import { accessSettings, hasAccess } from './access.mjs';
 
 const ID = /^(?:[a-f0-9]{16}|[a-f0-9]{32})$/;
 const encoder = new TextEncoder();
@@ -10,14 +10,6 @@ function json(data, status = 200) {
     status,
     headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
   });
-}
-
-function authenticated(request, key) {
-  const value = request.headers.get('Authorization');
-  if (!value?.startsWith('Bearer ')) return false;
-  const candidate = encoder.encode(value.slice(7));
-  const secret = encoder.encode(key);
-  return candidate.length === secret.length && timingSafeEqual(candidate, secret);
 }
 
 async function readMutation(request) {
@@ -90,11 +82,16 @@ async function save(db, id, draft) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
-    if (typeof env.ATLAS_SYNC_KEY !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(env.ATLAS_SYNC_KEY) || !env.NOTES) {
+    const signingIn = request.method === 'GET' && url.pathname === '/sign-in';
+    if (!signingIn && !url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    const access = accessSettings(env);
+    if (!access || !env.NOTES) {
       return json({ error: 'Cloud sync is not configured.' }, 503);
     }
-    if (!authenticated(request, env.ATLAS_SYNC_KEY)) return json({ error: 'Check your sync key.' }, 401);
+    if (!await hasAccess(request, access)) return json({ error: 'Sign in to sync your notes.' }, 401);
+    if (signingIn) {
+      return new Response(null, { status: 303, headers: { Location: '/', 'Cache-Control': 'no-store' } });
+    }
     const workspace = await env.NOTES.prepare('SELECT id FROM workspace WHERE singleton = 1').first('id');
     if (!workspace) return json({ error: 'Cloud sync database is not initialized.' }, 503);
     if (request.method === 'GET' && url.pathname === '/api/notes') {
@@ -106,6 +103,10 @@ export default {
     }
     const id = url.pathname.match(/^\/api\/notes\/([^/]+)$/)?.[1];
     if (request.method === 'PUT' && id && ID.test(id)) {
+      const origin = request.headers.get('Origin');
+      if ((origin !== null && origin !== url.origin) || request.headers.get('Sec-Fetch-Site') === 'cross-site') {
+        return json({ error: 'Cross-site writes are refused.' }, 403);
+      }
       if (request.headers.get('X-Atlas-Workspace') !== workspace) {
         return json({ error: 'The cloud workspace changed. Your draft was kept on this device.' }, 409);
       }

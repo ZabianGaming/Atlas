@@ -30,6 +30,7 @@ function write(db, store, action) {
 }
 
 export const storeSetting = (db, key, value) => write(db, 'settings', store => store.put(value, key));
+export const removeSetting = (db, key) => write(db, 'settings', store => store.delete(key));
 
 export function editNote(db, id, patch, base = null) {
   return write(db, 'notes', store => {

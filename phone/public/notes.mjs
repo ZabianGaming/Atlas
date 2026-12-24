@@ -1,4 +1,4 @@
-import { editNote, openNotes, read, savePage, saveResponse, storeSetting } from './storage.mjs';
+import { editNote, openNotes, read, removeSetting, savePage, saveResponse, storeSetting } from './storage.mjs';
 
 const element = id => document.getElementById(id);
 const title = element('title');
@@ -9,7 +9,6 @@ let section = null;
 let libraryVersion = 0;
 let editorRevision = null;
 let editorVersion = 0;
-let syncKey;
 let workspace;
 let syncing = false;
 let pendingWrite = Promise.resolve();
@@ -142,27 +141,33 @@ function saveEdit() {
   });
 }
 
-async function api(key, path, mutation) {
+class SignInRequired extends Error {}
+
+async function api(path, mutation) {
   const response = await fetch(path, {
     method: mutation ? 'PUT' : 'GET',
     cache: 'no-store',
-    redirect: 'error',
+    credentials: 'same-origin',
+    redirect: 'manual',
     headers: {
-      Authorization: `Bearer ${key}`,
+      Accept: 'application/json',
       ...(mutation ? { 'Content-Type': 'application/json', 'X-Atlas-Workspace': workspace } : {}),
     },
     body: mutation ? JSON.stringify(mutation) : undefined,
     signal: AbortSignal.timeout(20000),
   });
-  if (response.status === 401) throw new Error('Sync key was rejected. Your local notes are still saved.');
+  if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
+    throw new SignInRequired();
+  }
+  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Cloud sync is unavailable.');
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || 'Cloud sync is unavailable.');
   return result;
 }
 
 async function syncNotes() {
-  const key = syncKey;
-  const first = await api(key, '/api/notes');
+  const first = await api('/api/notes');
+  element('sign-in').hidden = true;
   if (workspace && first.workspace !== workspace) throw new Error('The cloud workspace changed. Export pending notes before switching.');
   workspace = first.workspace;
   await storeSetting(db, 'workspace', workspace);
@@ -176,14 +181,14 @@ async function syncNotes() {
       rejectedDraft = true;
       continue;
     }
-    const result = await api(key, `/api/notes/${note.id}`, { title, body, folder, base });
+    const result = await api(`/api/notes/${note.id}`, { title, body, folder, base });
     await saveResponse(db, result, note);
     hadConflict ||= Boolean(result.conflict);
   }
 
   let after = null;
   do {
-    const page = await api(key, '/api/notes' + (after ? `?after=${after}` : ''));
+    const page = await api('/api/notes' + (after ? `?after=${after}` : ''));
     if (page.workspace !== workspace) throw new Error('The cloud workspace changed during sync.');
     await savePage(db, page.notes);
     after = page.next;
@@ -213,10 +218,6 @@ async function syncNotes() {
 async function sync() {
   if (syncing || !db) return;
   if (saveFailed) return;
-  if (!syncKey) {
-    status('Enter your sync key to connect your notes.');
-    return;
-  }
   if (!navigator.onLine) {
     status('Offline · Changes will sync when Atlas is open and connected');
     return;
@@ -229,8 +230,13 @@ async function sync() {
     if (navigator.locks) await navigator.locks.request('atlas-notes-sync', syncNotes);
     else await syncNotes();
   } catch (error) {
-    status(error instanceof TypeError || error.name === 'TimeoutError'
-      ? 'Could not reach Atlas. Local notes are still available.' : error.message, true);
+    if (error instanceof SignInRequired) {
+      element('sign-in').hidden = false;
+      status('Sign in to sync. Local notes are still available.');
+    } else {
+      status(error instanceof TypeError || error.name === 'TimeoutError'
+        ? 'Could not reach Atlas. Local notes are still available.' : error.message, true);
+    }
   } finally {
     syncing = false;
     element('sync').disabled = false;
@@ -263,10 +269,9 @@ async function exportDrafts() {
 
 async function start() {
   db = await openNotes();
-  syncKey = await read(db, 'settings', 'key');
+  await removeSetting(db, 'key');
   workspace = await read(db, 'settings', 'workspace');
   const settings = element('settings');
-  if (!syncKey) settings.showModal();
   element('new').disabled = false;
   await showLibrary();
   title.addEventListener('input', saveEdit);
@@ -298,23 +303,15 @@ async function start() {
     await showLibrary();
     ([...element('notes').querySelectorAll('button')].find(button => button.dataset.page === previous) ?? element('search')).focus();
   });
-  element('key-form').addEventListener('submit', async event => {
-    event.preventDefault();
-    const value = element('key').value.trim();
-    if (!/^[A-Za-z0-9_-]{32,128}$/.test(value)) {
-      status('Enter the sync key supplied for this Atlas workspace.', true);
-      return;
-    }
-    try {
-      await storeSetting(db, 'key', value);
-      syncKey = value;
-      element('key').value = '';
-      settings.close();
-      schedule();
-    } catch {
-      status('Could not store the sync key on this iPhone.', true);
-    }
-  });
+  for (const link of document.querySelectorAll('[data-sign-in]')) {
+    link.addEventListener('click', async event => {
+      event.preventDefault();
+      await pendingWrite;
+      if (saveFailed) return;
+      if (navigator.onLine) window.location.assign(link.href);
+      else status('Connect to the internet to sign in. Local notes are still available.');
+    });
+  }
   window.addEventListener('online', schedule);
   window.addEventListener('offline', () => { if (!saveFailed) status('Offline · Notes save on this iPhone'); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });

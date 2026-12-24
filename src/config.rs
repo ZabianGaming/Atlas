@@ -17,7 +17,8 @@ pub struct Config {
 #[serde(deny_unknown_fields)]
 pub struct PhoneSyncConfig {
     pub url: String,
-    pub key_file: PathBuf,
+    pub access_credentials_file: Option<PathBuf>,
+    pub key_file: Option<PathBuf>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -62,7 +63,9 @@ impl Config {
             port: raw.port.unwrap_or(7878),
             open_window: raw.open_window.unwrap_or(true),
             phone_sync: raw.phone_sync.map(|mut config| {
-                config.key_file = base.join(config.key_file);
+                config.access_credentials_file =
+                    config.access_credentials_file.map(|p| base.join(p));
+                config.key_file = config.key_file.map(|p| base.join(p));
                 config
             }),
         })
@@ -99,7 +102,11 @@ mod tests {
     #[test]
     fn absolute_data_dir_kept() {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("atlas.toml"), "data_dir = \"C:/elsewhere/data\"\n").unwrap();
+        std::fs::write(
+            dir.path().join("atlas.toml"),
+            "data_dir = \"C:/elsewhere/data\"\n",
+        )
+        .unwrap();
         let c = Config::load(&dir.path().join("atlas.toml")).unwrap();
         assert_eq!(c.data_dir, std::path::PathBuf::from("C:/elsewhere/data"));
     }
@@ -111,14 +118,20 @@ mod tests {
         std::fs::create_dir_all(&exe_dir).unwrap();
         std::fs::write(root.path().join("atlas.toml"), "").unwrap();
         let elsewhere = tempfile::tempdir().unwrap();
-        assert_eq!(find_config(Some(&exe_dir), elsewhere.path()), root.path().join("atlas.toml"));
+        assert_eq!(
+            find_config(Some(&exe_dir), elsewhere.path()),
+            root.path().join("atlas.toml")
+        );
     }
 
     #[test]
     fn find_config_falls_back_to_cwd() {
         let exe = tempfile::tempdir().unwrap();
         let cwd = tempfile::tempdir().unwrap();
-        assert_eq!(find_config(Some(exe.path()), cwd.path()), cwd.path().join("atlas.toml"));
+        assert_eq!(
+            find_config(Some(exe.path()), cwd.path()),
+            cwd.path().join("atlas.toml")
+        );
         assert_eq!(find_config(None, cwd.path()), cwd.path().join("atlas.toml"));
     }
 

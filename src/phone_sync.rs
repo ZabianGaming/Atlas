@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use reqwest::{Client, Url};
 use serde::{Deserialize, Serialize};
 
@@ -61,7 +62,60 @@ struct Checkpoint {
 struct Cloud {
     endpoint: Url,
     client: Client,
-    key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AccessCredentials {
+    client_id: String,
+    client_secret: String,
+}
+
+fn credential_headers(config: &PhoneSyncConfig) -> Result<HeaderMap> {
+    let mut headers = HeaderMap::new();
+    match (&config.access_credentials_file, &config.key_file) {
+        (Some(file), None) => {
+            let contents = std::fs::read_to_string(file)
+                .context("Could not read the phone Access credentials file")?;
+            let credentials: AccessCredentials = serde_json::from_str(&contents).map_err(|_| {
+                anyhow::anyhow!(
+                    "The phone Access credentials file must contain client_id and client_secret"
+                )
+            })?;
+            for (header, credential) in [
+                ("cf-access-client-id", credentials.client_id),
+                ("cf-access-client-secret", credentials.client_secret),
+            ] {
+                if credential.is_empty()
+                    || !credential
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+                {
+                    bail!("Invalid Cloudflare Access service credential");
+                }
+                let mut value = HeaderValue::from_str(&credential)?;
+                value.set_sensitive(true);
+                headers.insert(header, value);
+            }
+        }
+        (None, Some(file)) => {
+            let key =
+                std::fs::read_to_string(file).context("Could not read the phone sync key file")?;
+            let key = key.trim();
+            if !(32..=128).contains(&key.len())
+                || !key
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+            {
+                bail!("The phone sync key must contain 32–128 letters, digits, hyphens, or underscores");
+            }
+            let mut value = HeaderValue::from_str(&format!("Bearer {key}"))?;
+            value.set_sensitive(true);
+            headers.insert(AUTHORIZATION, value);
+        }
+        _ => bail!("Configure one phone sync credential file"),
+    }
+    Ok(headers)
 }
 
 fn valid_id(id: &str) -> bool {
@@ -101,27 +155,12 @@ impl Cloud {
             );
         }
         endpoint.set_path("/api/notes");
-        let key = std::fs::read_to_string(config.key_file)
-            .context("Could not read the phone sync key file")?;
-        let key = key.trim();
-        if !(32..=128).contains(&key.len())
-            || !key
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
-        {
-            bail!(
-                "The phone sync key must contain 32–128 letters, digits, hyphens, or underscores"
-            );
-        }
         let client = Client::builder()
             .redirect(reqwest::redirect::Policy::none())
+            .default_headers(credential_headers(&config)?)
             .timeout(Duration::from_secs(20))
             .build()?;
-        Ok(Self {
-            endpoint,
-            client,
-            key: key.into(),
-        })
+        Ok(Self { endpoint, client })
     }
 
     async fn snapshot(&self) -> Result<(String, BTreeMap<String, CloudNote>)> {
@@ -136,7 +175,6 @@ impl Cloud {
             let page: Page = self
                 .client
                 .get(url)
-                .bearer_auth(&self.key)
                 .send()
                 .await?
                 .error_for_status()?
@@ -166,7 +204,6 @@ impl Cloud {
         let saved: Saved = self
             .client
             .put(url)
-            .bearer_auth(&self.key)
             .header("X-Atlas-Workspace", workspace)
             .json(&Mutation {
                 base,
@@ -322,4 +359,32 @@ pub fn start(state: AppState, config: PhoneSyncConfig) -> Result<()> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn access_credentials_are_used_as_sensitive_headers() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("desktop.json");
+        std::fs::write(
+            &file,
+            r#"{"client_id":"desktop.access","client_secret":"dummy_value"}"#,
+        )
+        .unwrap();
+        let mut config = PhoneSyncConfig {
+            url: "https://atlas.example.com".into(),
+            access_credentials_file: Some(file),
+            key_file: None,
+        };
+        let headers = credential_headers(&config).unwrap();
+        assert_eq!(headers["CF-Access-Client-Id"], "desktop.access");
+        assert_eq!(headers["CF-Access-Client-Secret"], "dummy_value");
+        assert!(headers["CF-Access-Client-Secret"].is_sensitive());
+        assert!(!headers.contains_key(AUTHORIZATION));
+        config.key_file = Some(tmp.path().join("legacy.key"));
+        assert!(credential_headers(&config).is_err());
+    }
 }

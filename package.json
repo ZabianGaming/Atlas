@@ -1,0 +1,6 @@
+{
+  "name": "atlas-phone-worker",
+  "private": true,
+  "scripts": { "test": "node --test phone/worker.test.mjs" },
+  "dependencies": { "jose": "6.3.1" }
+}

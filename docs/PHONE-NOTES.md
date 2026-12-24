@@ -8,14 +8,19 @@ seconds while running with sync enabled.
 ## Connect the desktop
 
 1. Install the Atlas executable that includes phone sync.
-2. Store the Worker’s `ATLAS_SYNC_KEY` in a file readable by your Windows user, outside `data/`
-   and outside Git. The key grants full read/write access to this one Notes workspace.
+2. Create a Cloudflare Access service token scoped to the Atlas application. Save its Client ID
+   and Client Secret as JSON in a file readable by your Windows user, outside `data/` and Git.
+
+   ```json
+   { "client_id": "your-client-id", "client_secret": "your-client-secret" }
+   ```
+
 3. Add an opt-in section to your local `atlas.toml` and restart Atlas.
 
    ```toml
    [phone_sync]
    url = "https://atlas.example.com"
-   key_file = "C:/Users/your-name/AppData/Local/Atlas/phone-sync.key"
+   access_credentials_file = "C:/Users/your-name/AppData/Local/Atlas/phone-access.json"
    ```
 
 4. Sync starts with every active desktop page that fits the pilot’s text limits. To try with
@@ -25,10 +30,11 @@ seconds while running with sync enabled.
 ## Connect the iPhone
 
 1. Open the Worker address in Safari. Use **Share → Add to Home Screen → Open as Web App**.
-2. Launch Atlas Notes from its Home Screen icon. Open **Sync settings**, enter the same sync key,
-   and wait for **Synced** and the local storage status.
+2. Launch Atlas Notes from its Home Screen icon. Follow **Sign in** if prompted and wait for
+   **Synced**. **Sync settings** shows whether the phone granted offline storage protection.
 3. Try reading, editing, and creating notes in airplane mode. Quit and reopen the Home Screen
-   app while still offline. Reconnect and open Atlas to upload queued edits.
+   app while still offline. Reconnect and open Atlas to upload queued edits. If the session has
+   expired, sign in again when online. Queued edits stay on the phone during sign-in.
 
 When two devices edit the same revision, the Cloudflare service keeps the server version and
 saves the competing edit as a separate **(sync conflict)** note. Both devices download the two
@@ -44,17 +50,25 @@ attachment references in text. Each note body can be up to 256 KiB.
 
 ## Cloudflare deployment
 
-`wrangler.jsonc` is at the repository root for the Git-connected `atlas` Worker.
-The Worker serves the public app shell and requires the private sync key for all data API
-requests. For a separate Cloudflare account, create a D1 database and update its binding ID.
-Use a distinct D1 database and key for staging tests with non-production data.
+`wrangler.jsonc` is at the repository root for the Git-connected `atlas` Worker. Protect the
+production hostname’s `/api/*` and `/sign-in` paths with the **same** Cloudflare Access
+application. Use an **Allow** policy for the owner’s email and a **Service Auth** policy for the
+desktop token. The public shell contains no notes and can still update when sign-in expires.
+Keep the production origin stable so the installed app can retain its IndexedDB notes.
 
-```powershell
-npx wrangler d1 migrations apply atlas-notes --remote
-npx wrangler secret put ATLAS_SYNC_KEY
-npx wrangler deploy
-```
+Set these Worker variables in Cloudflare before deploying:
 
-Use a randomly generated key of 32 or more URL-safe characters. Keep it out of Git and do not
-paste it into a command-line argument. Git-connected production builds use the repository-root
-configuration after the branch is merged. Never commit or deploy your `data/` directory.
+- `ATLAS_ACCESS_ISSUER` is the Zero Trust team URL, for example
+  `https://your-team.cloudflareaccess.com`, with no trailing slash.
+- `ATLAS_ACCESS_AUD` is the application’s audience tag.
+
+The Worker verifies the Access assertion for every notes API request. Give a staging Worker a
+separate Access application and D1 database. To roll out from the shared-key version, test the
+phone sign-in, confirm anonymous API requests are denied, and verify a read with the desktop
+service token before deleting the old `ATLAS_SYNC_KEY` secret. Existing desktop deployments
+can still read a legacy `key_file` in their config while they use the old Worker. This Access
+version of the Worker accepts only a valid Access assertion.
+
+Run `npm ci` and `npm test` at the repository root, then use `npx wrangler deploy` for an
+intentional release. Git-connected builds use the root configuration and npm lockfile. Never
+commit or deploy your `data/` directory.

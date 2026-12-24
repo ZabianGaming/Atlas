@@ -23,7 +23,10 @@
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"></use></svg>
         </button>
       </div>
-      <p id="status" role="status">Opening local notes…</p>
+      <div class="connection">
+        <p id="status" role="status">Opening local notes…</p>
+        <a id="sign-in" class="sign-in-link" href="/sign-in" data-sign-in hidden>Sign in</a>
+      </div>
     </div>
   </header>
   <main id="workspace" class="workspace">
@@ -58,12 +61,8 @@
         <h2 id="settings-title">Sync settings</h2>
         <button type="button" id="close-settings">Close</button>
       </div>
-      <form id="key-form">
-        <label for="key">Sync key</label>
-        <input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="32" maxlength="128" required>
-        <button type="submit">Save sync key</button>
-      </form>
       <p id="offline-storage"></p>
+      <a class="sign-in-link" href="/sign-in" data-sign-in>Sign in to sync</a>
       <button type="button" id="export" disabled>Export unsynced notes</button>
     </dialog>
   </main>

@@ -1,4 +1,4 @@
-const CACHE = 'atlas-phone-shell-v3';
+const CACHE = 'atlas-phone-shell-v4';
 const SHELL = ['/', '/notes.css', '/notes.mjs', '/storage.mjs', '/manifest.webmanifest', '/atlas.png', '/icons.svg', '/Inter-Variable.woff2'];
 
 self.addEventListener('install', event => {
