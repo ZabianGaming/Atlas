@@ -10,6 +10,14 @@ pub struct Config {
     pub data_dir: PathBuf,
     pub port: u16,
     pub open_window: bool,
+    pub phone_sync: Option<PhoneSyncConfig>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhoneSyncConfig {
+    pub url: String,
+    pub key_file: PathBuf,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -18,6 +26,7 @@ struct RawConfig {
     data_dir: Option<PathBuf>,
     port: Option<u16>,
     open_window: Option<bool>,
+    phone_sync: Option<PhoneSyncConfig>,
 }
 
 /// Where to read `atlas.toml` from when `--config` isn't given: the nearest
@@ -52,6 +61,10 @@ impl Config {
             data_dir,
             port: raw.port.unwrap_or(7878),
             open_window: raw.open_window.unwrap_or(true),
+            phone_sync: raw.phone_sync.map(|mut config| {
+                config.key_file = base.join(config.key_file);
+                config
+            }),
         })
     }
 }

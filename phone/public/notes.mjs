@@ -1,0 +1,274 @@
+import { editNote, openNotes, read, savePage, saveResponse, storeSetting } from './storage.mjs';
+
+const element = id => document.getElementById(id);
+const title = element('title');
+const body = element('body');
+let db;
+let selected;
+let editorRevision = null;
+let editorVersion = 0;
+let syncKey;
+let workspace;
+let syncing = false;
+let pendingWrite = Promise.resolve();
+let saveFailed = false;
+let timer;
+
+function status(message, error = false) {
+  const output = element('status');
+  output.textContent = message;
+  output.toggleAttribute('data-error', error);
+}
+
+function schedule() {
+  clearTimeout(timer);
+  timer = setTimeout(() => void sync(), 1200);
+}
+
+async function showLibrary() {
+  const records = await read(db, 'notes');
+  const search = element('search').value.trim().toLocaleLowerCase();
+  const list = element('notes');
+  element('export').disabled = !records.some(note => note.draft);
+  list.replaceChildren();
+  for (const note of records.sort((a, b) => a.title.localeCompare(b.title))) {
+    if (search && ![note.title, note.body, note.folder].some(value => value.toLocaleLowerCase().includes(search))) continue;
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = note.title || 'Untitled';
+    const meta = [note.folder, note.draft ? 'Waiting to sync' : ''].filter(Boolean);
+    if (meta.length) {
+      const small = document.createElement('span');
+      small.className = 'metadata';
+      small.textContent = meta.join(' · ');
+      button.append(small);
+    }
+    button.addEventListener('click', () => void showNote(note.id));
+    item.append(button);
+    list.append(item);
+  }
+  if (!list.children.length) {
+    const hint = document.createElement('li');
+    hint.textContent = search ? 'No matching notes.' : 'No notes on this iPhone yet.';
+    list.append(hint);
+  }
+}
+
+async function showNote(id) {
+  const version = editorVersion;
+  await pendingWrite;
+  if (saveFailed) return;
+  const note = await read(db, 'notes', id);
+  if (!note || version !== editorVersion) return;
+  selected = id;
+  editorRevision = note.revision;
+  title.value = note.title;
+  body.value = note.body;
+  element('folder').textContent = note.folder;
+  element('conflict').hidden = !note.conflict_of;
+  element('library').hidden = true;
+  element('editor').hidden = false;
+}
+
+function saveEdit() {
+  const id = selected;
+  if (!id) return;
+  editorVersion += 1;
+  const base = editorRevision;
+  const patch = { title: title.value, body: body.value };
+  const write = pendingWrite.then(() => editNote(db, id, patch, base));
+  pendingWrite = write.then(() => {
+    saveFailed = false;
+    element('export').disabled = false;
+    status('Saved on this iPhone · Waiting to sync');
+    schedule();
+  }).catch(() => {
+    saveFailed = true;
+    element('export').disabled = false;
+    status('Could not save on this iPhone. Export this draft before leaving.', true);
+  });
+}
+
+async function api(key, path, mutation) {
+  const response = await fetch(path, {
+    method: mutation ? 'PUT' : 'GET',
+    cache: 'no-store',
+    redirect: 'error',
+    headers: {
+      Authorization: `Bearer ${key}`,
+      ...(mutation ? { 'Content-Type': 'application/json', 'X-Atlas-Workspace': workspace } : {}),
+    },
+    body: mutation ? JSON.stringify(mutation) : undefined,
+    signal: AbortSignal.timeout(20000),
+  });
+  if (response.status === 401) throw new Error('Sync key was rejected. Your local notes are still saved.');
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Cloud sync is unavailable.');
+  return result;
+}
+
+async function syncNotes() {
+  const key = syncKey;
+  const first = await api(key, '/api/notes');
+  if (workspace && first.workspace !== workspace) throw new Error('The cloud workspace changed. Export pending notes before switching.');
+  workspace = first.workspace;
+  await storeSetting(db, 'workspace', workspace);
+
+  let hadConflict = false;
+  let rejectedDraft = false;
+  for (const note of await read(db, 'notes')) {
+    if (!note.draft) continue;
+    const { title, body, folder, revision: base } = note;
+    if (new TextEncoder().encode(body).length > 256 * 1024) {
+      rejectedDraft = true;
+      continue;
+    }
+    const result = await api(key, `/api/notes/${note.id}`, { title, body, folder, base });
+    await saveResponse(db, result, note);
+    hadConflict ||= Boolean(result.conflict);
+  }
+
+  let after = null;
+  do {
+    const page = await api(key, '/api/notes' + (after ? `?after=${after}` : ''));
+    if (page.workspace !== workspace) throw new Error('The cloud workspace changed during sync.');
+    await savePage(db, page.notes);
+    after = page.next;
+  } while (after);
+
+  await pendingWrite;
+  const records = await read(db, 'notes');
+  const editing = records.find(note => note.id === selected);
+  // Keep the current editor intact. Applying a remote change underneath the cursor
+  // would let the next keystroke overwrite it without showing the user both versions.
+  if (editing && !editing.draft && !saveFailed) {
+    if (editing.title !== title.value || editing.body !== body.value) await showNote(editing.id);
+    else editorRevision = editing.revision;
+  }
+  await showLibrary();
+  if (saveFailed) return;
+  if (rejectedDraft) {
+    status('A note exceeds the 256 KiB sync limit. The draft is still saved on this iPhone.', true);
+  } else if (records.some(note => note.draft)) {
+    status('Saved on this iPhone · Waiting to sync');
+    schedule();
+  } else {
+    status(hadConflict ? 'Synced · Both versions were kept as separate notes' : 'Synced');
+  }
+}
+
+async function sync() {
+  if (syncing || !db) return;
+  if (saveFailed) return;
+  if (!syncKey) {
+    status('Enter your sync key to connect your notes.');
+    return;
+  }
+  if (!navigator.onLine) {
+    status('Offline · Changes will sync when Atlas is open and connected');
+    return;
+  }
+  syncing = true;
+  element('sync').disabled = true;
+  try {
+    await pendingWrite;
+    status('Syncing notes…');
+    if (navigator.locks) await navigator.locks.request('atlas-notes-sync', syncNotes);
+    else await syncNotes();
+  } catch (error) {
+    status(error instanceof TypeError || error.name === 'TimeoutError'
+      ? 'Could not reach Atlas. Local notes are still available.' : error.message, true);
+  } finally {
+    syncing = false;
+    element('sync').disabled = false;
+  }
+}
+
+async function reportOfflineStorage() {
+  const output = element('offline-storage');
+  try {
+    const protectedStorage = await navigator.storage?.persisted?.() || await navigator.storage?.persist?.();
+    output.textContent = protectedStorage ? 'Offline storage protected' : 'Offline storage is best effort on this device.';
+  } catch {
+    output.textContent = 'Could not confirm offline storage protection.';
+  }
+}
+
+async function exportDrafts() {
+  await pendingWrite;
+  const notes = (await read(db, 'notes')).filter(note => note.draft);
+  if (saveFailed && selected) {
+    notes.push({ id: selected, title: title.value, body: body.value, recoveredFromEditor: true });
+  }
+  const url = URL.createObjectURL(new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'atlas-unsynced-notes.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+async function start() {
+  db = await openNotes();
+  syncKey = await read(db, 'settings', 'key');
+  workspace = await read(db, 'settings', 'workspace');
+  element('settings').open = !syncKey;
+  element('new').disabled = false;
+  await showLibrary();
+  title.addEventListener('input', saveEdit);
+  body.addEventListener('input', saveEdit);
+  element('search').addEventListener('input', () => void showLibrary());
+  element('sync').addEventListener('click', () => void sync());
+  element('export').addEventListener('click', () => void exportDrafts());
+  element('new').addEventListener('click', async () => {
+    const id = crypto.randomUUID().replaceAll('-', '');
+    try {
+      await editNote(db, id, {});
+      await showNote(id);
+      element('export').disabled = false;
+      title.focus();
+      schedule();
+    } catch {
+      status('Could not create a note on this iPhone.', true);
+    }
+  });
+  element('back').addEventListener('click', async () => {
+    await pendingWrite;
+    if (saveFailed) return;
+    selected = undefined;
+    element('editor').hidden = true;
+    element('library').hidden = false;
+    await showLibrary();
+  });
+  element('key-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const value = element('key').value.trim();
+    if (!/^[A-Za-z0-9_-]{32,128}$/.test(value)) {
+      status('Enter the sync key supplied for this Atlas workspace.', true);
+      return;
+    }
+    try {
+      await storeSetting(db, 'key', value);
+      syncKey = value;
+      element('key').value = '';
+      element('settings').open = false;
+      schedule();
+    } catch {
+      status('Could not store the sync key on this iPhone.', true);
+    }
+  });
+  window.addEventListener('online', schedule);
+  window.addEventListener('offline', () => { if (!saveFailed) status('Offline · Notes save on this iPhone'); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
+  setInterval(() => { if (!document.hidden && navigator.onLine) void sync(); }, 30000);
+  void reportOfflineStorage();
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
+      element('offline-storage').textContent = 'Offline launch is unavailable. Reopen Atlas online to retry setup.';
+    });
+  }
+  void sync();
+}
+
+start().catch(() => status('Atlas could not open its local notes storage on this device.', true));

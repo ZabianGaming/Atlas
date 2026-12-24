@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "Atlas Notes",
+  "short_name": "Atlas Notes",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#090b15",
+  "theme_color": "#090b15",
+  "icons": [{ "src": "/atlas.png", "type": "image/png", "sizes": "256x256" }]
+}

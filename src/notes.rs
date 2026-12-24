@@ -20,6 +20,7 @@ static EDITS: Mutex<()> = Mutex::new(());
 
 mod attachments;
 mod formatting;
+pub(crate) mod phone_sync;
 mod trash;
 mod workspace;
 pub(crate) use attachments::{attachment_image_type, load_attachment, save_attachment, valid_attachment_name, MAX_ATTACHMENT_SIZE};

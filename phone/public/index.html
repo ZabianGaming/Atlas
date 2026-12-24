@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090b15">
+  <title>Atlas Notes</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/atlas.png">
+  <link rel="icon" href="/atlas.png">
+  <link rel="stylesheet" href="/notes.css">
+  <script type="module" src="/notes.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Atlas Notes</h1>
+      <button type="button" id="sync">Sync now</button>
+    </header>
+    <p id="status" role="status">Opening local notes…</p>
+    <section id="library" aria-label="Notes library">
+      <div class="toolbar">
+        <input id="search" type="search" aria-label="Search notes" placeholder="Search notes">
+        <button type="button" class="primary" id="new" disabled>New note</button>
+      </div>
+      <ul id="notes" aria-label="Notes"></ul>
+    </section>
+    <section id="editor" aria-label="Note editor" hidden>
+      <div class="toolbar">
+        <button type="button" id="back">‹ Notes</button>
+        <span id="folder"></span>
+      </div>
+      <label for="title">Title</label>
+      <input id="title" maxlength="240" placeholder="Untitled">
+      <label for="body">Note</label>
+      <textarea id="body" spellcheck="true" placeholder="Write your note"></textarea>
+      <p id="conflict" hidden>This is a conflict copy. The other version is still in your notes.</p>
+    </section>
+    <details id="settings">
+      <summary>Sync settings</summary>
+      <form id="key-form">
+        <label for="key">Sync key</label>
+        <input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" minlength="32" maxlength="128" required>
+        <button type="submit">Save sync key</button>
+      </form>
+      <p id="offline-storage"></p>
+      <button type="button" id="export" disabled>Export unsynced notes</button>
+    </details>
+  </main>
+</body>
+</html>

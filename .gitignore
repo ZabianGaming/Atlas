@@ -4,3 +4,6 @@
 /atlas.exe.old
 /atlas.exe.new
 /.superpowers/
+/.wrangler/
+/.dev.vars*
+/.env*

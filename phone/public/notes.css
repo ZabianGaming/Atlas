@@ -1,0 +1,41 @@
+:root {
+  color-scheme: dark; font: 16px/1.45 system-ui, sans-serif;
+  --background: #090b15; --panel: #11142a; --field: #161a33;
+  --border: #2e3560; --text: #eceefb; --muted: #a7afd0; --accent: #a79afb;
+  color: var(--text); background: var(--background);
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main {
+  max-width: 50rem; margin: auto;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+header, .toolbar { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+h1 { font-size: 1.3rem; margin: 0; }
+p { margin: .65rem 0; }
+#status, #folder, #offline-storage, .metadata { color: var(--muted); font-size: .875rem; }
+#status[data-error] { color: #ffacb9; }
+button, input, textarea {
+  min-height: 2.75rem; padding: .5rem .7rem; border: 1px solid var(--border);
+  border-radius: .55rem; color: inherit; background: var(--field); font: inherit;
+}
+button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+.primary { background: var(--accent); color: #161230; border-color: var(--accent); font-weight: 650; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#search { flex: 1; min-width: 0; }
+#notes { list-style: none; padding: 0; margin: .7rem 0; }
+#notes button {
+  display: block; width: 100%; text-align: start; background: var(--panel);
+  border: 0; border-bottom: 1px solid var(--border); border-radius: 0; overflow-wrap: anywhere;
+}
+#notes .metadata { display: block; }
+#editor label, #key-form label { display: block; margin: .65rem 0 .25rem; }
+#editor input, #editor textarea, #key-form input { display: block; width: 100%; }
+#editor textarea { min-height: 48vh; resize: vertical; }
+#conflict { color: #f6bf72; }
+details { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: .65rem; }
+summary { cursor: pointer; min-height: 2rem; }
+#key-form button { margin-top: .5rem; }
