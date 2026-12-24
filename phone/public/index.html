@@ -12,72 +12,112 @@
   <script type="module" src="/notes.mjs"></script>
 </head>
 <body>
-  <header class="app-bar">
-    <div class="app-bar-inner">
-      <h1><span>Atlas</span> Notes</h1>
-      <div class="app-actions">
-        <button type="button" class="icon-button" id="sync" aria-label="Sync now" title="Sync now">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>
-        </button>
-        <button type="button" class="icon-button" id="open-settings" aria-label="Sync settings" aria-haspopup="dialog" title="Sync settings">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#settings"></use></svg>
-        </button>
-      </div>
-      <div class="connection">
-        <p id="status" role="status">Opening local notes…</p>
-        <a id="sign-in" class="sign-in-link" href="/sign-in" data-sign-in hidden>Sign in</a>
-      </div>
-    </div>
-  </header>
   <main id="workspace" class="workspace">
-    <section id="library" class="library" aria-label="Notes library">
-      <nav id="sections" class="section-tabs" aria-label="Note sections"></nav>
-      <div class="panel pages">
+    <section id="library" aria-labelledby="library-title">
+      <header class="library-header">
+        <div class="toolbar">
+          <button type="button" class="plain" id="open-sections" aria-haspopup="dialog" disabled>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#folder"></use></svg>
+            Sections
+          </button>
+          <button type="button" class="plain icon-button" data-settings aria-label="Sync settings" aria-haspopup="dialog" title="Sync settings">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#ellipsis"></use></svg>
+          </button>
+        </div>
+        <div class="library-heading">
+          <h1 id="library-title">All notes</h1>
+          <span id="note-count"></span>
+        </div>
         <label class="search">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg>
-          <input id="search" type="search" aria-label="Search all pages" placeholder="Search all pages…" autocomplete="off">
+          <input id="search" type="search" aria-label="Search all notes" placeholder="Search notes" autocomplete="off">
         </label>
-        <button type="button" class="primary" id="new" disabled>
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"></use></svg>
-          New page
-        </button>
-        <ul id="notes" aria-label="Notes"></ul>
-      </div>
+      </header>
+      <ul id="notes" aria-label="Notes" aria-busy="true">
+        <li class="empty">Opening local notes…</li>
+      </ul>
     </section>
-    <section id="editor" class="panel editor" aria-label="Note editor" hidden>
-      <div class="editor-bar">
-        <button type="button" id="back">
+
+    <section id="editor" aria-label="Note editor" hidden>
+      <header class="toolbar editor-bar">
+        <button type="button" class="plain" id="back">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"></use></svg>
-          Pages
+          Notes
         </button>
         <span id="folder"></span>
+        <button type="button" class="plain icon-button" data-settings aria-label="Sync settings" aria-haspopup="dialog" title="Sync settings">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#ellipsis"></use></svg>
+        </button>
+      </header>
+      <div class="document">
+        <input id="title" aria-label="Note title" maxlength="240" placeholder="Title" enterkeyhint="next">
+        <p id="conflict" hidden>This is a conflict copy. The other version is still in your notes.</p>
+        <div class="writing">
+          <div id="body-sizing" aria-hidden="true"></div>
+          <textarea id="body" aria-label="Note text" spellcheck="true" placeholder="Start writing…"></textarea>
+        </div>
       </div>
-      <input id="title" aria-label="Page title" maxlength="240" placeholder="Untitled">
-      <p id="conflict" hidden>This is a conflict copy. The other version is still in your notes.</p>
-      <textarea id="body" aria-label="Note text" spellcheck="true" placeholder="Write here…"></textarea>
     </section>
-    <dialog id="settings" class="panel settings" aria-labelledby="settings-title">
-      <div class="settings-heading">
-        <h2 id="settings-title">Sync settings</h2>
-        <button type="button" id="close-settings">Close</button>
+
+    <footer class="dock">
+      <div class="connection">
+        <p id="status" role="status"></p>
+        <a id="sign-in" href="/sign-in" data-sign-in hidden>Sign in</a>
       </div>
-      <p id="offline-storage"></p>
-      <a class="sign-in-link" href="/sign-in" data-sign-in>Sign in to sync</a>
-      <button type="button" id="export" disabled>Export unsynced notes</button>
-    </dialog>
+      <button type="button" class="primary" id="new" disabled>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#square-pen"></use></svg>
+        New note
+      </button>
+    </footer>
   </main>
+
+  <dialog id="section-picker" class="sheet" aria-labelledby="sections-title">
+    <div class="sheet-heading">
+      <h2 id="sections-title">Sections</h2>
+      <button type="button" class="plain" data-close autofocus>Done</button>
+    </div>
+    <nav id="sections" aria-label="Note sections"></nav>
+  </dialog>
+
+  <dialog id="settings" class="sheet" aria-labelledby="settings-title">
+    <div class="sheet-heading">
+      <h2 id="settings-title">Sync settings</h2>
+      <button type="button" class="plain" data-close autofocus>Done</button>
+    </div>
+    <p id="settings-status"></p>
+    <p id="offline-storage"></p>
+    <div class="settings-actions">
+      <a class="sheet-action" href="/sign-in" data-sign-in hidden>Sign in to sync</a>
+      <button type="button" id="sync" class="sheet-action">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>
+        Sync now
+      </button>
+      <button type="button" id="export" class="sheet-action" disabled>Export unsynced notes</button>
+    </div>
+  </dialog>
+
   <template id="page-row">
     <li>
       <button type="button" class="page">
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#file-text"></use></svg>
         <span class="page-copy">
           <span class="page-title"></span>
-          <span class="page-snippet" hidden></span>
-          <span class="metadata" hidden></span>
+          <span class="page-details">
+            <span class="metadata" hidden></span>
+            <span class="page-snippet" hidden></span>
+          </span>
         </span>
         <svg class="icon page-arrow" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
       </button>
     </li>
+  </template>
+
+  <template id="section-row">
+    <button type="button" class="section-row">
+      <svg class="icon section-icon" aria-hidden="true"><use href="/icons.svg#folder"></use></svg>
+      <span class="section-name"></span>
+      <span class="section-count"></span>
+      <svg class="icon section-check" aria-hidden="true"><use href="/icons.svg#check"></use></svg>
+    </button>
   </template>
 </body>
 </html>

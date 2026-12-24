@@ -14,11 +14,24 @@ let syncing = false;
 let pendingWrite = Promise.resolve();
 let saveFailed = false;
 let timer;
+let libraryScroll = 0;
+let editorFolder = '';
 
 function status(message, error = false) {
-  const output = element('status');
-  output.textContent = message;
-  output.toggleAttribute('data-error', error);
+  for (const id of ['status', 'settings-status']) {
+    const output = element(id);
+    if (output.textContent !== message) output.textContent = message;
+    output.toggleAttribute('data-error', error);
+  }
+  document.querySelector('.dock').toggleAttribute('data-notice', error || !element('sign-in').hidden);
+}
+
+function requireSignIn(required) {
+  for (const link of document.querySelectorAll('[data-sign-in]')) link.hidden = !required;
+}
+
+function sizeEditor() {
+  element('body-sizing').textContent = body.value + '\n ';
 }
 
 function schedule() {
@@ -31,29 +44,35 @@ function folderLabel(folder) {
 }
 
 function showSections(records, searching) {
-  const tabs = element('sections');
-  const folders = [...new Set(records.map(note => note.folder))].sort();
-  if (!folders.includes('')) folders.unshift('');
-  if (section !== null && !folders.includes(section)) section = null;
-  const options = [null, ...folders];
-  if (tabs.children.length !== options.length || options.some((folder, i) => tabs.children[i].dataset.section !== (folder ?? '/'))) {
+  const list = element('sections');
+  const counts = new Map([['', 0]]);
+  for (const { folder } of records) counts.set(folder, (counts.get(folder) ?? 0) + 1);
+  if (section !== null && !counts.has(section)) section = null;
+  const options = [null, ...[...counts.keys()].sort()];
+  if (list.children.length !== options.length || options.some((folder, i) => list.children[i].dataset.section !== (folder ?? '/'))) {
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.section : null;
     const buttons = options.map(folder => {
-      const button = document.createElement('button');
-      button.type = 'button';
+      const button = element('section-row').content.firstElementChild.cloneNode(true);
       button.dataset.section = folder ?? '/';
-      button.textContent = folder === null ? 'All pages' : folderLabel(folder);
+      button.querySelector('.section-name').textContent = folder === null ? 'All notes' : folderLabel(folder);
       button.addEventListener('click', () => {
         section = folder;
         element('search').value = '';
+        element('section-picker').close();
+        window.scrollTo(0, 0);
         void showLibrary();
       });
       return button;
     });
-    tabs.replaceChildren(...buttons);
+    list.replaceChildren(...buttons);
+    buttons.find(button => button.dataset.section === focused)?.focus({ preventScroll: true });
   }
-  for (const [i, button] of [...tabs.children].entries()) {
-    button.setAttribute('aria-pressed', String(!searching && options[i] === section));
+  for (const [i, button] of [...list.children].entries()) {
+    const folder = options[i];
+    button.setAttribute('aria-current', String(folder === section));
+    button.querySelector('.section-count').textContent = folder === null ? records.length : counts.get(folder);
   }
+  element('library-title').textContent = searching ? 'Search results' : section === null ? 'All notes' : folderLabel(section);
 }
 
 async function showLibrary() {
@@ -73,7 +92,6 @@ async function showLibrary() {
     const item = element('page-row').content.cloneNode(true);
     const button = item.querySelector('button');
     button.dataset.page = note.id;
-    if (note.id === selected) button.setAttribute('aria-current', 'page');
     item.querySelector('.page-title').textContent = note.title || 'Untitled';
     const snippet = note.body.split(/\r?\n/).map(line => line.trim())
       .find(line => line && !/^(?:#{1,6}\s|[!`|])/.test(line));
@@ -82,7 +100,7 @@ async function showLibrary() {
     preview.hidden = !snippet;
     const meta = item.querySelector('.metadata');
     meta.textContent = [
-      (section === null || search) && note.folder ? folderLabel(note.folder) : '',
+      section === null || search ? folderLabel(note.folder) : '',
       note.draft ? 'Waiting to sync' : '',
     ].filter(Boolean).join(' · ');
     meta.hidden = !meta.textContent;
@@ -90,54 +108,65 @@ async function showLibrary() {
     if (note.id === focusedPage) focus = button;
     rows.append(item);
   }
-  if (!rows.children.length) {
+  const count = rows.children.length;
+  element('note-count').textContent = `${count} ${count === 1 ? 'note' : 'notes'}`;
+  if (!count) {
     const hint = document.createElement('li');
     hint.className = 'empty';
-    hint.textContent = search ? 'No pages match your search.'
-      : section === null ? 'No pages on this iPhone yet.' : 'No pages in this section yet.';
+    hint.textContent = search ? 'No notes match your search.'
+      : section === null ? 'No notes on this device yet.' : 'No notes in this section yet.';
     rows.append(hint);
   }
   list.replaceChildren(rows);
+  list.setAttribute('aria-busy', 'false');
   focus?.focus({ preventScroll: true });
 }
 
-async function showNote(id, focusPage = false) {
-  const version = editorVersion;
-  await pendingWrite;
-  if (saveFailed) return;
-  const note = await read(db, 'notes', id);
-  if (!note || version !== editorVersion) return;
-  selected = id;
+function openEditor(note) {
+  selected = note.id;
   editorRevision = note.revision;
+  editorFolder = note.folder;
   title.value = note.title;
   body.value = note.body;
+  sizeEditor();
   element('folder').textContent = folderLabel(note.folder);
   element('conflict').hidden = !note.conflict_of;
   element('editor').hidden = false;
+  element('library').hidden = true;
   element('workspace').setAttribute('data-editing', '');
+}
+
+async function showNote(id, focusPage = false) {
+  const version = focusPage ? ++editorVersion : editorVersion;
+  await pendingWrite;
+  if (saveFailed) return;
+  const note = await read(db, 'notes', id);
+  if (!note || version !== editorVersion || (!focusPage && selected !== id)) return;
+  if (focusPage) libraryScroll = window.scrollY;
+  openEditor(note);
   if (focusPage) {
     window.scrollTo(0, 0);
     element('back').focus({ preventScroll: true });
   }
-  await showLibrary();
 }
 
 function saveEdit() {
   const id = selected;
   if (!id) return;
   editorVersion += 1;
+  sizeEditor();
   const base = editorRevision;
-  const patch = { title: title.value, body: body.value };
+  const patch = { title: title.value, body: body.value, folder: editorFolder };
   const write = pendingWrite.then(() => editNote(db, id, patch, base));
   pendingWrite = write.then(() => {
     saveFailed = false;
     element('export').disabled = false;
-    status('Saved on this iPhone · Waiting to sync');
+    status('Saved here · Waiting to sync');
     schedule();
   }).catch(() => {
     saveFailed = true;
     element('export').disabled = false;
-    status('Could not save on this iPhone. Export this draft before leaving.', true);
+    status('Could not save on this device. Open Sync settings to export your draft.', true);
   });
 }
 
@@ -167,7 +196,7 @@ async function api(path, mutation) {
 
 async function syncNotes() {
   const first = await api('/api/notes');
-  element('sign-in').hidden = true;
+  requireSignIn(false);
   if (workspace && first.workspace !== workspace) throw new Error('The cloud workspace changed. Export pending notes before switching.');
   workspace = first.workspace;
   await storeSetting(db, 'workspace', workspace);
@@ -206,9 +235,9 @@ async function syncNotes() {
   await showLibrary();
   if (saveFailed) return;
   if (rejectedDraft) {
-    status('A note exceeds the 256 KiB sync limit. The draft is still saved on this iPhone.', true);
+    status('A note exceeds the 256 KiB sync limit. Its draft is saved here.', true);
   } else if (records.some(note => note.draft)) {
-    status('Saved on this iPhone · Waiting to sync');
+    status('Saved here · Waiting to sync');
     schedule();
   } else {
     status(hadConflict ? 'Synced · Both versions were kept as separate notes' : 'Synced');
@@ -219,7 +248,7 @@ async function sync() {
   if (syncing || !db) return;
   if (saveFailed) return;
   if (!navigator.onLine) {
-    status('Offline · Changes will sync when Atlas is open and connected');
+    status('Offline · Notes save here');
     return;
   }
   syncing = true;
@@ -231,8 +260,8 @@ async function sync() {
     else await syncNotes();
   } catch (error) {
     if (error instanceof SignInRequired) {
-      element('sign-in').hidden = false;
-      status('Sign in to sync. Local notes are still available.');
+      requireSignIn(true);
+      status('Local notes available');
     } else {
       status(error instanceof TypeError || error.name === 'TimeoutError'
         ? 'Could not reach Atlas. Local notes are still available.' : error.message, true);
@@ -271,37 +300,41 @@ async function start() {
   db = await openNotes();
   await removeSetting(db, 'key');
   workspace = await read(db, 'settings', 'workspace');
-  const settings = element('settings');
-  element('new').disabled = false;
   await showLibrary();
+  element('new').disabled = false;
+  element('open-sections').disabled = false;
   title.addEventListener('input', saveEdit);
+  title.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    body.focus();
+  });
   body.addEventListener('input', saveEdit);
   element('search').addEventListener('input', () => void showLibrary());
   element('sync').addEventListener('click', () => void sync());
-  element('open-settings').addEventListener('click', () => settings.showModal());
-  element('close-settings').addEventListener('click', () => settings.close());
   element('export').addEventListener('click', () => void exportDrafts());
-  element('new').addEventListener('click', async () => {
+  element('new').addEventListener('click', () => {
     const id = crypto.randomUUID().replaceAll('-', '');
-    try {
-      await editNote(db, id, { folder: section ?? '' });
-      await showNote(id);
-      element('export').disabled = false;
-      title.focus();
-      schedule();
-    } catch {
-      status('Could not create a note on this iPhone.', true);
-    }
+    libraryScroll = window.scrollY;
+    openEditor({ id, title: '', body: '', folder: section ?? '', revision: null });
+    window.scrollTo(0, 0);
+    // Focus in the tap handler so iOS can open the software keyboard.
+    title.focus({ preventScroll: true });
+    saveEdit();
   });
   element('back').addEventListener('click', async () => {
+    const version = ++editorVersion;
     await pendingWrite;
-    if (saveFailed) return;
+    if (saveFailed || version !== editorVersion) return;
     const previous = selected;
     selected = undefined;
     element('editor').hidden = true;
+    element('library').hidden = false;
     element('workspace').removeAttribute('data-editing');
     await showLibrary();
-    ([...element('notes').querySelectorAll('button')].find(button => button.dataset.page === previous) ?? element('search')).focus();
+    window.scrollTo(0, libraryScroll);
+    const row = [...element('notes').querySelectorAll('button')].find(button => button.dataset.page === previous);
+    (row ?? element('open-sections')).focus({ preventScroll: true });
   });
   for (const link of document.querySelectorAll('[data-sign-in]')) {
     link.addEventListener('click', async event => {
@@ -313,7 +346,7 @@ async function start() {
     });
   }
   window.addEventListener('online', schedule);
-  window.addEventListener('offline', () => { if (!saveFailed) status('Offline · Notes save on this iPhone'); });
+  window.addEventListener('offline', () => { if (!saveFailed) status('Offline · Notes save here'); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
   setInterval(() => { if (!document.hidden && navigator.onLine) void sync(); }, 30000);
   void reportOfflineStorage();
@@ -325,4 +358,17 @@ async function start() {
   void sync();
 }
 
-start().catch(() => status('Atlas could not open its local notes storage on this device.', true));
+element('open-sections').addEventListener('click', () => element('section-picker').showModal());
+for (const button of document.querySelectorAll('[data-settings]')) {
+  button.addEventListener('click', () => element('settings').showModal());
+}
+for (const button of document.querySelectorAll('[data-close]')) {
+  button.addEventListener('click', () => button.closest('dialog').close());
+}
+
+start().catch(() => {
+  const list = element('notes');
+  list.removeAttribute('aria-busy');
+  list.replaceChildren();
+  status('Atlas could not open its local notes storage on this device.', true);
+});

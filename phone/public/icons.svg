@@ -58,4 +58,7 @@
 <symbol id="indent-less" viewBox="0 0 24 24"><path d="M4 5h16M9 10h11M9 14h11M4 19h16M6 10l-2 2 2 2"/></symbol>
 <symbol id="indent-more" viewBox="0 0 24 24"><path d="M4 5h16M9 10h11M9 14h11M4 19h16M4 10l2 2-2 2"/></symbol>
 <symbol id="format-clear" viewBox="0 0 24 24"><path d="M4 5h13M11 5l-4 14M4 19h6M15 15l5 5m0-5-5 5"/></symbol>
+<symbol id="ellipsis" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></symbol>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M20 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l2 2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2Z" /></symbol>
+<symbol id="square-pen" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M16 5l3 3m2-3a2 2 0 0 0-3-3l-8 8-1 4 4-1Z" /></symbol>
 </svg>
