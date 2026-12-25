@@ -1,4 +1,5 @@
 import { editNote, openNotes, read, removeSetting, savePage, saveResponse, storeSetting } from './storage.mjs';
+import { editWithPhotos, splitPhotos } from './note-photos.mjs';
 
 const element = id => document.getElementById(id);
 const title = element('title');
@@ -16,6 +17,7 @@ let saveFailed = false;
 let timer;
 let libraryScroll = 0;
 let editorFolder = '';
+let photoEditor;
 
 function status(message, error = false) {
   for (const id of ['status', 'settings-status']) {
@@ -93,7 +95,7 @@ async function showLibrary() {
     const button = item.querySelector('button');
     button.dataset.page = note.id;
     item.querySelector('.page-title').textContent = note.title || 'Untitled';
-    const snippet = note.body.split(/\r?\n/).map(line => line.trim())
+    const snippet = splitPhotos(note.body).map(part => part.text ?? '\n').join('').split(/\r?\n/).map(line => line.trim())
       .find(line => line && !/^(?:#{1,6}\s|[!`|])/.test(line));
     const preview = item.querySelector('.page-snippet');
     preview.textContent = snippet?.slice(0, 160) ?? '';
@@ -122,13 +124,32 @@ async function showLibrary() {
   focus?.focus({ preventScroll: true });
 }
 
+function closePhotos() {
+  photoEditor?.close();
+  photoEditor = undefined;
+}
+
 function openEditor(note) {
+  closePhotos();
   selected = note.id;
   editorRevision = note.revision;
   editorFolder = note.folder;
   title.value = note.title;
   body.value = note.body;
-  sizeEditor();
+  const parts = splitPhotos(note.body);
+  const hasPhotos = parts.some(part => part.id);
+  const photos = element('photo-writing');
+  element('plain-writing').hidden = hasPhotos;
+  photos.hidden = !hasPhotos;
+  if (hasPhotos) {
+    photoEditor = editWithPhotos(photos, parts, value => {
+      body.value = value;
+      saveEdit();
+    });
+    void photoEditor.refresh(workspace);
+  } else {
+    sizeEditor();
+  }
   element('folder').textContent = folderLabel(note.folder);
   element('conflict').hidden = !note.conflict_of;
   element('editor').hidden = false;
@@ -154,7 +175,7 @@ function saveEdit() {
   const id = selected;
   if (!id) return;
   editorVersion += 1;
-  sizeEditor();
+  if (!photoEditor) sizeEditor();
   const base = editorRevision;
   const patch = { title: title.value, body: body.value, folder: editorFolder };
   const write = pendingWrite.then(() => editNote(db, id, patch, base));
@@ -232,6 +253,7 @@ async function syncNotes() {
     if (editing.title !== title.value || editing.body !== body.value) await showNote(editing.id);
     else editorRevision = editing.revision;
   }
+  void photoEditor?.refresh(workspace);
   await showLibrary();
   if (saveFailed) return;
   if (rejectedDraft) {
@@ -307,7 +329,7 @@ async function start() {
   title.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
-    body.focus();
+    (element('photo-writing').querySelector('textarea') ?? body).focus();
   });
   body.addEventListener('input', saveEdit);
   element('search').addEventListener('input', () => void showLibrary());
@@ -328,6 +350,7 @@ async function start() {
     if (saveFailed || version !== editorVersion) return;
     const previous = selected;
     selected = undefined;
+    closePhotos();
     element('editor').hidden = true;
     element('library').hidden = false;
     element('workspace').removeAttribute('data-editing');

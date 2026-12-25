@@ -41,12 +41,16 @@ saves the competing edit as a separate **(sync conflict)** note. Both devices do
 versions. **Export unsynced notes** saves pending changes as JSON. Use it if an offline edit
 needs a second copy before the next sync.
 
-This pilot syncs titles and Markdown text. Browse desktop folders as sections, or search all
+This pilot syncs titles, Markdown text, and photos attached on desktop. Browse desktop folders as sections, or search all
 pages on the phone. New phone pages use the selected section when it exists on desktop;
-pages created from All pages use Overview. Attachments, outline changes, Trash, and the
+pages created from All pages use Overview. Other file attachments, outline changes, Trash, and the
 Quick Notes Inbox stay on desktop. A desktop deletion leaves the cloud copy intact and sync
-will not recreate a previously synced page locally. The phone may show Markdown syntax and
-attachment references in text. Each note body can be up to 256 KiB.
+will not recreate a previously synced page locally. Each note body can be up to 256 KiB.
+
+The phone displays desktop photos beside their place in the note as separate, width-limited
+blocks. It retains the original placement when saving text edits. Photos load when you open the
+note and can be used offline after download, subject to the phone's storage quota.
+Missing photos show a placeholder. This supports PNG, JPEG, GIF, and WebP up to 25 MiB per photo.
 
 ## Cloudflare deployment
 
@@ -61,6 +65,13 @@ Set these Worker variables in Cloudflare before deploying:
 - `ATLAS_ACCESS_ISSUER` is the Zero Trust team URL, for example
   `https://your-team.cloudflareaccess.com`, with no trailing slash.
 - `ATLAS_ACCESS_AUD` is the application’s audience tag.
+
+Enable R2 in the Cloudflare account and create the private `atlas-note-photos` bucket.
+The Worker serves its photos through the same authenticated `/api/*` routes as notes.
+Desktop sync uploads photos referenced by already-synced notes. To backfill those photos
+without starting ongoing sync or copying any note text, run
+`atlas.exe --config path/to/sync-config.toml --upload-phone-photos` with the local data path
+and the desktop Access credentials configured.
 
 The Worker verifies the Access assertion for every notes API request. Give a staging Worker a
 separate Access application and D1 database. To roll out from the shared-key version, test the

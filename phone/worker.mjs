@@ -1,4 +1,5 @@
 import { accessSettings, hasAccess } from './access.mjs';
+import { photoResponse } from './photos.mjs';
 
 const ID = /^(?:[a-f0-9]{16}|[a-f0-9]{32})$/;
 const encoder = new TextEncoder();
@@ -94,6 +95,8 @@ export default {
     }
     const workspace = await env.NOTES.prepare('SELECT id FROM workspace WHERE singleton = 1').first('id');
     if (!workspace) return json({ error: 'Cloud sync database is not initialized.' }, 503);
+    const photo = url.pathname.match(/^\/api\/photos\/([a-f0-9]{32})$/);
+    if (photo) return photoResponse(request, env.PHOTOS, workspace, photo[1]);
     if (request.method === 'GET' && url.pathname === '/api/notes') {
       const after = url.searchParams.get('after') ?? '';
       if (after && !ID.test(after)) return json({ error: 'Invalid page cursor.' }, 400);

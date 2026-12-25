@@ -6,6 +6,7 @@
   "assets": { "directory": "./phone/public", "run_worker_first": ["/api/*", "/sign-in"] },
   "preview_urls": false,
   "keep_vars": true,
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "atlas-note-photos" }],
   "d1_databases": [{
     "binding": "NOTES",
     "database_name": "atlas-notes",

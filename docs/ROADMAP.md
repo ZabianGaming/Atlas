@@ -35,8 +35,9 @@ from the sidebar and allow browser notifications. Atlas checks while a window is
    fields and the check-off log in `log/*.jsonl` (spec §10).
 2. **Phone Notes.** The Home Screen pilot has a phone-first notes list, section picker, and
    full-screen editor. It stores notes offline and syncs with desktop Atlas
-   through Cloudflare. Next, verify storage on an iPhone and expand the pilot to attachments and
-   deletion. See [Phone Notes setup](PHONE-NOTES.md).
+   through Cloudflare. Photo sync uses private Cloudflare storage and a phone layout that
+   keeps images in the text flow. Next, verify storage on an iPhone and expand the pilot to
+   other file attachments and deletion. See [Phone Notes setup](PHONE-NOTES.md).
 3. **Notes import and document previews.** Test importing a OneNote notebook and previewing attached documents.
 
 Later polish (phase 6): a system-tray icon (open / quit), then visual polish against

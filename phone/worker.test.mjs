@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import worker from './worker.mjs';
+import { splitPhotos } from './public/note-photos.mjs';
 
 const issuer = 'https://atlas-test.cloudflareaccess.com';
 const audience = 'a'.repeat(64);
@@ -24,9 +25,18 @@ async function fixture(t) {
   t.after(() => sqlite.close());
   sqlite.exec(readFileSync(new URL('./migrations/0001_notes.sql', import.meta.url), 'utf8'));
   const workspace = sqlite.prepare('SELECT id FROM workspace').get().id;
+  const photos = new Map();
   const env = {
     ATLAS_ACCESS_ISSUER: issuer,
     ATLAS_ACCESS_AUD: audience,
+    PHOTOS: {
+      head: key => photos.get(key) ?? null,
+      get: key => photos.get(key) ?? null,
+      put(key, data, options) {
+        assert.equal(options.onlyIf.etagDoesNotMatch, '*');
+        photos.set(key, { body: data, size: data.length, httpMetadata: options.httpMetadata });
+      },
+    },
     NOTES: {
       prepare(sql) {
         const statement = sqlite.prepare(sql);
@@ -46,22 +56,55 @@ async function fixture(t) {
     return Response.json({ keys: [jwk] });
   });
   const authorized = await assertion();
-  const call = (path, { token = authorized, body, space = workspace, origin, extra = {} } = {}) => worker.fetch(new Request(
+  const call = (path, { token = authorized, body, space = workspace, origin, extra = {}, photo, method } = {}) => worker.fetch(new Request(
     `https://atlas.test${path}`,
     {
-      method: body ? 'PUT' : 'GET',
+      method: method ?? (body || photo ? 'PUT' : 'GET'),
       headers: {
         ...(token ? { 'Cf-Access-Jwt-Assertion': token } : {}),
         ...(origin ? { Origin: origin } : {}),
         'X-Atlas-Workspace': space,
         'Content-Type': 'application/json',
+        ...(photo ? { 'Content-Length': String(photo.length) } : {}),
         ...extra,
       },
-      body: body && JSON.stringify(body),
+      body: photo ?? (body && JSON.stringify(body)),
     },
   ), env);
   return { call };
 }
+
+test('private photos require access and reject unsafe formats and cross-workspace writes', async t => {
+  const { call } = await fixture(t);
+  const path = '/api/photos/' + 'a'.repeat(32);
+  const photo = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 9]);
+  assert.equal((await call(path, { photo, token: null })).status, 401);
+  assert.equal((await call(path, { photo, space: 'other' })).status, 409);
+  assert.equal((await call(path, { photo, origin: 'https://example.com' })).status, 403);
+  assert.equal((await call(path, { photo, extra: { 'Content-Length': String(26 * 1024 * 1024) } })).status, 413);
+  assert.equal((await call(path, { photo: new TextEncoder().encode('<svg/>') })).status, 415);
+  assert.equal((await call(path, { photo, extra: { 'Content-Length': '8' } })).status, 415);
+  assert.equal((await call(path)).status, 404);
+  assert.equal((await call(path, { photo })).status, 204);
+  assert.equal((await call(path, { photo: photo.slice(0, 8) })).status, 204);
+  assert.equal((await call(path, { token: null })).status, 401);
+  const response = await call(path);
+  assert.equal(response.headers.get('Content-Type'), 'image/png');
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), photo);
+});
+
+test('photo parsing retains the desktop wrapper and leaves example code intact', () => {
+  const id = 'a'.repeat(32);
+  const image = `![Test\\] photo](/notes/attachments/${id}/photo.png)`;
+  const positioned = `<span class="note-photo-free-wrap note-photo-wrap-right" style="--note-photo-width:197px;--note-photo-x:360px;--note-photo-y:11px">${image}</span>`;
+  const body = `${positioned}Jan 4: $45\n\n` + '`' + image + '`\n~~~md\n' + image + '\n~~~\n' + image;
+  const parts = splitPhotos(body);
+  assert.deepEqual(parts.filter(part => part.id), [
+    { source: positioned, id, alt: 'Test] photo' }, { source: image, id, alt: 'Test] photo' },
+  ]);
+  assert.equal(parts.map(part => part.source ?? part.text).join(''), body);
+});
 
 test('notes require authentication and a matching workspace for writes', async t => {
   const { call } = await fixture(t);

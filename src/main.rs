@@ -11,10 +11,11 @@ use atlas::store::Store;
 struct Args {
     config: Option<PathBuf>,
     no_window: bool,
+    upload_phone_photos: bool,
 }
 
 fn parse_args() -> Args {
-    let mut args = Args { config: None, no_window: false };
+    let mut args = Args { config: None, no_window: false, upload_phone_photos: false };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -24,6 +25,7 @@ fn parse_args() -> Args {
                 }
             }
             "--no-window" => args.no_window = true,
+            "--upload-phone-photos" => args.upload_phone_photos = true,
             other => eprintln!("ignoring unknown argument {other}"),
         }
     }
@@ -52,6 +54,12 @@ async fn main() -> anyhow::Result<()> {
     });
     let config = Config::load(&config_path)?;
     tracing::info!("config: {}", config_path.display());
+    if args.upload_phone_photos {
+        let sync = config.phone_sync.ok_or_else(|| anyhow::anyhow!("Configure phone sync before uploading photos"))?;
+        let count = atlas::phone_sync::upload_existing_photos(&config.data_dir, sync).await?;
+        tracing::info!("Cloud photos available for {count} attachments");
+        return Ok(());
+    }
     let url = format!("http://127.0.0.1:{}/", config.port);
 
     let listener = match tokio::net::TcpListener::bind(("127.0.0.1", config.port)).await {

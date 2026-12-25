@@ -148,7 +148,7 @@ h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 2.15rem); line-height: 1.2; letter
   white-space: nowrap;
 }
 .document { padding-block: 1.3rem max(1.5rem, env(safe-area-inset-bottom)); }
-#title, #body {
+#title, .writing textarea {
   width: 100%;
   min-width: 0;
   padding: 0;
@@ -166,9 +166,9 @@ h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 2.15rem); line-height: 1.2; letter
   font-weight: 740;
   letter-spacing: -.02em;
 }
-#title:focus:not(:focus-visible), #body:focus:not(:focus-visible) { outline: none; }
+#title:focus:not(:focus-visible), .writing textarea:focus:not(:focus-visible) { outline: none; }
 @media (pointer: coarse) {
-  #title:focus, #body:focus { outline: none; caret-color: var(--accent); }
+  #title:focus, .writing textarea:focus { outline: none; caret-color: var(--accent); }
 }
 .writing { display: grid; }
 .writing > * {
@@ -182,6 +182,13 @@ h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 2.15rem); line-height: 1.2; letter
 }
 #body { display: block; resize: none; min-height: 52vh; min-height: 52svh; }
 #body-sizing { visibility: hidden; }
+.photo-writing textarea { display: block; min-height: 2.75rem; resize: none; }
+.photo-writing > div { visibility: hidden; }
+.note-photo { margin: .8rem 0; }
+.note-photo img { display: block; max-width: 100%; height: auto; border-radius: .65rem; }
+.note-photo:has(figcaption) { padding: .75rem; border: 1px solid var(--line); border-radius: .65rem; }
+.note-photo figcaption, .note-photo p { overflow-wrap: anywhere; }
+.note-photo p { margin: .1rem 0 0; color: var(--muted); font-size: .875rem; }
 #conflict { color: #f6c46e; font-size: .875rem; margin: 0 0 .75rem; }
 
 .dock {

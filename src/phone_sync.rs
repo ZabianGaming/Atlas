@@ -1,4 +1,4 @@
-//! The local Atlas server syncs note text with the optional Cloudflare workspace.
+//! The local Atlas server syncs notes and their photos with Cloudflare.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
-use reqwest::{Client, Url};
+use reqwest::{Client, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 
 use crate::config::PhoneSyncConfig;
@@ -226,6 +226,59 @@ impl Cloud {
         }
         Ok(saved)
     }
+
+    async fn sync_photos(
+        &self,
+        root: &Path,
+        workspace: &str,
+        ids: BTreeSet<String>,
+        uploaded: &mut BTreeSet<(String, String)>,
+    ) -> Result<()> {
+        for id in ids {
+            let identity = (workspace.to_owned(), id.clone());
+            if uploaded.contains(&identity) {
+                continue;
+            }
+            let root = root.to_owned();
+            let bytes = tokio::task::spawn_blocking(move || crate::notes::load_attachment(&root, &id)).await?;
+            let bytes = match bytes {
+                Ok(bytes) => bytes,
+                Err(NoteError::NotFound) => continue,
+                Err(error) => {
+                    tracing::warn!("phone Notes skipped an unreadable photo: {}", file_error(error));
+                    continue;
+                }
+            };
+            let Some(content_type) = crate::notes::attachment_image_type(&bytes) else { continue };
+            let mut url = self.endpoint.clone();
+            url.set_path(&format!("/api/photos/{}", identity.1));
+            match self.client.head(url.clone()).send().await?.status() {
+                StatusCode::OK => {}
+                StatusCode::NOT_FOUND => {
+                    let response = self.client.put(url)
+                        .header("X-Atlas-Workspace", workspace)
+                        .header(reqwest::header::CONTENT_TYPE, content_type)
+                        .body(bytes)
+                        .send().await?;
+                    if response.status() != StatusCode::NO_CONTENT {
+                        bail!("Cloud photo upload returned {}", response.status());
+                    }
+                }
+                status => bail!("Cloud photo check returned {status}"),
+            }
+            uploaded.insert(identity);
+        }
+        Ok(())
+    }
+}
+
+fn photo_ids(body: &str) -> impl Iterator<Item = String> + '_ {
+    use pulldown_cmark::{Event, Parser, Tag};
+    Parser::new(body).filter_map(|event| {
+        let Event::Start(Tag::Image { dest_url, .. }) = event else { return None };
+        let (id, name) = dest_url.strip_prefix("/notes/attachments/")?.split_once('/')?;
+        (id.len() == 32 && valid_id(id) && !name.is_empty() && !name.contains('/')).then(|| id.to_owned())
+    })
 }
 
 fn load(path: &Path) -> Result<BTreeMap<String, Checkpoint>> {
@@ -259,9 +312,10 @@ fn record(
     Ok(())
 }
 
-async fn sync(cloud: &Cloud, state: &AppState) -> Result<()> {
+async fn sync(cloud: &Cloud, state: &AppState, uploaded: &mut BTreeSet<(String, String)>) -> Result<()> {
     let root = state.store.root();
     let (workspace, mut remote) = cloud.snapshot().await?;
+    let photos = remote.values().flat_map(|note| photo_ids(&note.content.body)).collect();
     let checkpoint = root.join(format!(".phone-notes-{workspace}.json"));
     let mut checkpoints = load(&checkpoint)?;
     let local = files::snapshot(root).map_err(file_error)?;
@@ -343,17 +397,31 @@ async fn sync(cloud: &Cloud, state: &AppState) -> Result<()> {
             "phone Notes sync skipped notes with unsupported IDs or content limits"
         );
     }
+    if let Err(error) = cloud.sync_photos(root, &workspace, photos, uploaded).await {
+        tracing::warn!("phone Notes photo sync paused: {error}");
+    }
     Ok(())
+}
+
+/// Populate photo storage for notes already in the cloud without changing note text.
+pub async fn upload_existing_photos(root: &Path, config: PhoneSyncConfig) -> Result<usize> {
+    let cloud = Cloud::open(config)?;
+    let (workspace, notes) = cloud.snapshot().await?;
+    let photos = notes.values().flat_map(|note| photo_ids(&note.content.body)).collect();
+    let mut uploaded = BTreeSet::new();
+    cloud.sync_photos(root, &workspace, photos, &mut uploaded).await?;
+    Ok(uploaded.len())
 }
 
 pub fn start(state: AppState, config: PhoneSyncConfig) -> Result<()> {
     let cloud = Cloud::open(config)?;
     tokio::spawn(async move {
+        let mut uploaded = BTreeSet::new();
         let mut tick = tokio::time::interval(Duration::from_secs(20));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tick.tick().await;
-            if let Err(error) = sync(&cloud, &state).await {
+            if let Err(error) = sync(&cloud, &state, &mut uploaded).await {
                 tracing::warn!("phone Notes sync paused: {error}");
             }
         }
@@ -364,6 +432,16 @@ pub fn start(state: AppState, config: PhoneSyncConfig) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn photo_references_include_positioned_images_and_skip_code_and_downloads() {
+        let id = "0123456789abcdef0123456789abcdef";
+        let body = format!(
+            "<span class=\"note-photo-free-wrap\" style=\"--note-photo-x:360px\">![Photo](/notes/attachments/{id}/image.png)</span>Text\n\n`![Example](/notes/attachments/{}/image.png)`\n\n[File](/notes/attachments/{}/file.pdf)",
+            "1".repeat(32), "2".repeat(32)
+        );
+        assert_eq!(photo_ids(&body).collect::<Vec<_>>(), [id]);
+    }
 
     #[test]
     fn access_credentials_are_used_as_sensitive_headers() {
