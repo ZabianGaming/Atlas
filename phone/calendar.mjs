@@ -3,10 +3,12 @@ const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(va
   && new Date(value).toJSON()?.slice(0, 10) === value;
 const time = value => value === null || (typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value));
 const optionalText = value => value === null || typeof value === 'string';
+const id = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 
 function validSnapshot(data) {
   if (!data || typeof data.timezone !== 'string' || !date(data.from) || !date(data.through)
-    || data.from > data.through || !Array.isArray(data.series)) return false;
+    || data.from > data.through || !Array.isArray(data.series)
+    || (data.editable !== undefined && typeof data.editable !== 'boolean')) return false;
   try {
     new Intl.DateTimeFormat('en', { timeZone: data.timezone });
   } catch {
@@ -14,7 +16,8 @@ function validSnapshot(data) {
   }
   const ids = new Set();
   for (const entry of data.series) {
-    if (!entry || typeof entry.id !== 'string' || !/^[a-f0-9]{32}$/.test(entry.id) || ids.has(entry.id)
+    if (!entry || !id(entry.id) || ids.has(entry.id)
+      || (data.editable && !/^[a-f0-9]{16}$/.test(entry.revision))
       || typeof entry.title !== 'string' || !entry.title.trim()
       || !time(entry.time) || !time(entry.end_time)
       || !optionalText(entry.location) || !optionalText(entry.repeat)
@@ -29,7 +32,7 @@ function validSnapshot(data) {
   return true;
 }
 
-async function readSnapshot(request) {
+async function readBody(request, limit) {
   const reader = request.body?.getReader();
   if (!reader) return null;
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -40,25 +43,19 @@ async function readSnapshot(request) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.length;
-      if (bytes > MAX_SNAPSHOT) {
+      if (bytes > limit) {
         await reader.cancel();
         return null;
       }
       text += decoder.decode(value, { stream: true });
     }
-    const value = JSON.parse(text + decoder.decode());
-    return validSnapshot(value) ? JSON.stringify(value) : null;
+    return JSON.parse(text + decoder.decode());
   } catch {
     return null;
   }
 }
 
-export async function calendarResponse(request, db, workspace, json) {
-  if (request.method === 'GET') {
-    const row = await db.prepare('SELECT snapshot, synced_at FROM calendar_preview WHERE singleton = 1').first();
-    return json({ workspace, calendar: row ? JSON.parse(row.snapshot) : null, synced_at: row?.synced_at ?? null });
-  }
-  if (request.method !== 'PUT') return json({ error: 'Method not allowed.' }, 405);
+function rejectWrite(request, workspace, json) {
   const origin = request.headers.get('Origin');
   if ((origin && origin !== new URL(request.url).origin) || request.headers.get('Sec-Fetch-Site') === 'cross-site') {
     return json({ error: 'Cross-site writes are refused.' }, 403);
@@ -66,10 +63,67 @@ export async function calendarResponse(request, db, workspace, json) {
   if (request.headers.get('X-Atlas-Workspace') !== workspace) {
     return json({ error: 'The cloud workspace changed.' }, 409);
   }
-  const snapshot = await readSnapshot(request);
-  if (!snapshot) return json({ error: 'Invalid Calendar snapshot or size exceeds 512 KiB.' }, 422);
+}
+
+export async function calendarResponse(request, db, workspace, json, desktop) {
+  if (request.method === 'GET') {
+    const row = await db.prepare('SELECT snapshot, synced_at FROM calendar_preview WHERE singleton = 1').first();
+    return json({ workspace, calendar: row ? JSON.parse(row.snapshot) : null, synced_at: row?.synced_at ?? null });
+  }
+  if (request.method !== 'PUT') return json({ error: 'Method not allowed.' }, 405);
+  if (!desktop) return json({ error: 'Use the desktop credential to publish Calendar.' }, 403);
+  const rejection = rejectWrite(request, workspace, json);
+  if (rejection) return rejection;
+  const snapshot = await readBody(request, MAX_SNAPSHOT);
+  if (!validSnapshot(snapshot)) return json({ error: 'Invalid Calendar snapshot or size exceeds 512 KiB.' }, 422);
   await db.prepare(`INSERT INTO calendar_preview (singleton, snapshot, synced_at) VALUES (1, ?, ?)
     ON CONFLICT(singleton) DO UPDATE SET snapshot = excluded.snapshot, synced_at = excluded.synced_at
-    WHERE calendar_preview.snapshot <> excluded.snapshot`).bind(snapshot, new Date().toISOString()).run();
+    WHERE calendar_preview.snapshot <> excluded.snapshot`).bind(JSON.stringify(snapshot), new Date().toISOString()).run();
   return new Response(null, { status: 204, headers: { 'Cache-Control': 'private, no-store' } });
+}
+
+function validChange(change) {
+  if (!change || !id(change.id) || !id(change.event_id)) return false;
+  if (change.kind === 'completion') return date(change.day) && typeof change.done === 'boolean';
+  if (change.kind !== 'edit' || typeof change.base !== 'string' || !/^[a-f0-9]{16}$/.test(change.base)) return false;
+  const { title, location, day, time: start, end_time: end } = change;
+  return typeof title === 'string' && !!title.trim() && title.length <= 240 && !/[|\r\n]/.test(title)
+    && (location === null || (typeof location === 'string' && location.length <= 240 && !/[|\r\n]/.test(location)))
+    && date(day) && time(start) && time(end) && (end === null || (start !== null && start < end));
+}
+
+export async function calendarChanges(request, db, workspace, json, desktop) {
+  if (request.method === 'GET' && desktop) {
+    const { results } = await db.prepare("SELECT payload FROM calendar_changes WHERE status = 'pending' ORDER BY rowid LIMIT 20").all();
+    return json({ workspace, changes: results.map(row => JSON.parse(row.payload)) });
+  }
+  if ((request.method !== 'POST') && !(request.method === 'PUT' && desktop)) {
+    return json({ error: 'Method not allowed.' }, 405);
+  }
+  const rejection = rejectWrite(request, workspace, json);
+  if (rejection) return rejection;
+  const data = await readBody(request, 8192);
+  if (request.method === 'PUT') {
+    if (!data || !id(data.id) || !['applied', 'conflict'].includes(data.status)) {
+      return json({ error: 'Invalid Calendar receipt.' }, 422);
+    }
+    await db.prepare("UPDATE calendar_changes SET status = ? WHERE id = ? AND status = 'pending'")
+      .bind(data.status, data.id).run();
+    return json({ status: data.status });
+  }
+  if (!validChange(data)) return json({ error: 'Invalid Calendar change.' }, 422);
+  const payload = JSON.stringify(data);
+  const lookup = () => db.prepare('SELECT payload, status FROM calendar_changes WHERE id = ?').bind(data.id).first();
+  let existing = await lookup();
+  if (!existing) {
+    const published = await db.prepare('SELECT snapshot FROM calendar_preview WHERE singleton = 1').first();
+    if (!published || !JSON.parse(published.snapshot).editable) {
+      return json({ error: 'Calendar is read-only.' }, 409);
+    }
+    await db.prepare('INSERT INTO calendar_changes (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING')
+      .bind(data.id, payload).run();
+    existing = await lookup();
+  }
+  if (existing.payload !== payload) return json({ error: 'Calendar change ID was already used.' }, 409);
+  return json({ status: existing.status });
 }

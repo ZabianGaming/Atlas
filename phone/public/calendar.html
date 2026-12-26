@@ -22,6 +22,13 @@
       </header>
       <p id="calendar-status" role="status">Opening calendar…</p>
       <a id="calendar-sign-in" href="/sign-in?return=calendar" hidden>Sign in to refresh</a>
+      <section id="calendar-outbox" hidden aria-labelledby="calendar-outbox-title">
+        <div class="calendar-header">
+          <h2 id="calendar-outbox-title">Pending changes</h2>
+          <button type="button" id="calendar-export" class="plain">Export</button>
+        </div>
+        <ul id="calendar-pending" class="calendar-list"></ul>
+      </section>
       <label class="calendar-date" id="calendar-date-field" hidden>
         Jump to date
         <input type="date" id="calendar-date">
@@ -45,6 +52,28 @@
     <p id="event-location"></p>
     <p id="event-repeat"></p>
     <p id="event-completed" hidden>Completed</p>
+    <div class="calendar-actions">
+      <button type="button" id="event-edit" class="plain" hidden>Edit event</button>
+      <button type="button" id="event-toggle" class="plain" hidden>Mark complete</button>
+    </div>
+    <p id="event-change-status" role="status"></p>
+  </dialog>
+  <dialog id="calendar-edit-dialog" class="sheet" aria-labelledby="calendar-edit-title">
+    <form id="calendar-edit-form">
+      <div class="sheet-heading"><h2 id="calendar-edit-title">Edit event</h2></div>
+      <label>Title <input id="edit-event-title" required maxlength="240"></label>
+      <label>Date <input id="edit-event-date" type="date" required></label>
+      <div class="calendar-time-row">
+        <label>Start <input id="edit-event-start" type="time"></label>
+        <label>End <input id="edit-event-end" type="time"></label>
+      </div>
+      <label>Location <input id="edit-event-location" maxlength="240"></label>
+      <p id="calendar-edit-error" role="alert"></p>
+      <div class="calendar-actions">
+        <button type="button" id="calendar-edit-cancel" class="plain">Cancel</button>
+        <button type="submit" class="primary">Save event</button>
+      </div>
+    </form>
   </dialog>
 </body>
 </html>

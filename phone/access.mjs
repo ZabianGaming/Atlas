@@ -11,21 +11,21 @@ export function accessSettings(env) {
   return { issuer, audience };
 }
 
-export async function hasAccess(request, { issuer, audience }) {
+export async function accessClaims(request, { issuer, audience }) {
   // The Static Assets router does not forward ctx.access. Verify the assertion
   // from the gateway with its rotating public keys and the app's own audience.
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  if (!token) return false;
+  if (!token) return null;
   if (issuer !== issuerForKeys) {
     keys = createRemoteJWKSet(new URL('/cdn-cgi/access/certs', issuer));
     issuerForKeys = issuer;
   }
   try {
-    await jwtVerify(token, keys, {
+    const { payload } = await jwtVerify(token, keys, {
       issuer, audience, algorithms: ['RS256'], requiredClaims: ['exp'],
     });
-    return true;
+    return payload;
   } catch {
-    return false;
+    return null;
   }
 }

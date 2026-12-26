@@ -1,12 +1,15 @@
 use std::path::Path;
+use std::time::Duration;
 
 use anyhow::{bail, Result};
-use chrono::{Days, Local, NaiveDate};
-use serde::Serialize;
+use chrono::{Datelike, Days, Local, NaiveDate, NaiveTime};
+use serde::{Deserialize, Serialize};
 
 use super::{valid_id, Cloud, Page};
-use crate::config::PhoneSyncConfig;
-use crate::store::{CalendarEntry, Store};
+use crate::config::{PhoneCalendarConfig, PhoneSyncConfig};
+use crate::events::Event;
+use crate::server::AppState;
+use crate::store::{CalendarEntry, Store, StoreError};
 
 const MAX_SNAPSHOT: usize = 512 * 1024;
 
@@ -15,12 +18,14 @@ struct CalendarSnapshot<'a> {
     timezone: &'a str,
     from: NaiveDate,
     through: NaiveDate,
+    editable: bool,
     series: Vec<CalendarSeries<'a>>,
 }
 
 #[derive(Serialize)]
 struct CalendarSeries<'a> {
     id: &'a str,
+    revision: String,
     title: &'a str,
     location: Option<&'a str>,
     time: Option<String>,
@@ -31,7 +36,7 @@ struct CalendarSeries<'a> {
     completed: Vec<NaiveDate>,
 }
 
-fn project<'a>(entries: &'a [CalendarEntry], timezone: &'a str, today: NaiveDate) -> Result<CalendarSnapshot<'a>> {
+fn project<'a>(entries: &'a [CalendarEntry], timezone: &'a str, today: NaiveDate, editable: bool) -> Result<CalendarSnapshot<'a>> {
     let from = today.checked_sub_days(Days::new(31)).unwrap_or(today);
     let through = today.checked_add_days(Days::new(120)).unwrap_or(today);
     let mut series = Vec::new();
@@ -58,6 +63,7 @@ fn project<'a>(entries: &'a [CalendarEntry], timezone: &'a str, today: NaiveDate
             .filter(|date| event.completion(*date).is_some()).collect();
         series.push(CalendarSeries {
             id,
+            revision: revision(event),
             title: &event.title,
             location: event.location.as_deref(),
             time: event.time.map(|time| time.format("%H:%M").to_string()),
@@ -68,7 +74,12 @@ fn project<'a>(entries: &'a [CalendarEntry], timezone: &'a str, today: NaiveDate
             completed,
         });
     }
-    Ok(CalendarSnapshot { timezone, from, through, series })
+    Ok(CalendarSnapshot { timezone, from, through, editable, series })
+}
+
+fn revision(event: &Event) -> String {
+    let details = (&event.title, &event.location, event.date, event.time, event.end_time, event.remind_days, &event.repeat);
+    crate::notes::text_hash(&serde_json::to_string(&details).expect("serializable event details"))
 }
 
 pub fn preview_calendar(root: &Path) -> (usize, usize) {
@@ -89,23 +100,178 @@ pub async fn publish_calendar(root: &Path, config: PhoneSyncConfig, timezone: &s
     if problems.iter().any(|problem| problem.message.starts_with("can't read file")) {
         bail!("A calendar file could not be read. Check Desktop Atlas before publishing.");
     }
-    let projection = project(&entries, timezone, Local::now().date_naive())?;
+    let projection = project(&entries, timezone, Local::now().date_naive(), false)?;
     let total = projection.series.len();
-    let body = serde_json::to_vec(&projection)?;
+    upload(&cloud, &page.workspace, serde_json::to_vec(&projection)?).await?;
+    Ok((total, problems.len()))
+}
+
+async fn upload(cloud: &Cloud, workspace: &str, body: Vec<u8>) -> Result<()> {
     if body.len() > MAX_SNAPSHOT {
         bail!("The phone Calendar preview exceeds the 512 KiB snapshot limit.");
     }
     let mut url = cloud.endpoint.clone();
     url.set_path("/api/calendar");
     let response = cloud.client.put(url)
-        .header("X-Atlas-Workspace", page.workspace)
+        .header("X-Atlas-Workspace", workspace)
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .body(body)
         .send().await?;
     if response.status() != reqwest::StatusCode::NO_CONTENT {
         bail!("Phone Calendar publish returned {}", response.status());
     }
-    Ok((total, problems.len()))
+    Ok(())
+}
+
+#[derive(Deserialize)]
+struct ChangePage {
+    workspace: String,
+    changes: Vec<Change>,
+}
+
+#[derive(Deserialize)]
+struct Change {
+    id: String,
+    event_id: String,
+    #[serde(flatten)]
+    kind: ChangeKind,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ChangeKind {
+    Edit {
+        base: String,
+        title: String,
+        location: Option<String>,
+        day: NaiveDate,
+        time: Option<String>,
+        end_time: Option<String>,
+    },
+    Completion { day: NaiveDate, done: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Receipt {
+    Applied,
+    Conflict,
+}
+
+fn apply_change(store: &Store, change: &Change, today: NaiveDate) -> Result<Receipt, StoreError> {
+    let (entries, errors) = store.load_calendar();
+    if errors.iter().any(|problem| problem.message.starts_with("can't read file")) {
+        return Err(std::io::Error::other("A calendar file could not be read.").into());
+    }
+    let mut found = entries.iter().filter(|entry| entry.phone_id.as_deref() == Some(&change.event_id));
+    let Some(entry) = found.next() else { return Ok(Receipt::Conflict) };
+    if found.next().is_some() {
+        return Err(std::io::Error::other("Two calendar events have the same ID.").into());
+    }
+    match &change.kind {
+        ChangeKind::Edit { base, title, location, day, time, end_time } => {
+            if entry.event.repeat.is_some() || !(1..=9999).contains(&day.year()) {
+                return Ok(Receipt::Conflict);
+            }
+            let mut edit = entry.event.clone();
+            edit.title.clone_from(title);
+            edit.location.clone_from(location);
+            edit.date = *day;
+            let parse = |value: &Option<String>| {
+                value.as_ref().map(|value| NaiveTime::parse_from_str(value, "%H:%M")).transpose()
+                    .map_err(|_| StoreError::Invalid("Invalid calendar time.".into()))
+            };
+            edit.time = parse(time)?;
+            edit.end_time = parse(end_time)?;
+            if edit == entry.event {
+                return Ok(Receipt::Applied);
+            }
+            if revision(&entry.event) != *base {
+                return Ok(Receipt::Conflict);
+            }
+            store.update_event(&entry.source, &edit)?;
+        }
+        ChangeKind::Completion { day, done } => {
+            let matches = entry.event.repeat.as_ref().map_or(entry.event.date == *day, |series| series.contains(*day));
+            if !matches {
+                return Ok(Receipt::Conflict);
+            }
+            store.set_event_completion(&entry.source, Some(*day), done.then_some(today))?;
+        }
+    }
+    Ok(Receipt::Applied)
+}
+
+async fn sync_calendar(
+    cloud: &Cloud,
+    state: &AppState,
+    timezone: &str,
+    last: &mut Option<(String, Vec<u8>)>,
+) -> Result<()> {
+    let mut url = cloud.endpoint.clone();
+    url.set_path("/api/calendar/changes");
+    let page: ChangePage = cloud.client.get(url.clone()).send().await?
+        .error_for_status()?.json().await?;
+    if !valid_id(&page.workspace) || last.as_ref().is_some_and(|(workspace, _)| workspace != &page.workspace) {
+        bail!("The phone Calendar workspace changed.");
+    }
+    let today = state.clock.today();
+    state.store.prepare_phone_calendar()?;
+    let mut receipts = Vec::new();
+    for change in page.changes {
+        if change.id.len() != 32 || !valid_id(&change.id) || change.event_id.len() != 32 || !valid_id(&change.event_id) {
+            bail!("The phone Calendar service returned an invalid change ID.");
+        }
+        let result = match apply_change(&state.store, &change, today) {
+            Err(StoreError::Conflict | StoreError::NotFound) => continue,
+            Err(StoreError::Invalid(_)) if !matches!(change.kind, ChangeKind::Completion { .. }) => {
+                // A malformed edit should not prevent other queued changes from reaching desktop.
+                Receipt::Conflict
+            }
+            result => result?,
+        };
+        receipts.push((change.id, result));
+    }
+    if receipts.iter().any(|(_, receipt)| *receipt == Receipt::Applied) {
+        state.notify_changed();
+    }
+    let (entries, problems) = state.store.load_calendar();
+    if problems.iter().any(|problem| problem.message.starts_with("can't read file")) {
+        bail!("A calendar file could not be read. Check Desktop Atlas before publishing.");
+    }
+    let projection = project(&entries, timezone, today, true)?;
+    let body = serde_json::to_vec(&projection)?;
+    if last.as_ref().is_none_or(|(_, published)| published != &body) || !receipts.is_empty() {
+        upload(cloud, &page.workspace, body.clone()).await?;
+        *last = Some((page.workspace.clone(), body));
+    }
+    // A phone can clear its draft once a fresh projection is available.
+    for (id, status) in receipts {
+        cloud.client.put(url.clone())
+            .header("X-Atlas-Workspace", &page.workspace)
+            .json(&serde_json::json!({ "id": id, "status": status }))
+            .send().await?.error_for_status()?;
+    }
+    Ok(())
+}
+
+pub fn start_calendar(state: AppState, config: PhoneCalendarConfig) -> Result<()> {
+    if config.timezone.trim().is_empty() {
+        bail!("Set the desktop Calendar time zone before enabling phone sync.");
+    }
+    let cloud = Cloud::open(config.connection)?;
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(20));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut last = None;
+        loop {
+            tick.tick().await;
+            if let Err(error) = sync_calendar(&cloud, &state, &config.timezone, &mut last).await {
+                tracing::warn!("phone Calendar sync paused: {error}");
+            }
+        }
+    });
+    Ok(())
 }
 
 #[cfg(test)]
@@ -159,10 +325,47 @@ mod tests {
         store.create_event(&event).unwrap();
         store.prepare_phone_calendar().unwrap();
         let (entries, _) = store.load_calendar();
-        let snapshot = project(&entries, "America/New_York", completed).unwrap();
+        let snapshot = project(&entries, "America/New_York", completed, false).unwrap();
         assert_eq!(snapshot.series.len(), 1);
         assert_eq!(snapshot.series[0].completed, [completed]);
         assert!(snapshot.series[0].dates.len() < 25);
         assert!(snapshot.series[0].dates.iter().all(|day| *day <= snapshot.through));
+    }
+
+    #[test]
+    fn stale_edits_are_kept_separate_and_retries_preserve_the_desktop_event() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("calendar");
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("2026.md"), "- 2026-12-25 09:30 | Desktop title | custom: value\n").unwrap();
+        let store = Store::new(temp.path().into());
+        store.prepare_phone_calendar().unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let current = store.load_calendar().0.remove(0);
+        let id = current.phone_id.unwrap();
+        let original = revision(&current.event);
+        let complete = Change {
+            id: "a".repeat(32), event_id: id.clone(),
+            kind: ChangeKind::Completion { day, done: true },
+        };
+        assert_eq!(apply_change(&store, &complete, day).unwrap(), Receipt::Applied);
+        let edit = Change {
+            id: "b".repeat(32), event_id: id.clone(),
+            kind: ChangeKind::Edit {
+                base: original.clone(), title: "Phone title".into(), location: None, day,
+                time: Some("09:35".into()), end_time: None,
+            },
+        };
+        assert_eq!(apply_change(&store, &edit, day).unwrap(), Receipt::Applied);
+        assert_eq!(apply_change(&store, &edit, day).unwrap(), Receipt::Applied);
+        let stale = Change {
+            id: "c".repeat(32), event_id: id,
+            kind: ChangeKind::Edit { base: original, title: "Stale".into(), location: None, day,
+                time: None, end_time: None },
+        };
+        assert_eq!(apply_change(&store, &stale, day).unwrap(), Receipt::Conflict);
+        let text = std::fs::read_to_string(dir.join("2026.md")).unwrap();
+        assert!(text.contains("09:35 | Phone title | custom: value"));
+        assert!(text.contains("done: 2026-12-25"));
     }
 }

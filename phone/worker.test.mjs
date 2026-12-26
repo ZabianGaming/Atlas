@@ -11,8 +11,8 @@ const audience = 'a'.repeat(64);
 const keyPair = await generateKeyPair('RS256', { extractable: true });
 const jwk = { ...await exportJWK(keyPair.publicKey), kid: 'test-key', alg: 'RS256' };
 
-function assertion({ aud = audience, iss = issuer, expiry = '1h' } = {}) {
-  return new SignJWT({})
+function assertion({ aud = audience, iss = issuer, expiry = '1h', desktop = false } = {}) {
+  return new SignJWT(desktop ? { sub: '', common_name: '1'.repeat(32) + '.access' } : {})
     .setProtectedHeader({ alg: 'RS256', kid: jwk.kid })
     .setIssuer(iss)
     .setAudience(aud)
@@ -25,6 +25,7 @@ async function fixture(t) {
   t.after(() => sqlite.close());
   sqlite.exec(readFileSync(new URL('./migrations/0001_notes.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('./migrations/0002_calendar.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('./migrations/0003_calendar_changes.sql', import.meta.url), 'utf8'));
   const workspace = sqlite.prepare('SELECT id FROM workspace').get().id;
   const photos = new Map();
   const env = {
@@ -73,27 +74,51 @@ async function fixture(t) {
       body: photo ?? (body && JSON.stringify(body)),
     },
   ), env);
-  return { call };
+  return { call, desktop: await assertion({ desktop: true }) };
 }
 
 test('Calendar snapshots are private, workspace-scoped and idempotent', async t => {
-  const { call } = await fixture(t);
+  const { call, desktop } = await fixture(t);
   const path = '/api/calendar';
   const body = { timezone: 'America/New_York', from: '2026-12-20', through: '2027-01-31', series: [{
     id: 'c'.repeat(32), title: 'Friday', location: null, time: null, end_time: null, reminder_days: 7,
     repeat: 'Weekly', dates: ['2026-12-25', '2027-01-01'], completed: ['2026-12-25'],
   }] };
   assert.equal((await call(path, { token: null })).status, 401);
-  assert.equal((await call(path, { body, space: 'other' })).status, 409);
-  assert.equal((await call(path, { body, origin: 'https://example.com' })).status, 403);
-  assert.equal((await call(path, { body: { ...body, timezone: 'Invalid/Zone' } })).status, 422);
+  assert.equal((await call(path, { body })).status, 403);
+  assert.equal((await call(path, { token: desktop, body, space: 'other' })).status, 409);
+  assert.equal((await call(path, { token: desktop, body, origin: 'https://example.com' })).status, 403);
+  assert.equal((await call(path, { token: desktop, body: { ...body, timezone: 'Invalid/Zone' } })).status, 422);
   assert.equal((await (await call(path)).json()).calendar, null);
-  assert.equal((await call(path, { body })).status, 204);
+  assert.equal((await call(path, { token: desktop, body })).status, 204);
   const first = await (await call(path)).json();
   assert.deepEqual(first.calendar, body);
-  assert.equal((await call(path, { body })).status, 204);
+  assert.equal((await call(path, { token: desktop, body })).status, 204);
   assert.deepEqual(await (await call(path)).json(), first);
   assert.equal((await call('/sign-in?return=calendar')).headers.get('Location'), '/calendar.html?view=calendar');
+});
+
+test('Calendar queues retries once and only desktop can acknowledge changes', async t => {
+  const { call, desktop } = await fixture(t);
+  const path = '/api/calendar/changes';
+  const change = { id: 'a'.repeat(32), event_id: 'b'.repeat(32), kind: 'completion', day: '2026-12-25', done: true };
+  const submit = (options = {}) => call(path, { method: 'POST', body: change, ...options });
+  assert.equal((await submit()).status, 409);
+  assert.equal((await call('/api/calendar', { token: desktop, body: {
+    timezone: 'UTC', from: '2026-12-01', through: '2027-01-01', editable: true, series: [],
+  } })).status, 204);
+  assert.equal((await submit({ token: null })).status, 401);
+  assert.equal((await submit({ origin: 'https://example.com' })).status, 403);
+  assert.equal((await submit({ space: 'wrong' })).status, 409);
+  assert.deepEqual(await (await submit()).json(), { status: 'pending' });
+  assert.deepEqual(await (await submit()).json(), { status: 'pending' });
+  assert.equal((await submit({ body: { ...change, done: false } })).status, 409);
+  assert.deepEqual((await (await call(path, { token: desktop })).json()).changes, [change]);
+  const receipt = { id: change.id, status: 'applied' };
+  assert.equal((await call(path, { method: 'PUT', body: receipt })).status, 405);
+  assert.equal((await call(path, { method: 'PUT', token: desktop, body: receipt })).status, 200);
+  assert.deepEqual(await (await submit()).json(), { status: 'applied' });
+  assert.deepEqual((await (await call(path, { token: desktop })).json()).changes, []);
 });
 
 test('private photos require access and reject unsafe formats and cross-workspace writes', async t => {

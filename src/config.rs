@@ -11,6 +11,7 @@ pub struct Config {
     pub port: u16,
     pub open_window: bool,
     pub phone_sync: Option<PhoneSyncConfig>,
+    pub phone_calendar: Option<PhoneCalendarConfig>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -21,6 +22,20 @@ pub struct PhoneSyncConfig {
     pub key_file: Option<PathBuf>,
 }
 
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhoneCalendarConfig {
+    pub timezone: String,
+    pub connection: PhoneSyncConfig,
+}
+
+impl PhoneSyncConfig {
+    fn resolve_files(mut self, base: &Path) -> Self {
+        self.access_credentials_file = self.access_credentials_file.map(|p| base.join(p));
+        self.key_file = self.key_file.map(|p| base.join(p));
+        self
+    }
+}
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawConfig {
@@ -28,6 +43,7 @@ struct RawConfig {
     port: Option<u16>,
     open_window: Option<bool>,
     phone_sync: Option<PhoneSyncConfig>,
+    phone_calendar: Option<PhoneCalendarConfig>,
 }
 
 /// Where to read `atlas.toml` from when `--config` isn't given: the nearest
@@ -62,11 +78,10 @@ impl Config {
             data_dir,
             port: raw.port.unwrap_or(7878),
             open_window: raw.open_window.unwrap_or(true),
-            phone_sync: raw.phone_sync.map(|mut config| {
-                config.access_credentials_file =
-                    config.access_credentials_file.map(|p| base.join(p));
-                config.key_file = config.key_file.map(|p| base.join(p));
-                config
+            phone_sync: raw.phone_sync.map(|config| config.resolve_files(&base)),
+            phone_calendar: raw.phone_calendar.map(|config| PhoneCalendarConfig {
+                timezone: config.timezone,
+                connection: config.connection.resolve_files(&base),
             }),
         })
     }

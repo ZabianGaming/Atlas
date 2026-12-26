@@ -1,6 +1,6 @@
-import { accessSettings, hasAccess } from './access.mjs';
+import { accessSettings, accessClaims } from './access.mjs';
 import { photoResponse } from './photos.mjs';
-import { calendarResponse } from './calendar.mjs';
+import { calendarResponse, calendarChanges } from './calendar.mjs';
 
 const ID = /^(?:[a-f0-9]{16}|[a-f0-9]{32})$/;
 const encoder = new TextEncoder();
@@ -90,14 +90,20 @@ export default {
     if (!access || !env.NOTES) {
       return json({ error: 'Cloud sync is not configured.' }, 503);
     }
-    if (!await hasAccess(request, access)) return json({ error: 'Sign in to sync your notes.' }, 401);
+    const claims = await accessClaims(request, access);
+    if (!claims) return json({ error: 'Sign in to sync Atlas.' }, 401);
     if (signingIn) {
       const location = url.searchParams.get('return') === 'calendar' ? '/calendar.html?view=calendar' : '/';
       return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store' } });
     }
     const workspace = await env.NOTES.prepare('SELECT id FROM workspace WHERE singleton = 1').first('id');
     if (!workspace) return json({ error: 'Cloud sync database is not initialized.' }, 503);
-    if (url.pathname === '/api/calendar') return calendarResponse(request, env.NOTES, workspace, json);
+    if (['/api/calendar', '/api/calendar/changes'].includes(url.pathname)) {
+      const desktop = claims.sub === '' && typeof claims.common_name === 'string'
+        && /^[a-f0-9]{32}\.access$/.test(claims.common_name);
+      if (url.pathname === '/api/calendar/changes') return calendarChanges(request, env.NOTES, workspace, json, desktop);
+      return calendarResponse(request, env.NOTES, workspace, json, desktop);
+    }
     const photo = url.pathname.match(/^\/api\/photos\/([a-f0-9]{32})$/);
     if (photo) return photoResponse(request, env.PHOTOS, workspace, photo[1]);
     if (request.method === 'GET' && url.pathname === '/api/notes') {

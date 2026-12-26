@@ -87,7 +87,7 @@ commit or deploy your `data/` directory.
 ## Stage the read-only Calendar preview
 
 1. Use a staging Worker and a separate D1 database, protected by staging Cloudflare
-   Access. Apply migrations `0001_notes.sql` and `0002_calendar.sql` to that database before
+   Access. Apply the migrations in `phone/migrations/` to that database before
    deploying the preview Worker. Keep the production Notes database and bucket separate.
 2. Use a temporary Atlas config with `data_dir` pointing to a copy or synthetic
    Calendar files, and `[phone_sync]` pointing to staging with its service credentials.
@@ -104,5 +104,31 @@ commit or deploy your `data/` directory.
    an offline launch. The phone keeps the last downloaded snapshot, covering 31 days
    before the publish date and 120 days after it.
 
-The preview uses desktop Atlas to calculate occurrences in that window. Calendar
-editing, automatic publication, and phone-to-PC Calendar writes are later milestones.
+The preview uses desktop Atlas to calculate occurrences in that window. The manual
+publish command creates a read-only snapshot.
+
+### Stage ongoing Calendar sync and phone edits
+
+Enable this separately from Notes sync in a staging desktop config with copied or
+synthetic Calendar files. Use the configured Access desktop service token for this
+connection. The Worker checks the signed service identity for snapshot publication,
+reading the desktop queue and acknowledging changes.
+
+```toml
+[phone_calendar]
+timezone = "America/New_York"
+
+[phone_calendar.connection]
+url = "https://atlas-staging.example.com"
+access_credentials_file = "path/to/staging-access.json"
+```
+
+Set the zone to match the desktop calendar, then run Atlas with that config.
+Desktop checks for changes every 20 seconds and refreshes the rolling snapshot when
+its contents change. In the phone app, edits to existing one-time events and
+completing or reopening a specific occurrence are saved locally before upload.
+The Pending changes panel shows edits waiting for desktop Atlas, including offline
+changes. A conflicting edit stays in the panel for export or explicit dismissal.
+Calendar on the phone cannot yet create, delete, or change the recurrence of events.
+Use one desktop sync instance per staging workspace and leave the manual snapshot
+publisher for workspaces using the read-only preview.
