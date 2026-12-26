@@ -95,7 +95,7 @@ test('Calendar snapshots are private, workspace-scoped and idempotent', async t 
   assert.deepEqual(first.calendar, body);
   assert.equal((await call(path, { token: desktop, body })).status, 204);
   assert.deepEqual(await (await call(path)).json(), first);
-  assert.equal((await call('/sign-in?return=calendar')).headers.get('Location'), '/calendar.html?view=calendar');
+  assert.equal((await call('/sign-in?return=calendar')).headers.get('Location'), '/calendar?view=calendar');
 });
 
 test('Calendar queues retries once and only desktop can acknowledge changes', async t => {

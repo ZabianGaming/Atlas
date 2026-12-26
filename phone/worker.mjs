@@ -93,7 +93,7 @@ export default {
     const claims = await accessClaims(request, access);
     if (!claims) return json({ error: 'Sign in to sync Atlas.' }, 401);
     if (signingIn) {
-      const location = url.searchParams.get('return') === 'calendar' ? '/calendar.html?view=calendar' : '/';
+      const location = url.searchParams.get('return') === 'calendar' ? '/calendar?view=calendar' : '/';
       return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store' } });
     }
     const workspace = await env.NOTES.prepare('SELECT id FROM workspace WHERE singleton = 1').first('id');
