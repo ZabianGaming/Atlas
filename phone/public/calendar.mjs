@@ -21,6 +21,7 @@ const changeKey = id => 'calendar-change-' + id;
 
 element(agendaView ? 'calendar-link' : 'today-link').setAttribute('aria-current', 'page');
 element('calendar-title').textContent = agendaView ? 'Calendar' : 'Today';
+if (!agendaView) element('calendar-sign-in').href = '/sign-in?return=today';
 
 function dayIn(timeZone) {
   const values = new Intl.DateTimeFormat('en', {

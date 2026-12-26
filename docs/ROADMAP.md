@@ -38,7 +38,8 @@ from the sidebar and allow browser notifications. Atlas checks while a window is
    desktop Atlas through Cloudflare. Photo sync uses private Cloudflare storage and a phone layout that
    keeps images in the text flow. Next, verify storage on an iPhone and expand the pilot to
    other file attachments and deletion. See [Phone Notes setup](PHONE-NOTES.md).
-3. **Mobile dashboard.** Calendar has Today, an agenda and offline event changes.
+3. **Mobile dashboard.** The phone app opens to Today, with Calendar and Notes in its
+   bottom navigation. Calendar includes an agenda and offline event changes.
    Opt-in desktop sync publishes the snapshot and applies queued creation, edits,
    deletion and individual check-offs. The phone can edit entire recurring series.
    Lists, Quick Add and Recurring are the next dashboard workflows.

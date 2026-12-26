@@ -84,6 +84,11 @@ async function save(db, id, draft) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/' || url.pathname === '/index.html') {
+      const today = new URL('/calendar', url);
+      today.search = url.search;
+      return env.ASSETS.fetch(new Request(today, request));
+    }
     const signingIn = request.method === 'GET' && url.pathname === '/sign-in';
     if (!signingIn && !url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     const access = accessSettings(env);
@@ -93,7 +98,8 @@ export default {
     const claims = await accessClaims(request, access);
     if (!claims) return json({ error: 'Sign in to sync Atlas.' }, 401);
     if (signingIn) {
-      const location = url.searchParams.get('return') === 'calendar' ? '/calendar?view=calendar' : '/';
+      const destination = url.searchParams.get('return');
+      const location = destination === 'calendar' ? '/calendar?view=calendar' : destination === 'today' ? '/' : '/notes';
       return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store' } });
     }
     const workspace = await env.NOTES.prepare('SELECT id FROM workspace WHERE singleton = 1').first('id');

@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Atlas Notes",
-  "short_name": "Atlas Notes",
+  "name": "Atlas",
+  "short_name": "Atlas",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

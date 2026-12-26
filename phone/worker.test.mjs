@@ -191,12 +191,22 @@ test('notes require authentication and a matching workspace for writes', async t
   assert.deepEqual((await page.json()).notes, []);
 });
 
+test('app launch serves Today without authentication and leaves Notes on its own route', async () => {
+  const env = { ASSETS: { fetch: request => new Response(new URL(request.url).pathname) } };
+  for (const path of ['/', '/index.html', '/notes']) {
+    const response = await worker.fetch(new Request('https://atlas.test' + path), env);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), path === '/notes' ? '/notes' : '/calendar');
+  }
+});
+
 test('sign-in sends an authenticated browser back to the app shell', async t => {
   const { call } = await fixture(t);
   assert.equal((await call('/sign-in', { token: null })).status, 401);
   const response = await call('/sign-in');
   assert.equal(response.status, 303);
-  assert.equal(response.headers.get('location'), '/');
+  assert.equal(response.headers.get('location'), '/notes');
+  assert.equal((await call('/sign-in?return=today')).headers.get('location'), '/');
   assert.equal(response.headers.get('cache-control'), 'no-store');
 });
 
