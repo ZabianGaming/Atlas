@@ -95,7 +95,7 @@ test('Calendar snapshots are private, workspace-scoped and idempotent', async t 
   assert.deepEqual(first.calendar, body);
   assert.equal((await call(path, { token: desktop, body })).status, 204);
   assert.deepEqual(await (await call(path)).json(), first);
-  assert.equal((await call('/sign-in?return=calendar')).headers.get('Location'), '/calendar?view=calendar');
+  assert.equal((await call('/sign-in?return=calendar')).headers.get('Location'), '/?view=calendar');
 });
 
 test('Calendar queues retries once and only desktop can acknowledge changes', async t => {
@@ -191,12 +191,11 @@ test('notes require authentication and a matching workspace for writes', async t
   assert.deepEqual((await page.json()).notes, []);
 });
 
-test('app launch serves Today without authentication and leaves Notes on its own route', async () => {
-  const env = { ASSETS: { fetch: request => new Response(new URL(request.url).pathname) } };
-  for (const path of ['/', '/index.html', '/notes']) {
-    const response = await worker.fetch(new Request('https://atlas.test' + path), env);
-    assert.equal(response.status, 200);
-    assert.equal(await response.text(), path === '/notes' ? '/notes' : '/calendar');
+test('previous Calendar links redirect to the root while preserving the selected view', async () => {
+  for (const path of ['/calendar', '/calendar.html', '/calendar/']) {
+    const response = await worker.fetch(new Request('https://atlas.test' + path + '?view=calendar'), {});
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('Location'), '/?view=calendar');
   }
 });
 

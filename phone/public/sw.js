@@ -1,5 +1,5 @@
-const CACHE = 'atlas-phone-shell-v13';
-const SHELL = ['/', '/notes', '/calendar', '/calendar.mjs', '/calendar-recurrence.mjs', '/notes.css', '/notes.mjs', '/note-photos.mjs', '/storage.mjs', '/manifest.webmanifest', '/atlas.png', '/icons.svg', '/Inter-Variable.woff2'];
+const CACHE = 'atlas-phone-shell-v14';
+const SHELL = ['/', '/notes', '/calendar.mjs', '/calendar-recurrence.mjs', '/notes.css', '/notes.mjs', '/note-photos.mjs', '/storage.mjs', '/manifest.webmanifest', '/atlas.png', '/icons.svg', '/Inter-Variable.woff2'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(path => new Request(path, { cache: 'reload' })))));
@@ -21,7 +21,7 @@ self.addEventListener('fetch', event => {
   if (event.request.mode === 'navigate') {
     if (path === '/index.html') path = '/';
     if (path === '/notes.html' || path === '/notes/') path = '/notes';
-    if (path === '/calendar.html' || path === '/calendar/') path = '/calendar';
+    if (['/calendar', '/calendar.html', '/calendar/'].includes(path)) path = '/';
   }
   if (!SHELL.includes(path)) return;
   event.respondWith(caches.open(CACHE).then(async cache => await cache.match(path) ?? fetch(event.request)));
