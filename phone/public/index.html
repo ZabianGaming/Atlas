@@ -49,7 +49,10 @@
         <div class="calendar-weekdays" aria-hidden="true">
           <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
         </div>
-        <div id="calendar-days" role="group" aria-label="Days of the month"></div>
+        <div id="calendar-month-viewport">
+          <div id="calendar-days" class="calendar-days" role="group" aria-label="Days of the month"></div>
+          <div id="calendar-month-preview" class="calendar-days" aria-hidden="true" inert hidden></div>
+        </div>
       </section>
       <div id="calendar-agenda"></div>
     </section>

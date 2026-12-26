@@ -308,40 +308,117 @@ function selectCalendarDay(day, focus = false) {
   if (focus) monthGrid.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
 }
 
-function moveMonth(offset) {
-  if (element(offset < 0 ? 'calendar-prev' : 'calendar-next').disabled) return;
+function adjacentMonthDay(offset) {
+  if (element(offset < 0 ? 'calendar-prev' : 'calendar-next').disabled) return null;
   const first = monthStart(selectedDay, offset);
   const last = addDays(monthStart(first, 1), -1);
   const sameDay = addDays(first, Number(selectedDay.slice(8)) - 1);
   const { from, through } = saved.calendar;
-  selectCalendarDay([from, [sameDay, last, through].sort()[0]].sort()[1]);
+  return [from, [sameDay, last, through].sort()[0]].sort()[1];
+}
+
+function moveMonth(offset) {
+  const day = adjacentMonthDay(offset);
+  if (day) selectCalendarDay(day);
 }
 
 function bindMonthSwipes() {
-  let start;
+  const viewport = element('calendar-month-viewport');
+  const preview = element('calendar-month-preview');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const translate = pixels => 'translateY(' + pixels + 'px)';
+  let gesture;
+  let settling = false;
   let suppressTap = false;
-  monthGrid.addEventListener('pointerdown', event => {
+
+  function draw(travel) {
+    const offset = travel < 0 ? 1 : -1;
+    if (gesture.offset !== offset) {
+      gesture.offset = offset;
+      gesture.destination = adjacentMonthDay(offset);
+      if (!reducedMotion.matches && gesture.destination) {
+        const calendar = saved.calendar;
+        preview.replaceChildren(monthCells(calendar, dayIn(calendar.timezone), gesture.destination));
+      }
+      preview.hidden = !gesture.destination || reducedMotion.matches;
+      gesture.slide = offset < 0 && !preview.hidden ? preview.offsetHeight : gesture.height;
+    }
+    if (reducedMotion.matches) return;
+    const distance = gesture.destination ? travel : travel * .2;
+    gesture.position = Math.max(-gesture.slide, Math.min(gesture.slide, distance));
+    monthGrid.style.transform = translate(gesture.position);
+    preview.style.transform = translate(gesture.position + offset * gesture.slide);
+  }
+
+  async function finish(commit) {
+    const { destination, slide, offset, position } = gesture;
+    gesture = undefined;
+    settling = true;
+    const move = commit && destination;
+    const animations = [];
+    if (!reducedMotion.matches && position !== 0) {
+      const end = move ? -offset * slide : 0;
+      const timing = { duration: 200, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' };
+      animations.push(monthGrid.animate([{ transform: translate(position) }, { transform: translate(end) }], timing));
+      if (!preview.hidden) {
+        animations.push(preview.animate([
+          { transform: translate(position + offset * slide) },
+          { transform: translate(end + offset * slide) },
+        ], timing));
+      }
+      await Promise.allSettled(animations.map(animation => animation.finished));
+    }
+    monthGrid.style.removeProperty('transform');
+    preview.style.removeProperty('transform');
+    preview.hidden = true;
+    preview.replaceChildren();
+    for (const animation of animations) animation.cancel();
+    if (move) selectCalendarDay(destination);
+    settling = false;
+  }
+
+  viewport.addEventListener('pointerdown', event => {
+    if (settling) return;
     suppressTap = false;
-    start = event.pointerType === 'touch' && event.isPrimary
-      ? { x: event.clientX, y: event.clientY, id: event.pointerId } : undefined;
+    if (event.pointerType !== 'touch' || !event.isPrimary) return;
+    gesture = {
+      x: event.clientX, y: event.clientY, id: event.pointerId,
+      height: monthGrid.offsetHeight, position: 0, dragging: false,
+    };
   });
-  monthGrid.addEventListener('pointercancel', () => { start = undefined; });
-  monthGrid.addEventListener('pointerup', event => {
-    if (start?.id !== event.pointerId) return;
-    const vertical = event.clientY - start.y;
-    const horizontal = event.clientX - start.x;
-    start = undefined;
-    if (Math.abs(vertical) < 45 || Math.abs(vertical) < Math.abs(horizontal) * 1.5) return;
-    suppressTap = true;
-    moveMonth(vertical > 0 ? 1 : -1);
+  viewport.addEventListener('pointermove', event => {
+    if (gesture?.id !== event.pointerId) return;
+    const vertical = event.clientY - gesture.y;
+    const horizontal = event.clientX - gesture.x;
+    if (!gesture.dragging) {
+      if (Math.abs(vertical) < 8 || Math.abs(vertical) < Math.abs(horizontal) * 1.5) return;
+      gesture.dragging = true;
+      suppressTap = true;
+      viewport.setPointerCapture(event.pointerId);
+    }
+    draw(vertical);
   });
-  monthGrid.addEventListener('click', event => {
-    if (suppressTap && event.detail !== 0) event.stopPropagation();
+  viewport.addEventListener('pointercancel', event => {
+    if (gesture?.id === event.pointerId) void finish(false);
+  });
+  viewport.addEventListener('pointerup', event => {
+    if (gesture?.id !== event.pointerId) return;
+    const vertical = event.clientY - gesture.y;
+    const horizontal = event.clientX - gesture.x;
+    const commit = Math.abs(vertical) >= 45 && Math.abs(vertical) >= Math.abs(horizontal) * 1.5;
+    if (commit) {
+      suppressTap = true;
+      draw(vertical);
+    }
+    void finish(commit);
+  });
+  viewport.addEventListener('click', event => {
+    if ((suppressTap || settling) && event.detail !== 0) event.stopPropagation();
   }, { capture: true });
 }
 
-function renderMonth(calendar, today) {
-  const first = monthStart(selectedDay);
+function monthCells(calendar, today, selection) {
+  const first = monthStart(selection);
   const next = monthStart(first, 1);
   const last = addDays(next, -1);
   const firstWeekday = new Date(first).getUTCDay();
@@ -354,10 +431,6 @@ function renderMonth(calendar, today) {
     }
   }
 
-  element('calendar-month-title').textContent = monthLabel.format(new Date(first));
-  element('calendar-prev').disabled = first <= calendar.from;
-  element('calendar-next').disabled = next > calendar.through;
-  element('calendar-today').disabled = today === selectedDay || today < calendar.from || today > calendar.through;
   const cells = document.createDocumentFragment();
   for (let index = 0; index < cellCount; index++) {
     const number = index - firstWeekday + 1;
@@ -375,8 +448,8 @@ function renderMonth(calendar, today) {
     button.type = 'button';
     button.className = 'calendar-day';
     button.disabled = day < calendar.from || day > calendar.through;
-    button.tabIndex = day === selectedDay ? 0 : -1;
-    button.setAttribute('aria-pressed', String(day === selectedDay));
+    button.tabIndex = day === selection ? 0 : -1;
+    button.setAttribute('aria-pressed', String(day === selection));
     button.setAttribute('aria-controls', 'calendar-agenda');
     const description = dateLabel.format(new Date(day));
     const events = count ? ', ' + count + (count === 1 ? ' event' : ' events') : '';
@@ -398,8 +471,18 @@ function renderMonth(calendar, today) {
     });
     cells.append(button);
   }
+  return cells;
+}
+
+function renderMonth(calendar, today) {
+  const first = monthStart(selectedDay);
+  const next = monthStart(first, 1);
+  element('calendar-month-title').textContent = monthLabel.format(new Date(first));
+  element('calendar-prev').disabled = first <= calendar.from;
+  element('calendar-next').disabled = next > calendar.through;
+  element('calendar-today').disabled = today === selectedDay || today < calendar.from || today > calendar.through;
   const hadFocus = monthGrid.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
-  monthGrid.replaceChildren(cells);
+  monthGrid.replaceChildren(monthCells(calendar, today, selectedDay));
   if (hadFocus) monthGrid.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
 }
 
