@@ -1,5 +1,5 @@
-const CACHE = 'atlas-phone-shell-v14';
-const SHELL = ['/', '/notes', '/calendar.mjs', '/calendar-recurrence.mjs', '/notes.css', '/notes.mjs', '/note-photos.mjs', '/storage.mjs', '/manifest.webmanifest', '/atlas.png', '/icons.svg', '/Inter-Variable.woff2'];
+const CACHE = 'atlas-phone-shell-v15';
+const SHELL = ['/', '/notes', '/calendar.mjs', '/calendar-recurrence.mjs', '/pinned-dock.mjs', '/notes.css', '/notes.mjs', '/note-photos.mjs', '/storage.mjs', '/manifest.webmanifest', '/atlas.png', '/icons.svg', '/Inter-Variable.woff2'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL.map(path => new Request(path, { cache: 'reload' })))));

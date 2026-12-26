@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="/atlas.png">
   <link rel="icon" href="/atlas.png">
   <link rel="stylesheet" href="/notes.css">
+  <script type="module" src="/pinned-dock.mjs"></script>
   <script type="module" src="/calendar.mjs"></script>
 </head>
 <body>
@@ -32,10 +33,24 @@
         </div>
         <ul id="calendar-pending" class="calendar-list"></ul>
       </section>
-      <label class="calendar-date" id="calendar-date-field" hidden>
-        Jump to date
-        <input type="date" id="calendar-date">
-      </label>
+      <section id="calendar-month" aria-labelledby="calendar-month-title" hidden>
+        <div class="calendar-month-header">
+          <h2 id="calendar-month-title"></h2>
+          <div class="calendar-actions">
+            <button type="button" id="calendar-today" class="plain">Today</button>
+            <button type="button" id="calendar-prev" class="plain icon-button" aria-label="Previous month">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-left"></use></svg>
+            </button>
+            <button type="button" id="calendar-next" class="plain icon-button" aria-label="Next month">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
+            </button>
+          </div>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+        </div>
+        <div id="calendar-days" role="group" aria-label="Days of the month"></div>
+      </section>
       <div id="calendar-agenda"></div>
     </section>
     <footer class="dock">

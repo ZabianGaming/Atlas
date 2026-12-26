@@ -4,7 +4,8 @@ import { loadRecurrence, readRecurrence, startRecurrenceForm } from './calendar-
 const element = id => document.getElementById(id);
 const agendaView = new URLSearchParams(location.search).get('view') === 'calendar';
 const status = element('calendar-status');
-const picker = element('calendar-date');
+const monthGrid = element('calendar-days');
+const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const calendarKey = 'calendar-preview';
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeZone: 'UTC' });
 const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: 'UTC' });
@@ -13,6 +14,7 @@ let saved;
 let refreshing = false;
 let outbox = [];
 let activeEvent;
+let selectedDay;
 let saving = false;
 const details = element('event-details');
 const editDialog = element('calendar-edit-dialog');
@@ -134,7 +136,7 @@ async function enqueue(change) {
 function openEventEditor(creating = false) {
   if (creating) activeEvent = null;
   const event = activeEvent?.event;
-  const day = event?.start_date ?? activeEvent?.day ?? (agendaView ? picker.value : dayIn(saved.calendar.timezone));
+  const day = event?.start_date ?? activeEvent?.day ?? (agendaView ? selectedDay : dayIn(saved.calendar.timezone));
   element('calendar-edit-title').textContent = creating ? 'New event' : event.repeat ? 'Edit series' : 'Edit event';
   element('edit-event-title').value = event?.title ?? '';
   element('edit-event-date').value = day;
@@ -247,7 +249,7 @@ function exportChanges() {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-function group(container, title, rows, emptyMessage, showDates = false) {
+function group(container, title, rows, emptyMessage, { showDates = false, selectedDayView = false } = {}) {
   const heading = document.createElement('h2');
   heading.textContent = title;
   container.append(heading);
@@ -269,10 +271,22 @@ function group(container, title, rows, emptyMessage, showDates = false) {
     const meta = document.createElement('span');
     meta.className = 'calendar-event-meta';
     meta.textContent = [
-      showDates ? dateLabel.format(new Date(day)) : null, timeLabel(event), event.location,
-      event.completed.includes(day) ? 'Completed' : null,
+      showDates ? dateLabel.format(new Date(day)) : null, selectedDayView ? null : timeLabel(event),
+      event.location, event.completed.includes(day) ? 'Completed' : null,
     ].filter(Boolean).join(' · ');
-    button.append(name, meta);
+    if (selectedDayView) {
+      button.classList.add('calendar-day-event');
+      const main = document.createElement('span');
+      main.className = 'calendar-event-main';
+      main.append(name);
+      if (meta.textContent) main.append(meta);
+      const time = document.createElement('span');
+      time.className = 'calendar-event-time';
+      time.textContent = timeLabel(event);
+      button.append(main, time);
+    } else {
+      button.append(name, meta);
+    }
     button.addEventListener('click', () => showDetails(event, day));
     item.append(button);
     list.append(item);
@@ -280,20 +294,104 @@ function group(container, title, rows, emptyMessage, showDates = false) {
   container.append(list);
 }
 
+function monthStart(day, offset = 0) {
+  const start = new Date(day.slice(0, 7) + '-01T00:00:00Z');
+  start.setUTCMonth(start.getUTCMonth() + offset);
+  return start.toISOString().slice(0, 10);
+}
+
+function selectCalendarDay(day, focus = false) {
+  const { from, through } = saved.calendar;
+  if (day < from || day > through) return;
+  selectedDay = day;
+  render();
+  if (focus) monthGrid.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+}
+
+function moveMonth(offset) {
+  const first = monthStart(selectedDay, offset);
+  const last = addDays(monthStart(first, 1), -1);
+  const sameDay = addDays(first, Number(selectedDay.slice(8)) - 1);
+  const { from, through } = saved.calendar;
+  selectCalendarDay([from, [sameDay, last, through].sort()[0]].sort()[1]);
+}
+
+function renderMonth(calendar, today) {
+  const first = monthStart(selectedDay);
+  const next = monthStart(first, 1);
+  const last = addDays(next, -1);
+  const firstWeekday = new Date(first).getUTCDay();
+  const daysInMonth = Number(last.slice(8));
+  const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+  const counts = new Map();
+  for (const event of calendar.series) {
+    for (const day of event.dates) {
+      if (day >= first && day <= last) counts.set(day, (counts.get(day) ?? 0) + 1);
+    }
+  }
+
+  element('calendar-month-title').textContent = monthLabel.format(new Date(first));
+  element('calendar-prev').disabled = first <= calendar.from;
+  element('calendar-next').disabled = next > calendar.through;
+  element('calendar-today').disabled = today === selectedDay || today < calendar.from || today > calendar.through;
+  const cells = document.createDocumentFragment();
+  for (let index = 0; index < cellCount; index++) {
+    const number = index - firstWeekday + 1;
+    if (number < 1 || number > daysInMonth) {
+      const spacer = document.createElement('span');
+      spacer.setAttribute('aria-hidden', 'true');
+      cells.append(spacer);
+      continue;
+    }
+    const day = addDays(first, number - 1);
+    const count = counts.get(day) ?? 0;
+    const button = document.createElement('button');
+    const label = document.createElement('span');
+    const marker = document.createElement('span');
+    button.type = 'button';
+    button.className = 'calendar-day';
+    button.disabled = day < calendar.from || day > calendar.through;
+    button.tabIndex = day === selectedDay ? 0 : -1;
+    button.setAttribute('aria-pressed', String(day === selectedDay));
+    button.setAttribute('aria-controls', 'calendar-agenda');
+    const description = dateLabel.format(new Date(day));
+    const events = count ? ', ' + count + (count === 1 ? ' event' : ' events') : '';
+    button.setAttribute('aria-label', description + events);
+    if (day === today) button.setAttribute('aria-current', 'date');
+    label.className = 'calendar-day-number';
+    label.textContent = number;
+    marker.className = 'calendar-day-marker';
+    marker.setAttribute('aria-hidden', 'true');
+    marker.toggleAttribute('data-events', count > 0);
+    marker.toggleAttribute('data-multiple', count > 1);
+    button.append(label, marker);
+    button.addEventListener('click', event => selectCalendarDay(day, event.detail === 0));
+    button.addEventListener('keydown', event => {
+      const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+      if (offset === undefined) return;
+      event.preventDefault();
+      selectCalendarDay(addDays(day, offset), true);
+    });
+    cells.append(button);
+  }
+  const hadFocus = monthGrid.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
+  monthGrid.replaceChildren(cells);
+  if (hadFocus) monthGrid.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+}
+
 function render() {
   const container = element('calendar-agenda');
   const calendar = saved?.calendar;
   container.replaceChildren();
   element('calendar-new').hidden = !calendar?.full_editor;
-  element('calendar-date-field').hidden = !calendar || !agendaView;
+  element('calendar-month').hidden = !calendar || !agendaView;
   if (!calendar) return;
   const today = dayIn(calendar.timezone);
-  picker.min = calendar.from;
-  picker.max = calendar.through;
-  if (!picker.value || picker.value < picker.min || picker.value > picker.max) {
-    picker.value = [calendar.from, today, calendar.through].sort()[1];
+  if (!selectedDay || selectedDay < calendar.from || selectedDay > calendar.through) {
+    selectedDay = [calendar.from, today, calendar.through].sort()[1];
   }
-  const day = agendaView ? picker.value : today;
+  if (agendaView) renderMonth(calendar, today);
+  const day = agendaView ? selectedDay : today;
   if (day < calendar.from || day > calendar.through) {
     const notice = document.createElement('p');
     notice.textContent = 'This date is outside the downloaded calendar.';
@@ -310,19 +408,12 @@ function render() {
       return next ? [{ event, day: next }] : [];
     });
     group(container, dateLabel.format(new Date(today)), current.sort(sortRows), 'No events today.');
-    group(container, 'Due soon', due.sort(sortRows), 'No upcoming reminders in the downloaded calendar.', true);
+    group(container, 'Due soon', due.sort(sortRows), 'No upcoming reminders in the downloaded calendar.', { showDates: true });
     return;
   }
-  const through = [addDays(day, 6), calendar.through].sort()[0];
-  const rows = calendar.series.flatMap(event => event.dates
-    .filter(date => date >= day && date <= through).map(day => ({ event, day }))).sort(sortRows);
-  if (!rows.length) {
-    group(container, dateLabel.format(new Date(day)), [], 'No events in this date range.');
-    return;
-  }
-  for (const date of new Set(rows.map(row => row.day))) {
-    group(container, dateLabel.format(new Date(date)), rows.filter(row => row.day === date), '');
-  }
+  const rows = calendar.series.filter(event => event.dates.includes(day))
+    .map(event => ({ event, day })).sort(sortRows);
+  group(container, dateLabel.format(new Date(day)), rows, 'No events on this day.', { selectedDayView: true });
 }
 
 function showStatus(message) {
@@ -399,7 +490,9 @@ async function start() {
   element('calendar-edit-form').addEventListener('submit', saveEvent);
   element('calendar-edit-cancel').addEventListener('click', () => editDialog.close());
   element('calendar-export').addEventListener('click', exportChanges);
-  picker.addEventListener('change', render);
+  element('calendar-prev').addEventListener('click', () => moveMonth(-1));
+  element('calendar-next').addEventListener('click', () => moveMonth(1));
+  element('calendar-today').addEventListener('click', () => selectCalendarDay(dayIn(saved.calendar.timezone)));
   element('calendar-refresh').addEventListener('click', refresh);
   window.addEventListener('online', refresh);
   window.addEventListener('offline', () => showStatus('Offline'));

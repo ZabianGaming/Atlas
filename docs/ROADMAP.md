@@ -39,7 +39,8 @@ from the sidebar and allow browser notifications. Atlas checks while a window is
    keeps images in the text flow. Next, verify storage on an iPhone and expand the pilot to
    other file attachments and deletion. See [Phone Notes setup](PHONE-NOTES.md).
 3. **Mobile dashboard.** The phone app opens to Today, with Calendar and Notes in its
-   bottom navigation. Calendar includes an agenda and offline event changes.
+   fixed bottom navigation. Calendar shows a month grid and the selected day's events
+   with offline editing.
    Opt-in desktop sync publishes the snapshot and applies queued creation, edits,
    deletion and individual check-offs. The phone can edit entire recurring series.
    Lists, Quick Add and Recurring are the next dashboard workflows.
