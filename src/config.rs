@@ -26,6 +26,8 @@ pub struct PhoneSyncConfig {
 #[serde(deny_unknown_fields)]
 pub struct PhoneCalendarConfig {
     pub timezone: String,
+    #[serde(default)]
+    pub include_dashboard: bool,
     pub connection: PhoneSyncConfig,
 }
 
@@ -81,6 +83,7 @@ impl Config {
             phone_sync: raw.phone_sync.map(|config| config.resolve_files(&base)),
             phone_calendar: raw.phone_calendar.map(|config| PhoneCalendarConfig {
                 timezone: config.timezone,
+                include_dashboard: config.include_dashboard,
                 connection: config.connection.resolve_files(&base),
             }),
         })

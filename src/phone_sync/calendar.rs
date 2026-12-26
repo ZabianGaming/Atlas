@@ -328,10 +328,18 @@ pub fn start_calendar(state: AppState, config: PhoneCalendarConfig) -> Result<()
         let mut tick = tokio::time::interval(Duration::from_secs(20));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut last = None;
+        let mut dashboard = None;
         loop {
             tick.tick().await;
             if let Err(error) = sync_calendar(&cloud, &state, &config.timezone, &mut last).await {
                 tracing::warn!("phone Calendar sync paused: {error}");
+            }
+            if config.include_dashboard {
+                if let Some((workspace, _)) = &last {
+                    if let Err(error) = super::dashboard::publish(&cloud, &state, workspace, &mut dashboard).await {
+                        tracing::warn!("phone Dashboard sync paused: {error}");
+                    }
+                }
             }
         }
     });

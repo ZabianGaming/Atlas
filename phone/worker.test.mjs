@@ -26,6 +26,7 @@ async function fixture(t) {
   sqlite.exec(readFileSync(new URL('./migrations/0001_notes.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('./migrations/0002_calendar.sql', import.meta.url), 'utf8'));
   sqlite.exec(readFileSync(new URL('./migrations/0003_calendar_changes.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('./migrations/0004_dashboard.sql', import.meta.url), 'utf8'));
   const workspace = sqlite.prepare('SELECT id FROM workspace').get().id;
   const photos = new Map();
   const env = {
@@ -76,6 +77,29 @@ async function fixture(t) {
   ), env);
   return { call, desktop: await assertion({ desktop: true }) };
 }
+
+test('Dashboard snapshots are private and only desktop can publish them', async t => {
+  const { call, desktop } = await fixture(t);
+  const path = '/api/dashboard';
+  const body = {
+    lists: [{ title: 'Home', items: [{ text: 'Replace filter', done: false }] }],
+    recurring: [{ title: 'Pay rent' }],
+    quick_notes: [{ text: 'Call the contractor' }],
+  };
+  assert.equal((await call(path, { token: null })).status, 401);
+  assert.equal((await call(path, { body })).status, 403);
+  assert.equal((await call(path, { token: desktop, body, space: 'other' })).status, 409);
+  assert.equal((await call(path, { token: desktop, body: { ...body, lists: [{ title: 'Invalid' }] } })).status, 422);
+  assert.equal((await (await call(path)).json()).dashboard, null);
+  assert.equal((await call(path, { token: desktop, body })).status, 204);
+  const response = await call(path);
+  assert.match(response.headers.get('Cache-Control'), /no-store/);
+  const first = await response.json();
+  assert.deepEqual(first.dashboard, body);
+  assert.equal((await call(path, { token: desktop, body })).status, 204);
+  assert.deepEqual(await (await call(path)).json(), first);
+  assert.equal((await call('/sign-in?return=lists')).headers.get('Location'), '/?view=lists');
+});
 
 test('Calendar snapshots are private, workspace-scoped and idempotent', async t => {
   const { call, desktop } = await fixture(t);

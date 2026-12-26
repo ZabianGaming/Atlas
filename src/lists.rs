@@ -15,11 +15,11 @@
 //! ```
 
 use chrono::NaiveDate;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::frontmatter;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ListItem {
     /// Position among all checklist lines in the file (0-based).
     pub index: usize,
@@ -31,7 +31,7 @@ pub struct ListItem {
     pub archived: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct List {
     pub id: String,
     pub title: String,

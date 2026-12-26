@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/notes.css">
   <script type="module" src="/pinned-dock.mjs"></script>
   <script type="module" src="/calendar.mjs"></script>
+  <script type="module" src="/dashboard.mjs"></script>
 </head>
 <body>
   <main class="workspace calendar-workspace">
@@ -56,10 +57,17 @@
       </section>
       <div id="calendar-agenda"></div>
     </section>
+    <section id="phone-dashboard" class="calendar-content" aria-labelledby="dashboard-title" hidden>
+      <h1 id="dashboard-title"></h1>
+      <p id="dashboard-status" role="status"></p>
+      <div id="dashboard-content"></div>
+    </section>
     <footer class="dock">
       <nav class="phone-nav" aria-label="Atlas">
         <a href="/" id="today-link">Today</a>
         <a href="/?view=calendar" id="calendar-link">Calendar</a>
+        <a href="/?view=lists" id="lists-link">Lists</a>
+        <a href="/?view=recurring" id="recurring-link">Recurring</a>
         <a href="/notes">Notes</a>
       </nav>
     </footer>

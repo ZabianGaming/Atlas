@@ -2,7 +2,9 @@ import { openNotes, read, removeSetting, storeSetting } from './storage.mjs';
 import { loadRecurrence, readRecurrence, startRecurrenceForm } from './calendar-recurrence.mjs';
 
 const element = id => document.getElementById(id);
-const agendaView = new URLSearchParams(location.search).get('view') === 'calendar';
+const view = new URLSearchParams(location.search).get('view');
+const agendaView = view === 'calendar';
+const dashboardView = ['lists', 'recurring'].includes(view);
 const status = element('calendar-status');
 const monthGrid = element('calendar-days');
 const monthLabel = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -21,7 +23,8 @@ const editDialog = element('calendar-edit-dialog');
 const deleteDialog = element('calendar-delete-dialog');
 const changeKey = id => 'calendar-change-' + id;
 
-element(agendaView ? 'calendar-link' : 'today-link').setAttribute('aria-current', 'page');
+if (dashboardView) document.querySelector('.calendar-content').hidden = true;
+else element(agendaView ? 'calendar-link' : 'today-link').setAttribute('aria-current', 'page');
 element('calendar-title').textContent = agendaView ? 'Calendar' : 'Today';
 if (!agendaView) element('calendar-sign-in').href = '/sign-in?return=today';
 
@@ -611,4 +614,4 @@ async function start() {
   await refresh();
 }
 
-start().catch(() => showStatus('Could not open the saved Calendar on this device.'));
+if (!dashboardView) start().catch(() => showStatus('Could not open the saved Calendar on this device.'));

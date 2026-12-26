@@ -1,6 +1,7 @@
 //! The local Atlas server syncs notes and their photos with Cloudflare.
 
 mod calendar;
+mod dashboard;
 pub use calendar::{preview_calendar, publish_calendar, start_calendar};
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -57,7 +57,7 @@ function validSnapshot(data) {
   return true;
 }
 
-async function readBody(request, limit) {
+export async function readBody(request, limit) {
   const reader = request.body?.getReader();
   if (!reader) return null;
   const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -80,7 +80,7 @@ async function readBody(request, limit) {
   }
 }
 
-function rejectWrite(request, workspace, json) {
+export function rejectWrite(request, workspace, json) {
   const origin = request.headers.get('Origin');
   if ((origin && origin !== new URL(request.url).origin) || request.headers.get('Sec-Fetch-Site') === 'cross-site') {
     return json({ error: 'Cross-site writes are refused.' }, 403);

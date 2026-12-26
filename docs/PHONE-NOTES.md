@@ -134,3 +134,17 @@ Phone changes are saved locally before upload. The Pending changes panel shows
 changes waiting for desktop Atlas and conflicts that can be exported or dismissed.
 Use one desktop sync instance per workspace. Use the manual snapshot publisher only
 for workspaces using the read-only preview.
+
+### Publish the desktop dashboard
+
+Set `include_dashboard = true` under `[phone_calendar]`, before the
+`[phone_calendar.connection]` table. Use the same desktop service credential
+as Calendar. Atlas publishes Lists, Recurring items, and dashboard Quick Notes
+while the PC is running. On the phone, open **Lists** or **Recurring** from the
+bottom navigation. **Today** shows unfinished list items, recurring reminders,
+and Quick Notes. The phone can read the last downloaded copy offline. Change
+these items from desktop Atlas.
+
+This is a live dashboard snapshot. Local Git history, completion logs, Notes
+Trash, and unrelated files are outside the snapshot. Notes and Calendar keep
+their own sync connections.

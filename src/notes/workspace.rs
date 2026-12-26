@@ -309,7 +309,7 @@ pub fn set_page_parent(root: &Path, path: &str, id: &str, new_parent: Option<&st
     Ok(())
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct QuickNote {
     pub line: usize,
     pub text: String,

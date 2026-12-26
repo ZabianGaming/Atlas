@@ -227,6 +227,7 @@ button.primary:enabled:is(:hover, :active) { background: #b3a7ff; }
   gap: .25rem;
 }
 .phone-nav a {
+  min-width: 0;
   display: grid;
   place-items: center;
   min-height: 2.75rem;
@@ -236,6 +237,16 @@ button.primary:enabled:is(:hover, :active) { background: #b3a7ff; }
   text-decoration: none;
   border-radius: .65rem;
 }
+@media (max-width: 25rem) { .phone-nav a { font-size: .75rem; } }
+.dashboard-group { margin-block: .8rem; border-bottom: 1px solid var(--line); }
+.dashboard-group summary { min-height: 2.75rem; padding: .5rem 0; cursor: pointer; font-weight: 650; }
+.dashboard-group ul, .dashboard-items { list-style: none; padding-inline-start: 0; }
+.dashboard-group li, .dashboard-items li { padding-block: .55rem; overflow-wrap: anywhere; }
+.dashboard-items li + li { border-top: 1px solid var(--line); }
+.dashboard-meta, #dashboard-status { color: var(--muted); font-size: .85rem; }
+.dashboard-body { white-space: pre-wrap; }
+.dashboard-incomplete::before { content: '○'; margin-inline-end: .5rem; color: var(--accent); }
+.dashboard-complete::before { content: '✓'; margin-inline-end: .5rem; color: var(--muted); }
 .phone-nav a[aria-current="page"] { color: var(--accent); background: var(--control); font-weight: 650; }
 .calendar-content { flex: 1; padding: max(1rem, env(safe-area-inset-top)) var(--end) 1rem var(--start); }
 .calendar-header, .calendar-month-header { display: flex; align-items: center; justify-content: space-between; gap: .3rem; }

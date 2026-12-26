@@ -43,7 +43,8 @@ from the sidebar and allow browser notifications. Atlas checks while a window is
    with offline editing.
    Opt-in desktop sync publishes the snapshot and applies queued creation, edits,
    deletion and individual check-offs. The phone can edit entire recurring series.
-   Lists, Quick Add and Recurring are the next dashboard workflows.
+   Lists, Recurring and dashboard Quick Notes are published from desktop and can be read offline.
+   Editing these on the phone and Quick Add are future workflows.
    See the [mobile dashboard plan](superpowers/plans/2026-12-25-atlas-mobile-dashboard.md).
 4. **Notes import and document previews.** Test importing a OneNote notebook and previewing attached documents.
 
