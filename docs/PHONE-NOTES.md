@@ -36,8 +36,8 @@ seconds while running with sync enabled.
    app while still offline. Reconnect and open Atlas to upload queued edits. If the session has
    expired, sign in again when online. Queued edits stay on the phone during sign-in.
 
-When two devices edit the same revision, the Cloudflare service keeps the server version and
-saves the competing edit as a separate **(sync conflict)** note. Both devices download the two
+When the phone and desktop both change a note between syncs, the text typed on the phone stays in
+the note. The other version is saved as a separate **(sync conflict)** note. Both devices download the two
 versions. **Export unsynced notes** saves pending changes as JSON. Use it if an offline edit
 needs a second copy before the next sync.
 

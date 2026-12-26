@@ -32,34 +32,52 @@ function write(db, store, action) {
 export const storeSetting = (db, key, value) => write(db, 'settings', store => store.put(value, key));
 export const removeSetting = (db, key) => write(db, 'settings', store => store.delete(key));
 
+// `since` is the first revision in a run of saves made only by this phone. An editor opened
+// anywhere in that run already contains the latest text, so its edits extend the newest revision.
+export function editedRevision(note, base) {
+  if (note.draft) return note.revision;
+  const own = note.since !== undefined && (base ?? 0) >= note.since && (base ?? 0) <= note.revision;
+  return own ? note.revision : base;
+}
+
+const sameText = (left, right) => left.title === right.title && left.body === right.body && left.folder === right.folder;
+
+// Decide what to keep when a cloud note arrives. Returns nothing when the saved note stays as it is.
+export function receivedNote(current, incoming, submitted) {
+  if (!current) return incoming;
+  if (submitted && sameText(submitted, incoming)) {
+    if (current.revision !== submitted.revision) return;
+    const since = current.since ?? submitted.revision ?? 0;
+    if (current.draft === submitted.draft) return { ...incoming, since };
+    // More text was typed while the request was in flight. It still needs to be sent.
+    return { ...current, revision: incoming.revision, since };
+  }
+  // Text waiting on this phone is never replaced. The next sync sends it.
+  if (current.draft || current.revision >= incoming.revision) return;
+  return incoming;
+}
+
 export function editNote(db, id, patch, base = null) {
   return write(db, 'notes', store => {
     const request = store.get(id);
     request.onsuccess = () => {
       const note = request.result ?? { id, title: '', body: '', folder: '', revision: null };
-      store.put({ ...note, ...patch, revision: note.draft ? note.revision : base, draft: crypto.randomUUID() });
+      store.put({ ...note, ...patch, revision: editedRevision(note, base), draft: crypto.randomUUID() });
     };
   });
 }
 
-function accept(store, incoming, submitted, forked) {
+function accept(store, incoming, submitted) {
   const request = store.get(incoming.id);
   request.onsuccess = () => {
-    const current = request.result;
-    if (!current || (current.revision ?? 0) <= incoming.revision) {
-      if (!current?.draft || current.draft === submitted?.draft) {
-        store.put(incoming);
-      } else if (submitted && !forked && current.revision === submitted.revision) {
-        // Another edit was saved while the request was flying. It still needs to be sent.
-        store.put({ ...current, revision: incoming.revision });
-      }
-    }
+    const note = receivedNote(request.result, incoming, submitted);
+    if (note) store.put(note);
   };
 }
 
 export function saveResponse(db, { note, conflict }, submitted) {
   return write(db, 'notes', store => {
-    accept(store, note, submitted, Boolean(conflict));
+    accept(store, note, submitted);
     if (conflict) accept(store, conflict);
   });
 }

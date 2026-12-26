@@ -18,6 +18,7 @@ let workspace;
 let syncing = false;
 let pendingWrite = Promise.resolve();
 let saveFailed = false;
+const sent = new Map();
 let timer;
 let editorFolder = '';
 let photoEditor;
@@ -351,7 +352,9 @@ async function syncNotes() {
       rejectedDraft = true;
       continue;
     }
-    const result = await api(`/api/notes/${note.id}`, { title, body, folder, base });
+    const mutation = { title, body, folder, base, sent: sent.get(note.id) };
+    sent.set(note.id, { title, body, folder });
+    const result = await api(`/api/notes/${note.id}`, mutation);
     await saveResponse(db, result, note);
     hadConflict ||= Boolean(result.conflict);
   }
@@ -365,13 +368,15 @@ async function syncNotes() {
   } while (after);
 
   await pendingWrite;
+  const version = editorVersion;
   const records = await read(db, 'notes');
   const editing = records.find(note => note.id === selected);
   // Keep the current editor intact. Applying a remote change underneath the cursor
   // would let the next keystroke overwrite it without showing the user both versions.
-  if (editing && !editing.draft && !saveFailed) {
-    if (editing.title !== title.value || editing.body !== body.value) await showNote(editing.id);
-    else editorRevision = editing.revision;
+  // Skip this while the cursor is in the note, or if anything was typed since the read above.
+  if (editing && !editing.draft && !saveFailed && version === editorVersion) {
+    if (editing.title === title.value && editing.body === body.value) editorRevision = editing.revision;
+    else if (!element('editor').contains(document.activeElement)) await showNote(editing.id);
   }
   void photoEditor?.refresh(workspace);
   await showLibrary();
@@ -382,7 +387,7 @@ async function syncNotes() {
     status('Saved here · Waiting to sync');
     schedule();
   } else {
-    status(hadConflict ? 'Synced · Both versions were kept as separate notes' : 'Synced');
+    status(hadConflict ? 'Synced · The other version was kept as a separate note' : 'Synced');
   }
 }
 

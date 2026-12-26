@@ -5,6 +5,7 @@ import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import worker from './worker.mjs';
 import { splitPhotos } from './public/note-photos.mjs';
+import { editedRevision, receivedNote } from './public/storage.mjs';
 
 const issuer = 'https://atlas-test.cloudflareaccess.com';
 const audience = 'a'.repeat(64);
@@ -234,7 +235,7 @@ test('sign-in sends an authenticated browser back to the app shell', async t => 
 });
 
 test('concurrent changes preserve both versions and retries keep one conflict copy', async t => {
-  const { call } = await fixture(t);
+  const { call, desktop } = await fixture(t);
   const path = '/api/notes/0123456789abcdef';
   const note = { title: 'Trip', body: 'Original', folder: 'Travel', base: null };
   const first = await (await call(path, { body: note })).json();
@@ -243,10 +244,51 @@ test('concurrent changes preserve both versions and retries keep one conflict co
   assert.equal(pc.note.revision, 2);
   const draft = { body: { ...note, base: 1, body: 'Offline phone edit' } };
   const phone = await (await call(path, draft)).json();
-  assert.equal(phone.note.body, 'Desktop edit');
-  assert.equal(phone.conflict.body, 'Offline phone edit');
+  assert.equal(phone.note.body, 'Offline phone edit');
+  assert.equal(phone.note.revision, 3);
+  assert.equal(phone.conflict.body, 'Desktop edit');
   assert.equal(phone.conflict.conflict_of, first.note.id);
-  const retry = await (await call(path, draft)).json();
-  assert.equal(retry.conflict.id, phone.conflict.id);
+  assert.equal((await (await call(path, draft)).json()).note.revision, 3);
   assert.equal((await (await call('/api/notes')).json()).notes.length, 2);
+
+  const stale = { token: desktop, body: { ...note, base: 2, body: 'Later desktop edit' } };
+  const late = await (await call(path, stale)).json();
+  assert.equal(late.note.body, 'Offline phone edit');
+  assert.equal(late.conflict.body, 'Later desktop edit');
+  assert.equal((await (await call(path, stale)).json()).conflict.id, late.conflict.id);
+  assert.equal((await (await call('/api/notes')).json()).notes.length, 3);
+
+  // A retry with more text after a lost response replaces this phone's own earlier save.
+  const { title, folder } = note;
+  const longer = { ...note, base: 1, body: 'Offline phone edit, continued', sent: { title, folder, body: 'Offline phone edit' } };
+  const continued = await (await call(path, { body: longer })).json();
+  assert.equal(continued.note.body, longer.body);
+  assert.equal(continued.conflict, undefined);
+});
+
+test('typing through repeated syncs continues from the newest saved revision', () => {
+  const type = (note, body, base) => ({ ...note, body, revision: editedRevision(note, base), draft: body });
+  const cloud = (body, revision) => ({ id: 'n', title: '', folder: '', body, revision });
+  // The editor opened at revision 1 and never learns about later ones.
+  let note = type(cloud('a', 1), 'ab', 1);
+  note = receivedNote(note, cloud('ab', 2), note);
+  assert.equal(note.draft, undefined);
+  assert.equal(receivedNote(note, cloud('ab', 2)), undefined);
+  note = type(note, 'abc', 1);
+  assert.equal(note.revision, 2);
+  const submitted = note;
+  note = type(note, 'abcd', 1);
+  note = receivedNote(note, cloud('abc', 3), submitted);
+  assert.deepEqual([note.body, note.revision, Boolean(note.draft)], ['abcd', 3, true]);
+  assert.equal(receivedNote(note, cloud('Desktop edit', 4)), undefined);
+  note = receivedNote(note, cloud('abcd', 4), note);
+  assert.equal(type(note, 'abcde', 1).revision, 4);
+
+  // A desktop edit downloaded behind the open editor is a real conflict, so the old base is sent.
+  note = receivedNote(note, cloud('Desktop edit', 5));
+  assert.equal(type(note, 'abcde', 1).revision, 1);
+  // A note created on this phone has no base revision.
+  let created = { ...cloud('x', null), draft: 'x' };
+  created = receivedNote(created, cloud('x', 1), created);
+  assert.equal(type(created, 'xy', null).revision, 1);
 });

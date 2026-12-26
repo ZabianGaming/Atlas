@@ -57,29 +57,51 @@ function sameText(left, right) {
   return left.title === right.title && left.body === right.body && left.folder === right.folder;
 }
 
-async function save(db, id, draft) {
+// The same copy can be requested again after a lost response without creating another note.
+async function saveCopy(db, id, content, identity) {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify([
+    id, identity, content.title, content.body, content.folder,
+  ])));
+  const copyId = Array.from(new Uint8Array(digest).slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+  const suffix = ' (sync conflict)';
+  const title = (content.title || 'Untitled').slice(0, 240 - suffix.length) + suffix;
+  return await insert(db, copyId, { ...content, title }, id) ?? await find(db, copyId);
+}
+
+function update(db, id, draft, revision) {
+  return db.prepare(`UPDATE notes SET title = ?, body = ?, folder = ?, revision = revision + 1
+      WHERE id = ? AND revision = ? RETURNING *`)
+    .bind(draft.title, draft.body, draft.folder, id, revision).first();
+}
+
+// Text typed on the phone stays in the note. The version it replaces is kept as a copy, unless it is
+// text this phone already sent in `sent` without receiving the response.
+async function savePhone(db, id, draft) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await find(db, id);
+    if (!current) break;
+    if (sameText(current, draft)) return json({ note: current });
+    const conflict = draft.sent && sameText(current, draft.sent) ? undefined : await saveCopy(db, id, current, current.revision);
+    const note = await update(db, id, draft, current.revision);
+    if (note) return json({ note, conflict });
+  }
+  return json({ error: 'The synced note is changing. Your draft was kept on this device.' }, 409);
+}
+
+async function save(db, id, draft, desktop) {
   let note = await find(db, id);
   if (note && sameText(note, draft)) return json({ note });
   const written = draft.base === null
     ? await insert(db, id, draft)
-    : await db.prepare(`UPDATE notes SET title = ?, body = ?, folder = ?, revision = revision + 1
-        WHERE id = ? AND revision = ? RETURNING *`)
-      .bind(draft.title, draft.body, draft.folder, id, draft.base).first();
+    : await update(db, id, draft, draft.base);
   if (written) return json({ note: written });
+  if (!desktop) return savePhone(db, id, draft);
 
   note = await find(db, id);
   if (!note) return json({ error: 'The synced note is missing. Your draft was kept on this device.' }, 409);
   if (sameText(note, draft)) return json({ note });
 
-  // The same stale write can be retried after a lost response without creating another copy.
-  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify([
-    id, draft.base, draft.title, draft.body, draft.folder,
-  ])));
-  const copyId = Array.from(new Uint8Array(digest).slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
-  const suffix = ' (sync conflict)';
-  const title = (draft.title || 'Untitled').slice(0, 240 - suffix.length) + suffix;
-  const conflict = await insert(db, copyId, { ...draft, title }, id) ?? await find(db, copyId);
-  return json({ note, conflict });
+  return json({ note, conflict: await saveCopy(db, id, draft, draft.base) });
 }
 
 export default {
@@ -104,9 +126,9 @@ export default {
     }
     const workspace = await env.NOTES.prepare('SELECT id FROM workspace WHERE singleton = 1').first('id');
     if (!workspace) return json({ error: 'Cloud sync database is not initialized.' }, 503);
+    const desktop = claims.sub === '' && typeof claims.common_name === 'string'
+      && /^[a-f0-9]{32}\.access$/.test(claims.common_name);
     if (['/api/calendar', '/api/calendar/changes', '/api/dashboard'].includes(url.pathname)) {
-      const desktop = claims.sub === '' && typeof claims.common_name === 'string'
-        && /^[a-f0-9]{32}\.access$/.test(claims.common_name);
       if (url.pathname === '/api/dashboard') return dashboardResponse(request, env.NOTES, workspace, json, desktop);
       if (url.pathname === '/api/calendar/changes') return calendarChanges(request, env.NOTES, workspace, json, desktop);
       return calendarResponse(request, env.NOTES, workspace, json, desktop);
@@ -132,7 +154,7 @@ export default {
       if (!request.headers.get('Content-Type')?.startsWith('application/json')) return json({ error: 'JSON required.' }, 415);
       const mutation = await readMutation(request);
       if (!mutation) return json({ error: 'Invalid note or note exceeds the 256 KiB limit.' }, 422);
-      return save(env.NOTES, id, mutation);
+      return save(env.NOTES, id, mutation, desktop);
     }
     return json({ error: 'Not found.' }, 404);
   },
