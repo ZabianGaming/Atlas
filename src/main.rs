@@ -12,10 +12,15 @@ struct Args {
     config: Option<PathBuf>,
     no_window: bool,
     upload_phone_photos: bool,
+    preview_phone_calendar: bool,
+    publish_phone_calendar: Option<String>,
 }
 
 fn parse_args() -> Args {
-    let mut args = Args { config: None, no_window: false, upload_phone_photos: false };
+    let mut args = Args {
+        config: None, no_window: false, upload_phone_photos: false,
+        preview_phone_calendar: false, publish_phone_calendar: None,
+    };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -26,6 +31,8 @@ fn parse_args() -> Args {
             }
             "--no-window" => args.no_window = true,
             "--upload-phone-photos" => args.upload_phone_photos = true,
+            "--preview-phone-calendar" => args.preview_phone_calendar = true,
+            "--publish-phone-calendar" => args.publish_phone_calendar = Some(it.next().unwrap_or_default()),
             other => eprintln!("ignoring unknown argument {other}"),
         }
     }
@@ -54,6 +61,20 @@ async fn main() -> anyhow::Result<()> {
     });
     let config = Config::load(&config_path)?;
     tracing::info!("config: {}", config_path.display());
+    if args.preview_phone_calendar {
+        let (events, problems) = atlas::phone_sync::preview_calendar(&config.data_dir);
+        tracing::info!("{events} readable calendar records and {problems} calendar problems");
+        return Ok(());
+    }
+    if let Some(timezone) = args.publish_phone_calendar {
+        if timezone.trim().is_empty() {
+            anyhow::bail!("Provide your desktop calendar time zone after --publish-phone-calendar");
+        }
+        let sync = config.phone_sync.ok_or_else(|| anyhow::anyhow!("Configure the cloud endpoint and credentials before publishing Calendar"))?;
+        let (records, problems) = atlas::phone_sync::publish_calendar(&config.data_dir, sync, &timezone).await?;
+        tracing::info!("Published {records} Calendar records and found {problems} local problems");
+        return Ok(());
+    }
     if args.upload_phone_photos {
         let sync = config.phone_sync.ok_or_else(|| anyhow::anyhow!("Configure phone sync before uploading photos"))?;
         let count = atlas::phone_sync::upload_existing_photos(&config.data_dir, sync).await?;

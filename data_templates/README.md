@@ -182,6 +182,11 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
 
 ## Calendar (`calendar/YYYY.md`)
 
+Calendar lines may contain an `event id:` field. Atlas assigns IDs when a
+calendar is first published to the phone preview and keeps them when events
+are edited or moved. Leave existing IDs in place and leave the field off new
+events written by hand.
+
 One event per line, any other lines (headings, notes) are ignored:
 
 ```markdown

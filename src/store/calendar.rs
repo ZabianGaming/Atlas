@@ -2,6 +2,7 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::PoisonError;
 
 use chrono::{Datelike, NaiveDate};
@@ -26,6 +27,7 @@ pub struct EventRef {
 pub struct CalendarEntry {
     pub source: EventRef,
     pub event: Event,
+    pub(crate) phone_id: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -62,6 +64,46 @@ impl CalendarEntry {
 }
 
 impl Store {
+    /// Tag valid legacy records without rewriting unrelated lines.
+    pub(crate) fn prepare_phone_calendar(&self) -> Result<(), StoreError> {
+        let _guard = self.calendar_lock.write().unwrap_or_else(PoisonError::into_inner);
+        fs::read_dir(self.root.join("calendar"))?;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut updates = Vec::new();
+        for (_, path) in scan_md(&self.root, "calendar", &mut Vec::new()) {
+            let Some(original) = read_year(&path)? else { return Err(StoreError::Conflict) };
+            let (entries, _) = parse_calendar_lines(&original);
+            let mut updated = None;
+            for (line, _) in entries {
+                let raw = raw_event_line(&original, line).ok_or(StoreError::Conflict)?;
+                if let Some(id) = phone_event_id(raw)? {
+                    if !seen.insert(id.to_owned()) {
+                        return Err(StoreError::Invalid("Two calendar events have the same ID.".into()));
+                    }
+                    continue;
+                }
+                let id = new_phone_event_id();
+                if !seen.insert(id.clone()) {
+                    return Err(StoreError::Conflict);
+                }
+                let replacement = format!("{raw} | event id: {id}");
+                updated = Some(replace_event_line(
+                    updated.as_deref().unwrap_or(&original), line, Some(&replacement),
+                ));
+            }
+            if let Some(updated) = updated {
+                updates.push((path, original, updated));
+            }
+        }
+        for (path, original, updated) in updates {
+            if fs::read_to_string(&path)? != original {
+                return Err(StoreError::Conflict);
+            }
+            write_atomic(&path, &updated)?;
+        }
+        Ok(())
+    }
+
     pub fn load_calendar(&self) -> (Vec<CalendarEntry>, Vec<LoadError>) {
         let _guard = self
             .calendar_lock
@@ -83,14 +125,25 @@ impl Store {
             let (events, problems) = parse_calendar_lines(&text);
             let file = rel_path.trim_start_matches("calendar/");
             let revision = text_hash(&text);
-            entries.extend(events.into_iter().map(|(line, event)| CalendarEntry {
-                source: EventRef {
-                    file: file.into(),
-                    line,
-                    revision: revision.clone(),
-                },
-                event,
-            }));
+            let raw_lines: Vec<_> = text.strip_prefix('\u{feff}').unwrap_or(&text).lines().collect();
+            for (line, event) in events {
+                let raw = raw_lines[line - 1];
+                let phone_id = match phone_event_id(raw) {
+                    Ok(id) => id.map(str::to_owned),
+                    Err(_) => {
+                        errors.push(LoadError {
+                            rel_path: rel_path.clone(),
+                            message: format!("line {line}: invalid event id"),
+                        });
+                        None
+                    }
+                };
+                entries.push(CalendarEntry {
+                    source: EventRef { file: file.into(), line, revision: revision.clone() },
+                    event,
+                    phone_id,
+                });
+            }
             errors.extend(problems.into_iter().map(|message| LoadError {
                 rel_path: rel_path.clone(),
                 message,
@@ -217,6 +270,25 @@ impl Store {
             .ok_or(StoreError::NotFound)?;
         Ok((path, text, event))
     }
+}
+
+fn phone_event_id(line: &str) -> Result<Option<&str>, StoreError> {
+    let mut fields = line.split('|').skip(2).filter_map(|field| {
+        let (key, value) = field.split_once(':')?;
+        key.trim().eq_ignore_ascii_case("event id").then(|| value.trim())
+    });
+    let Some(id) = fields.next() else { return Ok(None) };
+    if id.len() != 32 || !id.bytes().all(|b| b"0123456789abcdef".contains(&b)) || fields.next().is_some() {
+        return Err(StoreError::Invalid("A calendar event has an invalid ID.".into()));
+    }
+    Ok(Some(id))
+}
+
+fn new_phone_event_id() -> String {
+    static SEQUENCE: AtomicU32 = AtomicU32::new(0);
+    let stamp = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    format!("{stamp:016x}{:08x}{sequence:08x}", std::process::id())
 }
 
 fn validate(event: &Event) -> Result<(), StoreError> {

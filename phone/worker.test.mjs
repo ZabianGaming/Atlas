@@ -24,6 +24,7 @@ async function fixture(t) {
   const sqlite = new DatabaseSync(':memory:');
   t.after(() => sqlite.close());
   sqlite.exec(readFileSync(new URL('./migrations/0001_notes.sql', import.meta.url), 'utf8'));
+  sqlite.exec(readFileSync(new URL('./migrations/0002_calendar.sql', import.meta.url), 'utf8'));
   const workspace = sqlite.prepare('SELECT id FROM workspace').get().id;
   const photos = new Map();
   const env = {
@@ -46,6 +47,7 @@ async function fixture(t) {
             return column ? row?.[column] : row;
           },
           all: () => ({ results: statement.all(...args) }),
+          run: () => statement.run(...args),
         });
         return { ...query([]), bind: (...args) => query(args) };
       },
@@ -73,6 +75,26 @@ async function fixture(t) {
   ), env);
   return { call };
 }
+
+test('Calendar snapshots are private, workspace-scoped and idempotent', async t => {
+  const { call } = await fixture(t);
+  const path = '/api/calendar';
+  const body = { timezone: 'America/New_York', from: '2026-12-20', through: '2027-01-31', series: [{
+    id: 'c'.repeat(32), title: 'Friday', location: null, time: null, end_time: null, reminder_days: 7,
+    repeat: 'Weekly', dates: ['2026-12-25', '2027-01-01'], completed: ['2026-12-25'],
+  }] };
+  assert.equal((await call(path, { token: null })).status, 401);
+  assert.equal((await call(path, { body, space: 'other' })).status, 409);
+  assert.equal((await call(path, { body, origin: 'https://example.com' })).status, 403);
+  assert.equal((await call(path, { body: { ...body, timezone: 'Invalid/Zone' } })).status, 422);
+  assert.equal((await (await call(path)).json()).calendar, null);
+  assert.equal((await call(path, { body })).status, 204);
+  const first = await (await call(path)).json();
+  assert.deepEqual(first.calendar, body);
+  assert.equal((await call(path, { body })).status, 204);
+  assert.deepEqual(await (await call(path)).json(), first);
+  assert.equal((await call('/sign-in?return=calendar')).headers.get('Location'), '/calendar.html?view=calendar');
+});
 
 test('private photos require access and reject unsafe formats and cross-workspace writes', async t => {
   const { call } = await fixture(t);

@@ -83,3 +83,26 @@ version of the Worker accepts only a valid Access assertion.
 Run `npm ci` and `npm test` at the repository root, then use `npx wrangler deploy` for an
 intentional release. Git-connected builds use the root configuration and npm lockfile. Never
 commit or deploy your `data/` directory.
+
+## Stage the read-only Calendar preview
+
+1. Use a staging Worker and a separate D1 database, protected by staging Cloudflare
+   Access. Apply migrations `0001_notes.sql` and `0002_calendar.sql` to that database before
+   deploying the preview Worker. Keep the production Notes database and bucket separate.
+2. Use a temporary Atlas config with `data_dir` pointing to a copy or synthetic
+   Calendar files, and `[phone_sync]` pointing to staging with its service credentials.
+   Run `atlas.exe --config path/to/staging.toml --preview-phone-calendar` to count
+   readable calendar records and problems without modifying files or contacting the cloud.
+3. Run `atlas.exe --config path/to/staging.toml --publish-phone-calendar America/New_York`
+   using the desktop's actual IANA time zone. Publish assigns stable IDs to valid
+   records in the configured folder and sends a bounded read-only snapshot. The command
+   can be run again to refresh it. Use a backed-up copy and keep the desktop app closed
+   on that same data folder during the one-time ID assignment.
+4. Open staging Atlas. **Today** shows events and upcoming reminders. **Calendar**
+   shows an agenda starting at the selected date. Open an event to see the time,
+   location, recurrence and completion state. Open Calendar while online before testing
+   an offline launch. The phone keeps the last downloaded snapshot, covering 31 days
+   before the publish date and 120 days after it.
+
+The preview uses desktop Atlas to calculate occurrences in that window. Calendar
+editing, automatic publication, and phone-to-PC Calendar writes are later milestones.

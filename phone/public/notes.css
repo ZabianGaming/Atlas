@@ -212,6 +212,38 @@ h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 2.15rem); line-height: 1.2; letter
 button.primary:enabled:is(:hover, :active) { background: #b3a7ff; }
 .workspace[data-editing] #new,
 .workspace[data-editing] .dock:not([data-notice]) { display: none; }
+.dock:has(.phone-nav) { flex-wrap: wrap; }
+.workspace[data-editing] .phone-nav { display: none; }
+.phone-nav {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: .25rem;
+}
+.phone-nav a {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  flex: 1;
+  color: var(--muted);
+  font-size: .875rem;
+  text-decoration: none;
+  border-radius: .65rem;
+}
+.phone-nav a[aria-current="page"] { color: var(--accent); background: var(--control); font-weight: 650; }
+.calendar-content { flex: 1; padding: max(1rem, env(safe-area-inset-top)) var(--end) 1rem var(--start); }
+.calendar-header, .calendar-date { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.calendar-date { margin-block: .8rem; }
+.calendar-date input { min-width: 0; min-height: 2.75rem; padding-inline: .5rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--control); }
+#calendar-status, .calendar-empty, .calendar-event-meta { color: var(--muted); font-size: .875rem; }
+#calendar-status { margin-block: .25rem .65rem; }
+#calendar-agenda h2 { font-size: 1rem; margin: 1.2rem 0 .25rem; }
+.calendar-list { list-style: none; margin: 0; padding: 0; }
+.calendar-list > li + li { border-top: 1px solid var(--line); }
+.calendar-list button { display: grid; width: 100%; justify-content: stretch; text-align: start; padding-inline: .3rem; overflow-wrap: anywhere; }
+.calendar-list button > :first-child { font-weight: 620; }
+#event-title { overflow-wrap: anywhere; }
 
 .sheet {
   width: min(100%, 30rem);

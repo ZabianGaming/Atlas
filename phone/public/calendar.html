@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090b15">
+  <title>Atlas Calendar</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/atlas.png">
+  <link rel="icon" href="/atlas.png">
+  <link rel="stylesheet" href="/notes.css">
+  <script type="module" src="/calendar.mjs"></script>
+</head>
+<body>
+  <main class="workspace calendar-workspace">
+    <section class="calendar-content" aria-labelledby="calendar-title">
+      <header class="calendar-header">
+        <h1 id="calendar-title">Calendar</h1>
+        <button id="calendar-refresh" type="button" class="plain icon-button" aria-label="Refresh calendar" title="Refresh calendar">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>
+        </button>
+      </header>
+      <p id="calendar-status" role="status">Opening calendar…</p>
+      <a id="calendar-sign-in" href="/sign-in?return=calendar" hidden>Sign in to refresh</a>
+      <label class="calendar-date" id="calendar-date-field" hidden>
+        Jump to date
+        <input type="date" id="calendar-date">
+      </label>
+      <div id="calendar-agenda"></div>
+    </section>
+    <footer class="dock">
+      <nav class="phone-nav" aria-label="Atlas">
+        <a href="/calendar.html" id="today-link">Today</a>
+        <a href="/calendar.html?view=calendar" id="calendar-link">Calendar</a>
+        <a href="/">Notes</a>
+      </nav>
+    </footer>
+  </main>
+  <dialog id="event-details" class="sheet" aria-labelledby="event-title">
+    <div class="sheet-heading">
+      <h2 id="event-title"></h2>
+      <form method="dialog"><button type="submit" class="plain" autofocus>Done</button></form>
+    </div>
+    <p id="event-when"></p>
+    <p id="event-location"></p>
+    <p id="event-repeat"></p>
+    <p id="event-completed" hidden>Completed</p>
+  </dialog>
+</body>
+</html>

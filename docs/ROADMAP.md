@@ -38,8 +38,9 @@ from the sidebar and allow browser notifications. Atlas checks while a window is
    desktop Atlas through Cloudflare. Photo sync uses private Cloudflare storage and a phone layout that
    keeps images in the text flow. Next, verify storage on an iPhone and expand the pilot to
    other file attachments and deletion. See [Phone Notes setup](PHONE-NOTES.md).
-3. **Mobile dashboard.** Plan a Calendar-first expansion of the existing Home Screen app
-   with Today, offline Calendar editing, then Lists, Quick Add and Recurring.
+3. **Mobile dashboard.** The read-only Calendar preview has Today, an agenda, event
+   details and an offline snapshot. Stage it before a production release. Next are
+   rolling Calendar sync, offline editing, then Lists, Quick Add and Recurring.
    See the [mobile dashboard plan](superpowers/plans/2026-12-25-atlas-mobile-dashboard.md).
 4. **Notes import and document previews.** Test importing a OneNote notebook and previewing attached documents.
 

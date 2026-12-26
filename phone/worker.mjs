@@ -1,5 +1,6 @@
 import { accessSettings, hasAccess } from './access.mjs';
 import { photoResponse } from './photos.mjs';
+import { calendarResponse } from './calendar.mjs';
 
 const ID = /^(?:[a-f0-9]{16}|[a-f0-9]{32})$/;
 const encoder = new TextEncoder();
@@ -91,10 +92,12 @@ export default {
     }
     if (!await hasAccess(request, access)) return json({ error: 'Sign in to sync your notes.' }, 401);
     if (signingIn) {
-      return new Response(null, { status: 303, headers: { Location: '/', 'Cache-Control': 'no-store' } });
+      const location = url.searchParams.get('return') === 'calendar' ? '/calendar.html?view=calendar' : '/';
+      return new Response(null, { status: 303, headers: { Location: location, 'Cache-Control': 'no-store' } });
     }
     const workspace = await env.NOTES.prepare('SELECT id FROM workspace WHERE singleton = 1').first('id');
     if (!workspace) return json({ error: 'Cloud sync database is not initialized.' }, 503);
+    if (url.pathname === '/api/calendar') return calendarResponse(request, env.NOTES, workspace, json);
     const photo = url.pathname.match(/^\/api\/photos\/([a-f0-9]{32})$/);
     if (photo) return photoResponse(request, env.PHOTOS, workspace, photo[1]);
     if (request.method === 'GET' && url.pathname === '/api/notes') {
