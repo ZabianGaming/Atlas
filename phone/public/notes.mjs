@@ -19,6 +19,7 @@ let editorFolder = '';
 let photoEditor;
 let route = history.state?.atlasNotes ?? { index: 0, section: null, query: '', scroll: 0 };
 let routeRestore = 0;
+let keyboardBack = false;
 
 function pushRoute(destination) {
   route = { ...route, section, query: element('search').value, scroll: window.scrollY };
@@ -117,9 +118,9 @@ async function showLibrary() {
       note.draft ? 'Waiting to sync' : '',
     ].filter(Boolean).join(' · ');
     meta.hidden = !meta.textContent;
-    button.addEventListener('click', () => {
+    button.addEventListener('click', event => {
       pushRoute({ section, query: element('search').value, note: note.id });
-      void showNote(note.id, true);
+      void showNote(note.id, true, event.detail === 0);
     });
     if (note.id === focusedPage) focus = button;
     rows.append(item);
@@ -171,7 +172,7 @@ function openEditor(note) {
   element('workspace').setAttribute('data-editing', '');
 }
 
-async function showNote(id, focusPage = false) {
+async function showNote(id, focusPage = false, fromKeyboard = false) {
   const version = focusPage ? ++editorVersion : editorVersion;
   await pendingWrite;
   if (saveFailed) return;
@@ -180,12 +181,14 @@ async function showNote(id, focusPage = false) {
   openEditor(note);
   if (focusPage) {
     window.scrollTo(0, 0);
-    element('back').focus({ preventScroll: true });
+    element(fromKeyboard ? 'back' : 'editor').focus({ preventScroll: true });
   }
   return true;
 }
 
 async function restoreRoute(destination) {
+  const fromKeyboard = keyboardBack;
+  keyboardBack = false;
   const restore = ++routeRestore;
   if (destination.index === route.index) return;
   const version = ++editorVersion;
@@ -210,8 +213,10 @@ async function restoreRoute(destination) {
   await showLibrary();
   if (restore !== routeRestore) return;
   window.scrollTo(0, route.scroll ?? 0);
-  const row = [...element('notes').querySelectorAll('button')].find(button => button.dataset.page === previous);
-  (row ?? element('open-sections')).focus({ preventScroll: true });
+  const focus = fromKeyboard
+    ? [...element('notes').querySelectorAll('button')].find(button => button.dataset.page === previous) ?? element('open-sections')
+    : element('library-title');
+  focus.focus({ preventScroll: true });
 }
 
 function saveEdit() {
@@ -396,7 +401,10 @@ async function start() {
     title.focus({ preventScroll: true });
     saveEdit();
   });
-  element('back').addEventListener('click', () => history.back());
+  element('back').addEventListener('click', event => {
+    keyboardBack = event.detail === 0;
+    history.back();
+  });
   for (const link of document.querySelectorAll('[data-sign-in]')) {
     link.addEventListener('click', async event => {
       event.preventDefault();
