@@ -125,7 +125,7 @@ h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 2.15rem); line-height: 1.2; letter
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.document { padding-block: 1.3rem max(1.5rem, env(safe-area-inset-bottom)); }
+.document { padding-block: 1.3rem calc(5rem + env(safe-area-inset-bottom) + var(--keyboard, 0px)); }
 #title, .writing textarea {
   width: 100%;
   min-width: 0;
@@ -160,13 +160,55 @@ h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 2.15rem); line-height: 1.2; letter
 }
 #body { display: block; resize: none; min-height: 52vh; min-height: 52svh; }
 #body-sizing { visibility: hidden; }
-.photo-writing textarea { display: block; min-height: 2.75rem; resize: none; }
-.photo-writing > div { visibility: hidden; }
-.note-photo { margin: .8rem 0; }
-.note-photo img { display: block; max-width: 100%; height: auto; border-radius: .65rem; }
-.note-photo:has(figcaption) { padding: .75rem; border: 1px solid var(--line); border-radius: .65rem; }
-.note-photo figcaption, .note-photo p { overflow-wrap: anywhere; }
-.note-photo p { margin: .1rem 0 0; color: var(--muted); font-size: .875rem; }
+#formatted { min-height: 52svh; outline: none; font-size: 1.0625rem; line-height: 1.6; overflow-wrap: anywhere; caret-color: var(--accent); }
+#formatted[data-empty]::before { content: attr(data-placeholder); position: absolute; color: var(--muted); pointer-events: none; }
+#formatted :is(p, ul, ol, blockquote, pre, table) { margin: 0 0 .7rem; }
+#formatted :is(h1, h2, h3, h4, h5, h6) { margin: 1rem 0 .4rem; font-weight: 700; line-height: 1.3; letter-spacing: -.01em; }
+#formatted h1 { font-size: 1.5rem; }
+#formatted h2 { font-size: 1.3rem; }
+#formatted :is(h3, h4, h5, h6) { font-size: 1.125rem; }
+#formatted > :first-child { margin-top: 0; }
+#formatted :is(ul, ol) { padding-inline-start: 1.6rem; }
+#formatted li { margin-block: .15rem; }
+#formatted li > :is(p, ul, ol) { margin-bottom: .15rem; }
+#formatted li::marker { color: var(--accent); }
+#formatted li:has(> input) { list-style: none; }
+#formatted input[type="checkbox"] { width: 1.25rem; height: 1.25rem; margin: 0 .5rem 0 -1.75rem; vertical-align: -.22rem; accent-color: var(--primary); }
+#formatted li:has(> input[checked]) { color: var(--muted); }
+#formatted blockquote { padding-inline-start: .8rem; border-inline-start: 3px solid var(--line); color: var(--muted); }
+#formatted :is(pre, code), .note-raw { border-radius: .35rem; background: var(--control); font: .9em/1.5 ui-monospace, Menlo, monospace; }
+#formatted code { padding: .1rem .3rem; }
+#formatted pre, div.note-raw { padding: .7rem; white-space: pre-wrap; }
+#formatted pre code { padding: 0; background: none; }
+#formatted table { border-collapse: collapse; }
+#formatted :is(th, td) { padding: .35rem .6rem; border: 1px solid var(--line); }
+.note-photo { display: block; min-width: 6rem; min-height: 2.5rem; max-width: 100%; height: auto; margin: .6rem 0; border-radius: .65rem; background: var(--control); color: var(--muted); font-size: .875rem; }
+
+.format-bar {
+  position: fixed;
+  z-index: 3;
+  bottom: max(var(--keyboard, 0px), var(--dock-height, 0px));
+  inset-inline: 0;
+  width: min(100%, 48rem);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: .35rem var(--end) max(.35rem, calc(env(safe-area-inset-bottom) - var(--keyboard, 0px))) var(--start);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.format-bar > * { flex: none; }
+.format-bar button { min-width: 2.75rem; padding-inline: .5rem; font-size: 1.05rem; }
+.format-bar button[aria-pressed="true"] { background: #3a2a6c; color: #d9c6ff; }
+.format-bar select { min-height: 2.5rem; padding-inline: .5rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--control); color: inherit; font: inherit; font-size: 1rem; appearance: none; }
+.format-bar label { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding-inline: .4rem; font-size: .9rem; }
+.format-bar input[type="color"] { width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: .4rem; background: none; }
+#link-form { display: grid; gap: .8rem; }
+#link-form label { display: grid; gap: .3rem; font-size: .875rem; }
+#link-address { min-height: 2.75rem; padding-inline: .7rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--control); font-size: 1rem; }
 #conflict { color: #f6c46e; font-size: .875rem; margin: 0 0 .75rem; }
 
 .dock {

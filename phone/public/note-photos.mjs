@@ -77,75 +77,25 @@ async function loadPhoto(id, workspace, cache, signal) {
   }
 }
 
-export function editWithPhotos(container, parts, onInput) {
-  const photos = [];
+// Loads the photo for each image with a `data-photo` ID. Until then the image shows its description.
+export function showPhotos(images) {
   const lifetime = new AbortController();
   const urls = new Set();
   let refreshing = false;
-  for (const part of parts) {
-    if (part.id) {
-      const figure = document.createElement('figure');
-      figure.className = 'note-photo';
-      const label = document.createElement('figcaption');
-      label.textContent = part.alt;
-      const status = document.createElement('p');
-      status.textContent = 'Photo unavailable';
-      figure.append(label, status);
-      container.append(figure);
-      photos.push({ part, figure, status });
-      continue;
-    }
-    if (!part.text.trim() && part !== parts.at(-1)) continue;
-    const block = document.createElement('div');
-    block.className = 'writing photo-writing';
-    const mirror = document.createElement('div');
-    mirror.setAttribute('aria-hidden', 'true');
-    const input = document.createElement('textarea');
-    input.setAttribute('aria-label', 'Note text');
-    input.spellcheck = true;
-    input.placeholder = 'Add text…';
-    input.value = part.text;
-    const resize = () => { mirror.textContent = input.value + ' '; };
-    resize();
-    input.addEventListener('input', () => {
-      part.text = input.value;
-      resize();
-      onInput(parts.map(item => item.source ?? item.text).join(''));
-    });
-    block.append(mirror, input);
-    container.append(block);
-  }
-
   return {
     async refresh(workspace) {
       if (refreshing || !workspace || lifetime.signal.aborted) return;
       refreshing = true;
       try {
         const cache = await openCache(workspace);
-        for (const photo of photos) {
+        for (const image of images) {
           if (lifetime.signal.aborted) break;
-          if (photo.loaded) continue;
-          photo.status.textContent = navigator.onLine ? 'Loading photo…' : 'Photo unavailable offline';
-          const blob = await loadPhoto(photo.part.id, workspace, cache, lifetime.signal).catch(() => undefined);
-          if (!blob || lifetime.signal.aborted) {
-            photo.status.textContent = navigator.onLine ? 'Photo unavailable' : 'Photo unavailable offline';
-            continue;
-          }
+          if (image.src) continue;
+          const blob = await loadPhoto(image.dataset.photo, workspace, cache, lifetime.signal).catch(() => undefined);
+          if (!blob || lifetime.signal.aborted) continue;
           const url = URL.createObjectURL(blob);
           urls.add(url);
-          const img = document.createElement('img');
-          img.alt = photo.part.alt;
-          img.src = url;
-          const ready = await img.decode().then(() => true, () => false);
-          if (lifetime.signal.aborted) break;
-          if (ready) {
-            photo.figure.replaceChildren(img);
-            photo.loaded = true;
-          } else {
-            photo.status.textContent = 'Photo could not be opened';
-            urls.delete(url);
-            URL.revokeObjectURL(url);
-          }
+          image.src = url;
         }
       } finally {
         refreshing = false;
@@ -154,7 +104,6 @@ export function editWithPhotos(container, parts, onInput) {
     close() {
       lifetime.abort();
       for (const url of urls) URL.revokeObjectURL(url);
-      container.replaceChildren();
     },
   };
 }

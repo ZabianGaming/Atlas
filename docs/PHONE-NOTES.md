@@ -47,9 +47,15 @@ pages created from All pages use Overview. Other file attachments, outline chang
 Quick Notes Inbox stay on desktop. A desktop deletion leaves the cloud copy intact and sync
 will not recreate a previously synced page locally. Each note body can be up to 256 KiB.
 
-The phone displays desktop photos beside their place in the note as separate, width-limited
-blocks. It retains the original placement when saving text edits. Photos load when you open the
-note and can be used offline after download, subject to the phone's storage quota.
+The editor shows formatted text. The toolbar above the keyboard has bold, italic, underline,
+strikethrough, bulleted and numbered lists, checklists, indentation, headings, font size, links,
+color, highlight, alignment, subscript and superscript. Typing `- `, `1. ` or `[] ` at the start of
+a line also begins a list. Formatting is saved as the same Markdown as on desktop, and paragraphs
+you leave alone keep their exact source. Tables and code are shown and kept, but the toolbar
+does not add them.
+
+The phone displays desktop photos at their place in the text, limited to the screen width. It
+retains the original placement when saving edits. Photos load when you open the note and can be used offline after download, subject to the phone's storage quota.
 Missing photos show a placeholder. This supports PNG, JPEG, GIF, and WebP up to 25 MiB per photo.
 
 ## Cloudflare deployment

@@ -1,5 +1,7 @@
 import { editNote, openNotes, read, removeSetting, savePage, saveResponse, storeSetting } from './storage.mjs';
-import { editWithPhotos, splitPhotos } from './note-photos.mjs';
+import { showFormatBar } from './format-bar.mjs';
+import { openFormatted } from './note-format.mjs';
+import { splitPhotos } from './note-photos.mjs';
 import { iconFor, iconTile, node } from './ui.mjs';
 
 const element = id => document.getElementById(id);
@@ -21,7 +23,7 @@ let saveFailed = false;
 const sent = new Map();
 let timer;
 let editorFolder = '';
-let photoEditor;
+let formatted;
 let route = history.state?.atlasNotes ?? { index: 0, section: null, query: '', scroll: 0 };
 let routeRestore = 0;
 let keyboardBack = false;
@@ -114,7 +116,9 @@ function noteSnippet(note) {
     .find(text => text && !/^(?:#{1,6}\s|[!`|])/.test(text));
   // Keep credentials out of the list. Opening the note shows its text.
   if (line && /\b(?:secrets?|passwords?|passcodes?|tokens?|api keys?)\b/i.test(note.title)) return '••••••••••••';
-  return line?.slice(0, 160) ?? '';
+  const text = line?.replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ x]\]\s*)?|^>\s*/i, '').replace(/<\/?(?:u|sub|sup|span)\b[^>]*>|\*\*|~~/g, '')
+    .replaceAll('&emsp;', ' ').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1').replace(/\\([!-/:-@[-`{-~])/g, '$1');
+  return text?.slice(0, 160) ?? '';
 }
 
 // Pins and recent notes are preferences for this phone. They stay out of the synced note.
@@ -208,32 +212,29 @@ async function showLibrary() {
   focus?.focus({ preventScroll: true });
 }
 
-function closePhotos() {
-  photoEditor?.close();
-  photoEditor = undefined;
+function closeFormatted() {
+  formatted?.close();
+  formatted = undefined;
+  showFormatBar();
 }
 
 function openEditor(note) {
-  closePhotos();
+  closeFormatted();
   selected = note.id;
   editorRevision = note.revision;
   editorFolder = note.folder;
   title.value = note.title;
   body.value = note.body;
-  const parts = splitPhotos(note.body);
-  const hasPhotos = parts.some(part => part.id);
-  const photos = element('photo-writing');
-  element('plain-writing').hidden = hasPhotos;
-  photos.hidden = !hasPhotos;
-  if (hasPhotos) {
-    photoEditor = editWithPhotos(photos, parts, value => {
-      body.value = value;
-      saveEdit();
-    });
-    void photoEditor.refresh(workspace);
-  } else {
-    sizeEditor();
-  }
+  formatted = openFormatted(element('formatted'), note.body, value => {
+    if (value === body.value) return;
+    body.value = value;
+    saveEdit();
+  });
+  element('formatted').hidden = !formatted;
+  element('plain-writing').hidden = Boolean(formatted);
+  showFormatBar(formatted);
+  if (formatted) void formatted.refresh(workspace);
+  else sizeEditor();
   element('folder').textContent = folderLabel(note.folder);
   element('conflict').hidden = !note.conflict_of;
   element('editor').hidden = false;
@@ -279,7 +280,7 @@ async function restoreRoute(destination) {
   if (route.note && await showNote(route.note, true)) return;
   if (restore !== routeRestore) return;
   selected = undefined;
-  closePhotos();
+  closeFormatted();
   element('editor').hidden = true;
   element('library').hidden = false;
   element('workspace').removeAttribute('data-editing');
@@ -296,7 +297,7 @@ function saveEdit() {
   const id = selected;
   if (!id) return;
   editorVersion += 1;
-  if (!photoEditor) sizeEditor();
+  if (!formatted) sizeEditor();
   const base = editorRevision;
   const patch = { title: title.value, body: body.value, folder: editorFolder };
   const write = pendingWrite.then(() => editNote(db, id, patch, base));
@@ -378,7 +379,7 @@ async function syncNotes() {
     if (editing.title === title.value && editing.body === body.value) editorRevision = editing.revision;
     else if (!element('editor').contains(document.activeElement)) await showNote(editing.id);
   }
-  void photoEditor?.refresh(workspace);
+  void formatted?.refresh(workspace);
   await showLibrary();
   if (saveFailed) return;
   if (rejectedDraft) {
@@ -466,7 +467,7 @@ async function start() {
   title.addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
-    (element('photo-writing').querySelector('textarea') ?? body).focus();
+    (formatted ?? body).focus();
   });
   body.addEventListener('input', saveEdit);
   element('search').addEventListener('input', () => void showLibrary());
