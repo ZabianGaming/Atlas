@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{valid_id, Cloud, Page};
 use crate::config::{PhoneCalendarConfig, PhoneSyncConfig};
-use crate::events::Event;
+use crate::events::{Event, NewEvent};
+use crate::recurrence::Series;
 use crate::server::AppState;
 use crate::store::{CalendarEntry, Store, StoreError};
 
@@ -19,6 +20,7 @@ struct CalendarSnapshot<'a> {
     from: NaiveDate,
     through: NaiveDate,
     editable: bool,
+    full_editor: bool,
     series: Vec<CalendarSeries<'a>>,
 }
 
@@ -26,12 +28,16 @@ struct CalendarSnapshot<'a> {
 struct CalendarSeries<'a> {
     id: &'a str,
     revision: String,
+    delete_revision: String,
     title: &'a str,
     location: Option<&'a str>,
     time: Option<String>,
     end_time: Option<String>,
     reminder_days: u32,
     repeat: Option<String>,
+    start_date: NaiveDate,
+    rule: Option<&'a Series>,
+    remind_days: u32,
     dates: Vec<NaiveDate>,
     completed: Vec<NaiveDate>,
 }
@@ -64,22 +70,31 @@ fn project<'a>(entries: &'a [CalendarEntry], timezone: &'a str, today: NaiveDate
         series.push(CalendarSeries {
             id,
             revision: revision(event),
+            delete_revision: delete_revision(event),
             title: &event.title,
             location: event.location.as_deref(),
             time: event.time.map(|time| time.format("%H:%M").to_string()),
             end_time: event.end_time.map(|time| time.format("%H:%M").to_string()),
             reminder_days: event.remind_days.max(7),
             repeat: event.repeat.as_ref().map(|repeat| repeat.label()),
+            start_date: event.date,
+            rule: event.repeat.as_ref(),
+            remind_days: event.remind_days,
             dates,
             completed,
         });
     }
-    Ok(CalendarSnapshot { timezone, from, through, editable, series })
+    Ok(CalendarSnapshot { timezone, from, through, editable, full_editor: editable, series })
 }
 
 fn revision(event: &Event) -> String {
     let details = (&event.title, &event.location, event.date, event.time, event.end_time, event.remind_days, &event.repeat);
     crate::notes::text_hash(&serde_json::to_string(&details).expect("serializable event details"))
+}
+
+fn delete_revision(event: &Event) -> String {
+    let details = (revision(event), event.done_on, &event.occurrence_completions);
+    crate::notes::text_hash(&serde_json::to_string(&details).expect("serializable event completions"))
 }
 
 pub fn preview_calendar(root: &Path) -> (usize, usize) {
@@ -140,15 +155,50 @@ struct Change {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ChangeKind {
+    Create {
+        #[serde(flatten)]
+        fields: EventFields,
+    },
     Edit {
         base: String,
-        title: String,
-        location: Option<String>,
-        day: NaiveDate,
-        time: Option<String>,
-        end_time: Option<String>,
+        #[serde(flatten)]
+        fields: EventFields,
     },
+    Delete { base: String },
     Completion { day: NaiveDate, done: bool },
+}
+
+#[derive(Deserialize)]
+struct EventFields {
+    title: String,
+    location: Option<String>,
+    day: NaiveDate,
+    time: Option<String>,
+    end_time: Option<String>,
+    rule: Option<Series>,
+    remind_days: Option<u32>,
+}
+
+impl EventFields {
+    fn apply(&self, event: &mut Event) -> Result<(), StoreError> {
+        if !(1..=9999).contains(&self.day.year()) {
+            return Err(StoreError::Invalid("Invalid calendar date.".into()));
+        }
+        let parse = |value: &Option<String>| {
+            value.as_ref().map(|value| NaiveTime::parse_from_str(value, "%H:%M")).transpose()
+                .map_err(|_| StoreError::Invalid("Invalid calendar time.".into()))
+        };
+        event.title.clone_from(&self.title);
+        event.location.clone_from(&self.location);
+        event.date = self.day;
+        event.time = parse(&self.time)?;
+        event.end_time = parse(&self.end_time)?;
+        event.repeat.clone_from(&self.rule);
+        if let Some(days) = self.remind_days {
+            event.remind_days = days;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -164,25 +214,33 @@ fn apply_change(store: &Store, change: &Change, today: NaiveDate) -> Result<Rece
         return Err(std::io::Error::other("A calendar file could not be read.").into());
     }
     let mut found = entries.iter().filter(|entry| entry.phone_id.as_deref() == Some(&change.event_id));
-    let Some(entry) = found.next() else { return Ok(Receipt::Conflict) };
+    let entry = found.next();
     if found.next().is_some() {
         return Err(std::io::Error::other("Two calendar events have the same ID.").into());
     }
+    if let ChangeKind::Create { fields } = &change.kind {
+        if change.id != change.event_id {
+            return Ok(Receipt::Conflict);
+        }
+        let mut event = Event::from(&NewEvent { date: fields.day, time: None, title: fields.title.clone() });
+        fields.apply(&mut event)?;
+        if let Some(entry) = entry {
+            return Ok(if revision(&entry.event) == revision(&event) { Receipt::Applied } else { Receipt::Conflict });
+        }
+        return Ok(if store.create_phone_event(&event, &change.event_id)? { Receipt::Applied } else { Receipt::Conflict });
+    }
+    let Some(entry) = entry else {
+        return Ok(if matches!(change.kind, ChangeKind::Delete { .. }) { Receipt::Applied } else { Receipt::Conflict });
+    };
     match &change.kind {
-        ChangeKind::Edit { base, title, location, day, time, end_time } => {
-            if entry.event.repeat.is_some() || !(1..=9999).contains(&day.year()) {
+        ChangeKind::Create { .. } => unreachable!("creation handled above"),
+        ChangeKind::Edit { base, fields } => {
+            if entry.event.repeat.is_some() && fields.remind_days.is_none() {
+                // Older phone clients could not edit an entire series.
                 return Ok(Receipt::Conflict);
             }
             let mut edit = entry.event.clone();
-            edit.title.clone_from(title);
-            edit.location.clone_from(location);
-            edit.date = *day;
-            let parse = |value: &Option<String>| {
-                value.as_ref().map(|value| NaiveTime::parse_from_str(value, "%H:%M")).transpose()
-                    .map_err(|_| StoreError::Invalid("Invalid calendar time.".into()))
-            };
-            edit.time = parse(time)?;
-            edit.end_time = parse(end_time)?;
+            fields.apply(&mut edit)?;
             if edit == entry.event {
                 return Ok(Receipt::Applied);
             }
@@ -190,6 +248,12 @@ fn apply_change(store: &Store, change: &Change, today: NaiveDate) -> Result<Rece
                 return Ok(Receipt::Conflict);
             }
             store.update_event(&entry.source, &edit)?;
+        }
+        ChangeKind::Delete { base } => {
+            if delete_revision(&entry.event) != *base {
+                return Ok(Receipt::Conflict);
+            }
+            store.delete_event(&entry.source)?;
         }
         ChangeKind::Completion { day, done } => {
             let matches = entry.event.repeat.as_ref().map_or(entry.event.date == *day, |series| series.contains(*day));
@@ -352,20 +416,56 @@ mod tests {
         let edit = Change {
             id: "b".repeat(32), event_id: id.clone(),
             kind: ChangeKind::Edit {
-                base: original.clone(), title: "Phone title".into(), location: None, day,
-                time: Some("09:35".into()), end_time: None,
+                base: original.clone(),
+                fields: EventFields { title: "Phone title".into(), location: None, day,
+                    time: Some("09:35".into()), end_time: None, rule: None, remind_days: None },
             },
         };
         assert_eq!(apply_change(&store, &edit, day).unwrap(), Receipt::Applied);
         assert_eq!(apply_change(&store, &edit, day).unwrap(), Receipt::Applied);
         let stale = Change {
             id: "c".repeat(32), event_id: id,
-            kind: ChangeKind::Edit { base: original, title: "Stale".into(), location: None, day,
-                time: None, end_time: None },
+            kind: ChangeKind::Edit { base: original, fields: EventFields {
+                title: "Stale".into(), location: None, day, time: None, end_time: None, rule: None, remind_days: None,
+            }},
         };
         assert_eq!(apply_change(&store, &stale, day).unwrap(), Receipt::Conflict);
         let text = std::fs::read_to_string(dir.join("2026.md")).unwrap();
         assert!(text.contains("09:35 | Phone title | custom: value"));
         assert!(text.contains("done: 2026-12-25"));
+    }
+
+    #[test]
+    fn creating_and_deleting_a_series_can_be_retried_without_duplicates_or_resurrection() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(temp.path().into());
+        let day = NaiveDate::from_ymd_opt(2026, 12, 25).unwrap();
+        let id = "a".repeat(32);
+        let rule = Series { start: day, interval: 1, pattern: crate::recurrence::Pattern::Daily,
+            end: crate::recurrence::End::After(4) };
+        let fields = |rule| EventFields {
+            title: "Phone series".into(), location: None, day, time: None, end_time: None,
+            rule: Some(rule), remind_days: Some(3),
+        };
+        let create = Change { id: id.clone(), event_id: id.clone(), kind: ChangeKind::Create { fields: fields(rule.clone()) } };
+        assert_eq!(apply_change(&store, &create, day).unwrap(), Receipt::Applied);
+        assert_eq!(apply_change(&store, &create, day).unwrap(), Receipt::Applied);
+        let entries = store.load_calendar().0;
+        assert_eq!(entries.len(), 1);
+        let before = &entries[0];
+        let delete = |base| Change { id: "d".repeat(32), event_id: id.clone(), kind: ChangeKind::Delete { base } };
+        let edit = Change { id: "b".repeat(32), event_id: id.clone(), kind: ChangeKind::Edit {
+            base: revision(&before.event), fields: fields(Series { interval: 2, ..rule }),
+        } };
+        assert_eq!(apply_change(&store, &edit, day).unwrap(), Receipt::Applied);
+        assert_eq!(apply_change(&store, &delete(delete_revision(&before.event)), day).unwrap(), Receipt::Conflict);
+        let entry = store.load_calendar().0.remove(0);
+        assert_eq!(entry.event.repeat.as_ref().unwrap().interval, 2);
+        assert_eq!(entry.event.remind_days, 3);
+        let delete = delete(delete_revision(&entry.event));
+        assert_eq!(apply_change(&store, &delete, day).unwrap(), Receipt::Applied);
+        assert_eq!(apply_change(&store, &delete, day).unwrap(), Receipt::Applied);
+        assert_eq!(apply_change(&store, &create, day).unwrap(), Receipt::Conflict);
+        assert!(store.load_calendar().0.is_empty());
     }
 }

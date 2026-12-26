@@ -1,4 +1,5 @@
 import { openNotes, read, removeSetting, storeSetting } from './storage.mjs';
+import { loadRecurrence, readRecurrence, startRecurrenceForm } from './calendar-recurrence.mjs';
 
 const element = id => document.getElementById(id);
 const agendaView = new URLSearchParams(location.search).get('view') === 'calendar';
@@ -15,6 +16,7 @@ let activeEvent;
 let saving = false;
 const details = element('event-details');
 const editDialog = element('calendar-edit-dialog');
+const deleteDialog = element('calendar-delete-dialog');
 const changeKey = id => 'calendar-change-' + id;
 
 element(agendaView ? 'calendar-link' : 'today-link').setAttribute('aria-current', 'page');
@@ -57,8 +59,12 @@ function renderEventActions() {
   const busy = outbox.some(row => row.change.event_id === event.id && row.status !== 'conflict');
   const canEdit = saved?.calendar?.editable && event.revision;
   const edit = element('event-edit');
-  edit.hidden = !canEdit || Boolean(event.repeat);
+  edit.hidden = !canEdit || (Boolean(event.repeat) && !saved.calendar.full_editor);
   edit.disabled = busy || saving;
+  const remove = element('event-delete');
+  remove.hidden = !saved?.calendar?.full_editor || !event.delete_revision;
+  remove.disabled = busy || saving;
+  remove.textContent = event.repeat ? 'Delete series' : 'Delete event';
   const toggle = element('event-toggle');
   toggle.hidden = !canEdit;
   toggle.disabled = busy || saving;
@@ -78,8 +84,9 @@ function renderOutbox() {
     const item = document.createElement('li');
     const text = document.createElement('span');
     const { change } = row;
-    const action = change.kind === 'edit' ? change.title : `${change.done ? 'Complete' : 'Reopen'} ${row.title}`;
-    text.textContent = `${action} · ${change.day} · ${row.status === 'conflict' ? 'Conflict with desktop' : 'Waiting for desktop'}`;
+    const action = change.kind === 'create' ? `New event: ${change.title}` : change.kind === 'edit' ? change.title
+      : `${change.kind === 'delete' ? 'Delete' : change.done ? 'Complete' : 'Reopen'} ${row.title}`;
+    text.textContent = [action, change.day, row.status === 'conflict' ? 'Conflict with desktop' : 'Waiting for desktop'].filter(Boolean).join(' · ');
     item.append(text);
     if (row.status === 'conflict') {
       const dismiss = document.createElement('button');
@@ -105,15 +112,15 @@ function renderOutbox() {
 }
 
 async function enqueue(change) {
-  if (saving || !activeEvent || !saved?.calendar?.editable) return false;
-  const { event } = activeEvent;
-  if (outbox.some(row => row.change.event_id === event.id && row.status !== 'conflict')) return false;
+  if (saving || !saved?.calendar?.editable) return false;
+  const event = activeEvent?.event;
+  if (event && outbox.some(row => row.change.event_id === event.id && row.status !== 'conflict')) return false;
   saving = true;
   renderEventActions();
   try {
     const id = crypto.randomUUID().replaceAll('-', '');
-    const row = { type: 'calendar-change', workspace: saved.workspace, title: event.title,
-      status: 'pending', change: { id, event_id: event.id, ...change } };
+    const row = { type: 'calendar-change', workspace: saved.workspace, title: event?.title ?? change.title,
+      status: 'pending', change: { id, event_id: event?.id ?? id, ...change } };
     await storeSetting(db, changeKey(id), row);
     outbox = [...outbox, row];
     return true;
@@ -123,15 +130,21 @@ async function enqueue(change) {
   }
 }
 
-function openEventEditor() {
-  const { event, day } = activeEvent;
-  element('edit-event-title').value = event.title;
+function openEventEditor(creating = false) {
+  if (creating) activeEvent = null;
+  const event = activeEvent?.event;
+  const day = event?.start_date ?? activeEvent?.day ?? (agendaView ? picker.value : dayIn(saved.calendar.timezone));
+  element('calendar-edit-title').textContent = creating ? 'New event' : event.repeat ? 'Edit series' : 'Edit event';
+  element('edit-event-title').value = event?.title ?? '';
   element('edit-event-date').value = day;
-  element('edit-event-start').value = event.time ?? '';
-  element('edit-event-end').value = event.end_time ?? '';
-  element('edit-event-location').value = event.location ?? '';
+  element('edit-event-start').value = event?.time ?? '';
+  element('edit-event-end').value = event?.end_time ?? '';
+  element('edit-event-location').value = event?.location ?? '';
+  element('edit-event-remind').value = event?.remind_days ?? 1;
+  element('event-repeat-toggle').disabled = !saved.calendar.full_editor;
+  loadRecurrence(event?.rule, day);
   element('calendar-edit-error').textContent = '';
-  details.close();
+  if (details.open) details.close();
   editDialog.showModal();
 }
 
@@ -150,14 +163,44 @@ async function saveEvent(event) {
     error.textContent = 'End time must be after the start time on the same day.';
     return;
   }
+  const day = element('edit-event-date').value;
+  let rule;
   try {
-    if (await enqueue({ kind: 'edit', base: activeEvent.event.revision,
-      day: element('edit-event-date').value, title, location, time: start, end_time: end })) {
+    rule = readRecurrence(day);
+  } catch (problem) {
+    error.textContent = problem.message;
+    return;
+  }
+  const change = activeEvent ? { kind: 'edit', base: activeEvent.event.revision } : { kind: 'create' };
+  try {
+    if (await enqueue({ ...change, day, title, location, time: start, end_time: end,
+      rule, ...(saved.calendar.full_editor ? { remind_days: element('edit-event-remind').valueAsNumber } : {}) })) {
       editDialog.close();
       void refresh();
     }
   } catch {
     error.textContent = 'Could not save this change on your device.';
+  }
+}
+
+function openDeleteDialog() {
+  const { event } = activeEvent;
+  element('calendar-delete-title').textContent = event.repeat ? 'Delete series?' : 'Delete event?';
+  element('calendar-delete-message').textContent = event.repeat
+    ? `Delete all occurrences of “${event.title}”?` : `Delete “${event.title}”?`;
+  element('calendar-delete-error').textContent = '';
+  details.close();
+  deleteDialog.showModal();
+}
+
+async function deleteEvent() {
+  try {
+    if (await enqueue({ kind: 'delete', base: activeEvent.event.delete_revision })) {
+      deleteDialog.close();
+      void refresh();
+    }
+  } catch {
+    element('calendar-delete-error').textContent = 'Could not save this change on your device.';
   }
 }
 
@@ -240,6 +283,7 @@ function render() {
   const container = element('calendar-agenda');
   const calendar = saved?.calendar;
   container.replaceChildren();
+  element('calendar-new').hidden = !calendar?.full_editor;
   element('calendar-date-field').hidden = !calendar || !agendaView;
   if (!calendar) return;
   const today = dayIn(calendar.timezone);
@@ -345,7 +389,11 @@ async function start() {
   outbox = await readOutbox();
   render();
   renderOutbox();
-  element('event-edit').addEventListener('click', openEventEditor);
+  startRecurrenceForm();
+  element('event-edit').addEventListener('click', () => openEventEditor());
+  element('calendar-new').addEventListener('click', () => openEventEditor(true));
+  element('event-delete').addEventListener('click', openDeleteDialog);
+  element('calendar-delete-confirm').addEventListener('click', deleteEvent);
   element('event-toggle').addEventListener('click', toggleEvent);
   element('calendar-edit-form').addEventListener('submit', saveEvent);
   element('calendar-edit-cancel').addEventListener('click', () => editDialog.close());

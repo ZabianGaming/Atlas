@@ -16,9 +16,12 @@
     <section class="calendar-content" aria-labelledby="calendar-title">
       <header class="calendar-header">
         <h1 id="calendar-title">Calendar</h1>
-        <button id="calendar-refresh" type="button" class="plain icon-button" aria-label="Refresh calendar" title="Refresh calendar">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>
-        </button>
+        <div class="calendar-actions">
+          <button id="calendar-refresh" type="button" class="plain icon-button" aria-label="Refresh calendar" title="Refresh calendar">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>
+          </button>
+          <button id="calendar-new" type="button" class="primary" hidden>New event</button>
+        </div>
       </header>
       <p id="calendar-status" role="status">Opening calendar…</p>
       <a id="calendar-sign-in" href="/sign-in?return=calendar" hidden>Sign in to refresh</a>
@@ -55,6 +58,7 @@
     <div class="calendar-actions">
       <button type="button" id="event-edit" class="plain" hidden>Edit event</button>
       <button type="button" id="event-toggle" class="plain" hidden>Mark complete</button>
+      <button type="button" id="event-delete" class="calendar-danger" hidden>Delete event</button>
     </div>
     <p id="event-change-status" role="status"></p>
   </dialog>
@@ -68,12 +72,58 @@
         <label>End <input id="edit-event-end" type="time"></label>
       </div>
       <label>Location <input id="edit-event-location" maxlength="240"></label>
+      <label class="calendar-field-row">Remind days before <input id="edit-event-remind" type="number" min="0" max="4294967295" step="1" required></label>
+      <label class="calendar-field-row">Recurrence <input id="event-repeat-toggle" type="checkbox"></label>
+      <div id="event-repeat-fields" hidden>
+        <div class="calendar-time-row">
+          <label>Repeat
+            <select id="event-frequency">
+              <option value="daily">Daily</option><option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option><option value="yearly">Yearly</option>
+            </select>
+          </label>
+          <label>Repeat every <input id="event-interval" type="number" min="1" max="4294967295" step="1" required></label>
+        </div>
+        <fieldset id="event-weekdays" hidden><legend>Repeat on</legend></fieldset>
+        <label class="calendar-field-row" id="event-month-field" hidden>Month <select id="event-month"></select></label>
+        <div id="event-monthly-pattern" hidden>
+          <label class="calendar-field-row">Repeat on
+            <select id="event-month-mode"><option value="day">Day of the month</option><option value="weekday">Weekday of the month</option></select>
+          </label>
+          <label class="calendar-field-row" id="event-month-day-field">Day <input id="event-month-day" type="number" min="1" max="31" step="1" required></label>
+          <div class="calendar-time-row" id="event-ordinal-fields" hidden>
+            <label>Week
+              <select id="event-ordinal">
+                <option value="1">First</option><option value="2">Second</option><option value="3">Third</option>
+                <option value="4">Fourth</option><option value="5">Last</option>
+              </select>
+            </label>
+            <label>Weekday <select id="event-month-weekday"></select></label>
+          </div>
+        </div>
+        <label class="calendar-field-row">Ends
+          <select id="event-end-mode">
+            <option value="never">No end date</option><option value="on">On a date</option><option value="after">After occurrences</option>
+          </select>
+        </label>
+        <label class="calendar-field-row" id="event-until-field" hidden>End date <input id="event-until" type="date" required></label>
+        <label class="calendar-field-row" id="event-count-field" hidden>Occurrences <input id="event-count" type="number" min="1" max="4294967295" step="1" required></label>
+      </div>
       <p id="calendar-edit-error" role="alert"></p>
       <div class="calendar-actions">
         <button type="button" id="calendar-edit-cancel" class="plain">Cancel</button>
         <button type="submit" class="primary">Save event</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="calendar-delete-dialog" class="sheet" aria-labelledby="calendar-delete-title">
+    <div class="sheet-heading"><h2 id="calendar-delete-title">Delete event?</h2></div>
+    <p id="calendar-delete-message"></p>
+    <div class="calendar-actions">
+      <form method="dialog"><button type="submit" class="plain" autofocus>Cancel</button></form>
+      <button type="button" id="calendar-delete-confirm" class="calendar-danger">Delete</button>
+    </div>
+    <p id="calendar-delete-error" role="alert"></p>
   </dialog>
 </body>
 </html>

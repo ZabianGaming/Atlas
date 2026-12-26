@@ -121,6 +121,27 @@ test('Calendar queues retries once and only desktop can acknowledge changes', as
   assert.deepEqual((await (await call(path, { token: desktop })).json()).changes, []);
 });
 
+test('Calendar gates and validates series creation and removal', async t => {
+  const { call, desktop } = await fixture(t);
+  const id = 'a'.repeat(32);
+  const day = '2026-12-25';
+  const body = { id, event_id: id, kind: 'create', title: 'Weekly', location: null, day,
+    time: '09:00', end_time: null, remind_days: 2,
+    rule: { start: day, interval: 1, pattern: { weekly: { days: 16 } }, end: { after: 3 } } };
+  const publish = full_editor => call('/api/calendar', { token: desktop, body: {
+    timezone: 'UTC', from: day, through: '2027-02-01', editable: true, full_editor, series: [],
+  } });
+  const submit = change => call('/api/calendar/changes', { method: 'POST', body: change });
+  assert.equal((await publish(false)).status, 204);
+  assert.equal((await submit(body)).status, 409);
+  assert.equal((await publish(true)).status, 204);
+  assert.equal((await submit({ ...body, rule: { ...body.rule, pattern: { weekly: { days: 0 } } } })).status, 422);
+  assert.equal((await submit({ ...body, rule: { ...body.rule, end: { on: '2026-01-01' } } })).status, 422);
+  assert.equal((await submit(body)).status, 200);
+  assert.equal((await submit({ id: 'b'.repeat(32), event_id: id, kind: 'delete', base: 'invalid' })).status, 422);
+  assert.equal((await submit({ id: 'b'.repeat(32), event_id: id, kind: 'delete', base: '1'.repeat(16) })).status, 200);
+});
+
 test('private photos require access and reject unsafe formats and cross-workspace writes', async t => {
   const { call } = await fixture(t);
   const path = '/api/photos/' + 'a'.repeat(32);

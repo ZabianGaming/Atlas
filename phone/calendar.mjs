@@ -4,6 +4,29 @@ const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(va
 const time = value => value === null || (typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value));
 const optionalText = value => value === null || typeof value === 'string';
 const id = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+const revision = value => typeof value === 'string' && /^[a-f0-9]{16}$/.test(value);
+const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const variant = value => value !== null && typeof value === 'object'
+  && !Array.isArray(value) && Object.keys(value).length === 1;
+
+function validMonthDay(value, maxDay = 31) {
+  return variant(value) && (integer(value.day, 1, maxDay)
+    || (integer(value.weekday?.ordinal, 1, 5) && weekdays.includes(value.weekday.day)));
+}
+
+function validRule(rule, day) {
+  if (rule === null || rule === undefined) return true;
+  if (rule.start !== day || !integer(rule.interval, 1, 4294967295)) return false;
+  const { pattern, end } = rule;
+  const yearly = pattern?.yearly;
+  const month = yearly?.month;
+  const validPattern = pattern === 'daily' || (variant(pattern) && (integer(pattern.weekly?.days, 1, 127)
+    || validMonthDay(pattern.monthly?.on)
+    || (integer(month, 1, 12) && validMonthDay(yearly.on, new Date(Date.UTC(2000, month, 0)).getUTCDate()))));
+  return validPattern && (end === 'never' || (variant(end) && (integer(end.after, 1, 4294967295)
+    || (date(end.on) && end.on >= day))));
+}
 
 function validSnapshot(data) {
   if (!data || typeof data.timezone !== 'string' || !date(data.from) || !date(data.through)
@@ -17,7 +40,9 @@ function validSnapshot(data) {
   const ids = new Set();
   for (const entry of data.series) {
     if (!entry || !id(entry.id) || ids.has(entry.id)
-      || (data.editable && !/^[a-f0-9]{16}$/.test(entry.revision))
+      || (data.editable && !revision(entry.revision))
+      || (entry.delete_revision !== undefined && !revision(entry.delete_revision))
+      || (entry.start_date !== undefined && (!date(entry.start_date) || !validRule(entry.rule, entry.start_date)))
       || typeof entry.title !== 'string' || !entry.title.trim()
       || !time(entry.time) || !time(entry.end_time)
       || !optionalText(entry.location) || !optionalText(entry.repeat)
@@ -85,11 +110,14 @@ export async function calendarResponse(request, db, workspace, json, desktop) {
 function validChange(change) {
   if (!change || !id(change.id) || !id(change.event_id)) return false;
   if (change.kind === 'completion') return date(change.day) && typeof change.done === 'boolean';
-  if (change.kind !== 'edit' || typeof change.base !== 'string' || !/^[a-f0-9]{16}$/.test(change.base)) return false;
+  if (change.kind === 'delete') return revision(change.base);
+  if (change.kind === 'create' ? change.event_id !== change.id : change.kind !== 'edit' || !revision(change.base)) return false;
   const { title, location, day, time: start, end_time: end } = change;
   return typeof title === 'string' && !!title.trim() && title.length <= 240 && !/[|\r\n]/.test(title)
     && (location === null || (typeof location === 'string' && location.length <= 240 && !/[|\r\n]/.test(location)))
-    && date(day) && time(start) && time(end) && (end === null || (start !== null && start < end));
+    && date(day) && time(start) && time(end) && (end === null || (start !== null && start < end))
+    && (change.remind_days === undefined || integer(change.remind_days, 0, 4294967295))
+    && validRule(change.rule, day);
 }
 
 export async function calendarChanges(request, db, workspace, json, desktop) {
@@ -119,6 +147,9 @@ export async function calendarChanges(request, db, workspace, json, desktop) {
     const published = await db.prepare('SELECT snapshot FROM calendar_preview WHERE singleton = 1').first();
     if (!published || !JSON.parse(published.snapshot).editable) {
       return json({ error: 'Calendar is read-only.' }, 409);
+    }
+    if (['create', 'delete'].includes(data.kind) || (data.kind === 'edit' && data.rule)) {
+      if (!JSON.parse(published.snapshot).full_editor) return json({ error: 'Update desktop Atlas to sync this change.' }, 409);
     }
     await db.prepare('INSERT INTO calendar_changes (id, payload) VALUES (?, ?) ON CONFLICT(id) DO NOTHING')
       .bind(data.id, payload).run();

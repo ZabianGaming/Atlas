@@ -104,8 +104,8 @@ commit or deploy your `data/` directory.
    an offline launch. The phone keeps the last downloaded snapshot, covering 31 days
    before the publish date and 120 days after it.
 
-The preview uses desktop Atlas to calculate occurrences in that window. The manual
-publish command creates a read-only snapshot.
+Atlas uses its desktop recurrence engine to calculate occurrences in that window.
+The manual publish command creates a read-only snapshot.
 
 ### Stage ongoing Calendar sync and phone edits
 
@@ -125,10 +125,12 @@ access_credentials_file = "path/to/staging-access.json"
 
 Set the zone to match the desktop calendar, then run Atlas with that config.
 Desktop checks for changes every 20 seconds and refreshes the rolling snapshot when
-its contents change. In the phone app, edits to existing one-time events and
-completing or reopening a specific occurrence are saved locally before upload.
-The Pending changes panel shows edits waiting for desktop Atlas, including offline
-changes. A conflicting edit stays in the panel for export or explicit dismissal.
-Calendar on the phone cannot yet create, delete, or change the recurrence of events.
-Use one desktop sync instance per staging workspace and leave the manual snapshot
-publisher for workspaces using the read-only preview.
+its contents change. The phone can create, edit, delete, complete, and reopen
+events. Use the recurrence controls in the event form for daily, weekly, monthly,
+or yearly schedules. Editing or deleting a recurring event affects its entire
+series. Completing or reopening it affects the selected occurrence.
+
+Phone changes are saved locally before upload. The Pending changes panel shows
+changes waiting for desktop Atlas and conflicts that can be exported or dismissed.
+Use one desktop sync instance per workspace. Use the manual snapshot publisher only
+for workspaces using the read-only preview.

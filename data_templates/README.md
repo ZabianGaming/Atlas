@@ -185,7 +185,9 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
 Calendar lines may contain an `event id:` field. Atlas assigns IDs when a
 calendar is first published to the phone preview and keeps them when events
 are edited or moved. Leave existing IDs in place and leave the field off new
-events written by hand.
+events written by hand. Keep `calendar/.phone-deleted/` with the calendar
+when backing it up. Its records keep a retried phone creation from restoring
+an event that was already deleted.
 
 One event per line, any other lines (headings, notes) are ignored:
 

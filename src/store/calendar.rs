@@ -154,6 +154,20 @@ impl Store {
     }
 
     pub fn create_event(&self, event: &Event) -> Result<(), StoreError> {
+        self.write_calendar_event(event, None, None).map(|_| ())
+    }
+
+    pub(crate) fn create_phone_event(&self, event: &Event, id: &str) -> Result<bool, StoreError> {
+        if !valid_phone_event_id(id) {
+            return Err(StoreError::Invalid("Invalid phone Calendar ID.".into()));
+        }
+        let tombstone = self.root.join("calendar/.phone-deleted").join(id);
+        self.write_calendar_event(event, Some(id), Some(&tombstone))
+    }
+
+    fn write_calendar_event(
+        &self, event: &Event, id: Option<&str>, tombstone: Option<&Path>,
+    ) -> Result<bool, StoreError> {
         validate(event)?;
         let _guard = self
             .calendar_lock
@@ -161,11 +175,19 @@ impl Store {
             .unwrap_or_else(PoisonError::into_inner);
         let dir = self.root.join("calendar");
         fs::create_dir_all(&dir)?;
+        if tombstone.map(Path::try_exists).transpose()?.unwrap_or(false) {
+            return Ok(false);
+        }
         let path = calendar_path(&dir, event.date);
         let text = read_year(&path)?.unwrap_or_else(|| new_year_text(event.date));
-        let new = insert_event_line(&text, event, &format_event_line(event, None));
+        let mut line = format_event_line(event, None);
+        if let Some(id) = id {
+            line.push_str(" | event id: ");
+            line.push_str(id);
+        }
+        let new = insert_event_line(&text, event, &line);
         write_atomic(&path, &new)?;
-        Ok(())
+        Ok(true)
     }
 
     pub fn read_event(&self, source: &EventRef) -> Result<Event, StoreError> {
@@ -249,6 +271,13 @@ impl Store {
             .write()
             .unwrap_or_else(PoisonError::into_inner);
         let (path, text, _) = self.read_event_source(source)?;
+        let raw = raw_event_line(&text, source.line).ok_or(StoreError::Conflict)?;
+        if let Ok(Some(id)) = phone_event_id(raw) {
+            let dir = self.root.join("calendar/.phone-deleted");
+            fs::create_dir_all(&dir)?;
+            // Record the deletion first so retrying a phone creation cannot resurrect it.
+            write_atomic(&dir.join(id), "")?;
+        }
         write_atomic(&path, &replace_event_line(&text, source.line, None))?;
         Ok(())
     }
@@ -278,10 +307,14 @@ fn phone_event_id(line: &str) -> Result<Option<&str>, StoreError> {
         key.trim().eq_ignore_ascii_case("event id").then(|| value.trim())
     });
     let Some(id) = fields.next() else { return Ok(None) };
-    if id.len() != 32 || !id.bytes().all(|b| b"0123456789abcdef".contains(&b)) || fields.next().is_some() {
+    if !valid_phone_event_id(id) || fields.next().is_some() {
         return Err(StoreError::Invalid("A calendar event has an invalid ID.".into()));
     }
     Ok(Some(id))
+}
+
+fn valid_phone_event_id(id: &str) -> bool {
+    id.len() == 32 && id.bytes().all(|b| b"0123456789abcdef".contains(&b))
 }
 
 fn new_phone_event_id() -> String {

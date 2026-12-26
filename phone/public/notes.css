@@ -247,10 +247,18 @@ button.primary:enabled:is(:hover, :active) { background: #b3a7ff; }
 .calendar-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 #calendar-edit-form { display: grid; gap: .65rem; }
 #calendar-edit-form label { display: grid; min-width: 0; gap: .25rem; font-size: .875rem; }
-#calendar-edit-form input { min-width: 0; width: 100%; min-height: 2.75rem; padding-inline: .65rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--control); }
+#calendar-edit-form :is(input:not([type="checkbox"]), select) { min-width: 0; width: 100%; min-height: 2.75rem; padding-inline: .65rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--control); color: inherit; font: inherit; }
+#calendar-edit-form .calendar-field-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: 2.75rem; }
+#calendar-edit-form .calendar-field-row :is(input:not([type="checkbox"]), select) { width: auto; max-width: 65%; }
+#calendar-edit-form .calendar-field-row input[type="number"] { width: 8ch; }
+#calendar-edit-form input[type="checkbox"] { width: 1.2rem; height: 1.2rem; accent-color: var(--accent); }
+#event-repeat-fields, #event-monthly-pattern { display: grid; gap: .4rem; }
+#event-weekdays { display: flex; flex-wrap: wrap; gap: .3rem .65rem; border: 1px solid var(--line); border-radius: .65rem; }
+#event-weekdays label { display: flex; align-items: center; min-height: 2.75rem; }
+.calendar-danger { color: var(--error); }
 .calendar-time-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 #calendar-edit-error { margin: 0; color: var(--error); }
-#calendar-edit-error:empty, #event-change-status:empty { display: none; }
+#calendar-edit-error:empty, #calendar-delete-error:empty, #event-change-status:empty { display: none; }
 #calendar-outbox { padding: .5rem .7rem; border: 1px solid var(--line); border-radius: .8rem; }
 #calendar-outbox-title { margin: 0; font-size: 1rem; }
 #calendar-pending li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .35rem; padding-block: .3rem; overflow-wrap: anywhere; }
