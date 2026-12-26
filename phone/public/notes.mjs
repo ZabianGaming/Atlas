@@ -1,5 +1,6 @@
 import { editNote, openNotes, read, removeSetting, savePage, saveResponse, storeSetting } from './storage.mjs';
 import { editWithPhotos, splitPhotos } from './note-photos.mjs';
+import { iconFor, iconTile, node } from './ui.mjs';
 
 const element = id => document.getElementById(id);
 const title = element('title');
@@ -7,6 +8,9 @@ const body = element('body');
 let db;
 let selected;
 let section = null;
+let filter = 'all';
+let pinned = [];
+let recent = [];
 let libraryVersion = 0;
 let editorRevision = null;
 let editorVersion = 0;
@@ -22,7 +26,7 @@ let routeRestore = 0;
 let keyboardBack = false;
 
 function pushRoute(destination) {
-  route = { ...route, section, query: element('search').value, scroll: window.scrollY };
+  route = { ...route, section, filter, query: element('search').value, scroll: window.scrollY };
   history.replaceState({ atlasNotes: route }, '');
   route = { ...destination, index: route.index + 1 };
   history.pushState({ atlasNotes: route }, '');
@@ -34,7 +38,10 @@ function status(message, error = false) {
     if (output.textContent !== message) output.textContent = message;
     output.toggleAttribute('data-error', error);
   }
-  document.querySelector('.dock').toggleAttribute('data-notice', error || !element('sign-in').hidden);
+  const dock = document.querySelector('.dock');
+  const notice = error || !element('sign-in').hidden;
+  dock.toggleAttribute('data-notice', notice);
+  dock.toggleAttribute('data-quiet', !notice && ['Synced', 'Syncing notes…'].includes(message));
 }
 
 function requireSignIn(required) {
@@ -71,6 +78,7 @@ function showSections(records, searching) {
           pushRoute({ section: folder, query: '', scroll: 0 });
         }
         section = folder;
+        filter = 'all';
         element('search').value = '';
         element('section-picker').close();
         window.scrollTo(0, 0);
@@ -86,7 +94,44 @@ function showSections(records, searching) {
     button.setAttribute('aria-current', String(folder === section));
     button.querySelector('.section-count').textContent = folder === null ? records.length : counts.get(folder);
   }
-  element('library-title').textContent = searching ? 'Search results' : section === null ? 'All notes' : folderLabel(section);
+  const chip = element('open-sections');
+  chip.textContent = section === null ? 'Sections' : folderLabel(section);
+  chip.setAttribute('aria-pressed', String(!searching && section !== null));
+  for (const button of document.querySelectorAll('[data-filter]')) {
+    button.setAttribute('aria-pressed', String(!searching && section === null && button.dataset.filter === filter));
+  }
+}
+
+function groupHeading(text, count) {
+  const item = node('li', 'section-heading');
+  item.append(node('h2', '', text), node('span', 'section-note', `${count} ${count === 1 ? 'note' : 'notes'}`));
+  return item;
+}
+
+function noteSnippet(note) {
+  const line = splitPhotos(note.body).map(part => part.text ?? '\n').join('').split(/\r?\n/).map(text => text.trim())
+    .find(text => text && !/^(?:#{1,6}\s|[!`|])/.test(text));
+  // Keep credentials out of the list. Opening the note shows its text.
+  if (line && /\b(?:secrets?|passwords?|passcodes?|tokens?|api keys?)\b/i.test(note.title)) return '••••••••••••';
+  return line?.slice(0, 160) ?? '';
+}
+
+// Pins and recent notes are preferences for this phone. They stay out of the synced note.
+function savePreference(key, value) {
+  storeSetting(db, key, value).catch(() => status('Could not save this preference on your phone.', true));
+}
+
+function showPin() {
+  const on = pinned.includes(selected);
+  const button = element('pin');
+  button.setAttribute('aria-pressed', String(on));
+  button.title = on ? 'Unpin note' : 'Pin note';
+}
+
+function togglePin() {
+  pinned = pinned.includes(selected) ? pinned.filter(id => id !== selected) : [...pinned, selected];
+  savePreference('pinned-notes', pinned);
+  showPin();
 }
 
 async function showLibrary() {
@@ -100,40 +145,63 @@ async function showLibrary() {
   showSections(records, Boolean(search));
   const rows = document.createDocumentFragment();
   let focus;
-  for (const note of records.sort((a, b) => a.title.localeCompare(b.title))) {
-    if (search && ![note.title, note.body, note.folder].some(value => value.toLocaleLowerCase().includes(search))) continue;
-    if (!search && section !== null && note.folder !== section) continue;
-    const item = element('page-row').content.cloneNode(true);
-    const button = item.querySelector('button');
-    button.dataset.page = note.id;
-    item.querySelector('.page-title').textContent = note.title || 'Untitled';
-    const snippet = splitPhotos(note.body).map(part => part.text ?? '\n').join('').split(/\r?\n/).map(line => line.trim())
-      .find(line => line && !/^(?:#{1,6}\s|[!`|])/.test(line));
-    const preview = item.querySelector('.page-snippet');
-    preview.textContent = snippet?.slice(0, 160) ?? '';
-    preview.hidden = !snippet;
-    const meta = item.querySelector('.metadata');
-    meta.textContent = [
-      section === null || search ? folderLabel(note.folder) : '',
-      note.draft ? 'Waiting to sync' : '',
-    ].filter(Boolean).join(' · ');
-    meta.hidden = !meta.textContent;
-    button.addEventListener('click', event => {
-      pushRoute({ section, query: element('search').value, note: note.id });
-      void showNote(note.id, true, event.detail === 0);
-    });
-    if (note.id === focusedPage) focus = button;
-    rows.append(item);
+  function addNotes(notes) {
+    for (const note of notes) {
+      const item = element('page-row').content.cloneNode(true);
+      const button = item.querySelector('button');
+      const title = note.title || 'Untitled';
+      const folder = folderLabel(note.folder);
+      const { icon, tint } = iconFor(title, 'file-text', 'neutral');
+      button.dataset.page = note.id;
+      button.prepend(iconTile(icon, tint));
+      item.querySelector('.page-title').textContent = title;
+      const preview = item.querySelector('.page-snippet');
+      preview.textContent = noteSnippet(note);
+      preview.hidden = !preview.textContent;
+      item.querySelector('.page-pending').hidden = !note.draft;
+      item.querySelector('.page-section').textContent = (section === null || search) && folder !== 'Overview' ? folder : '';
+      button.addEventListener('click', event => {
+        pushRoute({ section, filter, query: element('search').value, note: note.id });
+        void showNote(note.id, true, event.detail === 0);
+      });
+      if (note.id === focusedPage) focus = button;
+      rows.append(item);
+    }
   }
-  const count = rows.children.length;
-  element('note-count').textContent = `${count} ${count === 1 ? 'note' : 'notes'}`;
-  if (!count) {
-    const hint = document.createElement('li');
-    hint.className = 'empty';
-    hint.textContent = search ? 'No notes match your search.'
-      : section === null ? 'No notes on this device yet.' : 'No notes in this section yet.';
-    rows.append(hint);
+  records.sort((a, b) => a.title.localeCompare(b.title));
+  const listed = ids => ids.map(id => records.find(note => note.id === id)).filter(Boolean);
+  let shown;
+  let heading;
+  let hint;
+  if (search) {
+    shown = records.filter(note => [note.title, note.body, note.folder].some(value => value.toLocaleLowerCase().includes(search)));
+    heading = 'Search Results';
+    hint = 'No notes match your search.';
+  } else if (section !== null) {
+    shown = records.filter(note => note.folder === section);
+    heading = folderLabel(section);
+    hint = 'No notes in this section yet.';
+  } else if (filter === 'pinned') {
+    shown = listed(pinned);
+    heading = 'Pinned';
+    hint = 'Open a note and tap the pin to keep it here.';
+  } else if (filter === 'recent') {
+    shown = listed(recent);
+    heading = 'Recent';
+    hint = 'Notes you open on this phone appear here.';
+  } else {
+    const pins = listed(pinned);
+    if (pins.length) {
+      rows.append(groupHeading('Pinned', pins.length));
+      addNotes(pins);
+    }
+    shown = records.filter(note => !pins.includes(note));
+    heading = pins.length ? 'Other Notes' : 'All Notes';
+    hint = pins.length ? '' : 'No notes on this device yet.';
   }
+  if (shown.length || hint) rows.append(groupHeading(heading, shown.length));
+  addNotes(shown);
+  if (!shown.length && hint) rows.append(node('li', 'card empty-card', hint));
   list.replaceChildren(rows);
   list.setAttribute('aria-busy', 'false');
   focus?.focus({ preventScroll: true });
@@ -170,6 +238,7 @@ function openEditor(note) {
   element('editor').hidden = false;
   element('library').hidden = true;
   element('workspace').setAttribute('data-editing', '');
+  showPin();
 }
 
 async function showNote(id, focusPage = false, fromKeyboard = false) {
@@ -180,6 +249,8 @@ async function showNote(id, focusPage = false, fromKeyboard = false) {
   if (!note || version !== editorVersion || (!focusPage && selected !== id)) return false;
   openEditor(note);
   if (focusPage) {
+    recent = [id, ...recent.filter(other => other !== id)].slice(0, 12);
+    savePreference('recent-notes', recent);
     window.scrollTo(0, 0);
     element(fromKeyboard ? 'back' : 'editor').focus({ preventScroll: true });
   }
@@ -202,6 +273,7 @@ async function restoreRoute(destination) {
   route = destination;
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   section = route.section;
+  filter = route.filter ?? 'all';
   element('search').value = route.query;
   if (route.note && await showNote(route.note, true)) return;
   if (restore !== routeRestore) return;
@@ -373,7 +445,10 @@ async function start() {
   history.scrollRestoration = 'manual';
   history.replaceState({ atlasNotes: route }, '');
   section = route.section;
+  filter = route.filter ?? 'all';
   element('search').value = route.query;
+  pinned = await read(db, 'settings', 'pinned-notes') ?? [];
+  recent = await read(db, 'settings', 'recent-notes') ?? [];
   await showLibrary();
   window.addEventListener('popstate', event => {
     if (event.state?.atlasNotes) void restoreRoute(event.state.atlasNotes);
@@ -394,13 +469,22 @@ async function start() {
   element('export').addEventListener('click', () => void exportDrafts());
   element('new').addEventListener('click', () => {
     const id = crypto.randomUUID().replaceAll('-', '');
-    pushRoute({ section, query: element('search').value, note: id });
+    pushRoute({ section, filter, query: element('search').value, note: id });
     openEditor({ id, title: '', body: '', folder: section ?? '', revision: null });
     window.scrollTo(0, 0);
     // Focus in the tap handler so iOS can open the software keyboard.
     title.focus({ preventScroll: true });
     saveEdit();
   });
+  element('pin').addEventListener('click', togglePin);
+  for (const button of document.querySelectorAll('[data-filter]')) {
+    button.addEventListener('click', () => {
+      filter = button.dataset.filter;
+      section = null;
+      element('search').value = '';
+      void showLibrary();
+    });
+  }
   element('back').addEventListener('click', event => {
     keyboardBack = event.detail === 0;
     history.back();

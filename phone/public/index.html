@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090b15">
-  <title>Atlas Calendar</title>
+  <title>Atlas</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/atlas.png">
   <link rel="icon" href="/atlas.png">
@@ -14,26 +14,40 @@
   <script type="module" src="/dashboard.mjs"></script>
 </head>
 <body>
-  <main class="workspace calendar-workspace">
-    <section class="calendar-content" aria-labelledby="calendar-title">
-      <header class="calendar-header">
-        <h1 id="calendar-title">Calendar</h1>
-        <div class="calendar-actions">
-          <button id="calendar-refresh" type="button" class="plain icon-button" aria-label="Refresh calendar" title="Refresh calendar">
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>
-          </button>
-          <button id="calendar-new" type="button" class="primary" hidden>New event</button>
-        </div>
-      </header>
-      <p id="calendar-status" role="status">Opening calendar…</p>
-      <a id="calendar-sign-in" href="/sign-in?return=calendar" hidden>Sign in to refresh</a>
-      <section id="calendar-outbox" hidden aria-labelledby="calendar-outbox-title">
-        <div class="calendar-header">
+  <main class="workspace">
+    <header class="page-header">
+      <div>
+        <h1 id="page-title">Atlas</h1>
+        <p id="page-date"></p>
+      </div>
+      <button id="calendar-new" type="button" class="primary icon-button" aria-label="New event" title="New event" hidden>
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"></use></svg>
+      </button>
+    </header>
+    <div class="page-content">
+      <p id="calendar-status" class="page-status" role="status"></p>
+      <p id="dashboard-status" class="page-status" role="status"></p>
+      <a id="calendar-sign-in" class="sign-in-link" href="/sign-in?return=calendar" hidden>Sign in to refresh</a>
+      <section id="calendar-outbox" class="card" hidden aria-labelledby="calendar-outbox-title">
+        <div class="section-heading">
           <h2 id="calendar-outbox-title">Pending changes</h2>
           <button type="button" id="calendar-export" class="plain">Export</button>
         </div>
         <ul id="calendar-pending" class="calendar-list"></ul>
       </section>
+      <div data-views="today" hidden>
+        <nav class="stats" aria-label="Summary">
+          <a href="/?view=calendar" data-tint="violet"><svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar-days"></use></svg><strong id="stat-events">–</strong><span>Events</span></a>
+          <a href="/?view=lists" data-tint="green"><svg class="icon" aria-hidden="true"><use href="/icons.svg#square-check"></use></svg><strong id="stat-tasks">–</strong><span>Tasks</span></a>
+          <a href="/?view=recurring" data-tint="violet"><svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg><strong id="stat-recurring">–</strong><span>Recurring</span></a>
+          <a href="/notes" data-tint="violet"><svg class="icon" aria-hidden="true"><use href="/icons.svg#file-text"></use></svg><strong id="stat-notes">–</strong><span>Notes</span></a>
+        </nav>
+        <section id="today-events"></section>
+        <section id="today-tasks"></section>
+        <section id="today-due"></section>
+        <section id="today-upcoming"></section>
+        <section id="today-notes"></section>
+      </div>
       <section id="calendar-month" aria-labelledby="calendar-month-title" hidden>
         <div class="calendar-month-header">
           <h2 id="calendar-month-title"></h2>
@@ -55,20 +69,22 @@
           <div id="calendar-month-preview" class="calendar-days" aria-hidden="true" inert hidden></div>
         </div>
       </section>
-      <div id="calendar-agenda"></div>
-    </section>
-    <section id="phone-dashboard" class="calendar-content" aria-labelledby="dashboard-title" hidden>
-      <h1 id="dashboard-title"></h1>
-      <p id="dashboard-status" role="status"></p>
-      <div id="dashboard-content"></div>
-    </section>
+      <div id="calendar-agenda" data-views="calendar" hidden></div>
+      <div id="dashboard-content" data-views="lists recurring" hidden></div>
+      <div class="sync-line">
+        <span id="synced-at"></span>
+        <button id="refresh" type="button" class="plain icon-button" aria-label="Refresh" title="Refresh">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>
+        </button>
+      </div>
+    </div>
     <footer class="dock">
       <nav class="phone-nav" aria-label="Atlas">
-        <a href="/" id="today-link">Today</a>
-        <a href="/?view=calendar" id="calendar-link">Calendar</a>
-        <a href="/?view=lists" id="lists-link">Lists</a>
-        <a href="/?view=recurring" id="recurring-link">Recurring</a>
-        <a href="/notes">Notes</a>
+        <a href="/" id="today-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#house"></use></svg>Today</a>
+        <a href="/?view=calendar" id="calendar-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar-days"></use></svg>Calendar</a>
+        <a href="/?view=lists" id="lists-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-bullets"></use></svg>Lists</a>
+        <a href="/?view=recurring" id="recurring-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>Recurring</a>
+        <a href="/notes" id="notes-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#file-text"></use></svg>Notes</a>
       </nav>
     </footer>
   </main>

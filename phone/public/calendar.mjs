@@ -1,8 +1,9 @@
 import { openNotes, read, removeSetting, storeSetting } from './storage.mjs';
 import { loadRecurrence, readRecurrence, startRecurrenceForm } from './calendar-recurrence.mjs';
+import { addDays, dateTile, dayIn, emptyCard, link, longDay, node, relativeDay, sectionHeading } from './ui.mjs';
+import { showSynced, view } from './views.mjs';
 
 const element = id => document.getElementById(id);
-const view = new URLSearchParams(location.search).get('view');
 const agendaView = view === 'calendar';
 const dashboardView = ['lists', 'recurring'].includes(view);
 const status = element('calendar-status');
@@ -18,29 +19,12 @@ let outbox = [];
 let activeEvent;
 let selectedDay;
 let saving = false;
+let recurring = [];
 const details = element('event-details');
 const editDialog = element('calendar-edit-dialog');
 const deleteDialog = element('calendar-delete-dialog');
 const changeKey = id => 'calendar-change-' + id;
 
-if (dashboardView) document.querySelector('.calendar-content').hidden = true;
-else element(agendaView ? 'calendar-link' : 'today-link').setAttribute('aria-current', 'page');
-element('calendar-title').textContent = agendaView ? 'Calendar' : 'Today';
-if (!agendaView) element('calendar-sign-in').href = '/sign-in?return=today';
-
-function dayIn(timeZone) {
-  const values = new Intl.DateTimeFormat('en', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(new Date());
-  const parts = Object.fromEntries(values.map(({ type, value }) => [type, value]));
-  return `${parts.year}-${parts.month}-${parts.day}`;
-}
-
-function addDays(day, count) {
-  const date = new Date(day + 'T00:00:00Z');
-  date.setUTCDate(date.getUTCDate() + count);
-  return date.toISOString().slice(0, 10);
-}
 
 function timeLabel(event) {
   if (!event.time) return 'All day';
@@ -244,57 +228,59 @@ async function sendChanges(workspace) {
 }
 
 function exportChanges() {
-  const link = document.createElement('a');
+  const download = document.createElement('a');
   const url = URL.createObjectURL(new Blob([JSON.stringify(outbox, null, 2)], { type: 'application/json' }));
-  link.href = url;
-  link.download = 'atlas-calendar-changes.json';
-  link.click();
+  download.href = url;
+  download.download = 'atlas-calendar-changes.json';
+  download.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-function group(container, title, rows, emptyMessage, { showDates = false, selectedDayView = false } = {}) {
-  const heading = document.createElement('h2');
-  heading.textContent = title;
-  container.append(heading);
-  if (!rows.length) {
-    const empty = document.createElement('p');
-    empty.className = 'calendar-empty';
-    empty.textContent = emptyMessage;
-    container.append(empty);
-    return;
+const sortRows = (a, b) => a.day.localeCompare(b.day) || (a.event?.time ?? '').localeCompare(b.event?.time ?? '')
+  || (a.event ?? a.item).title.localeCompare((b.event ?? b.item).title);
+
+function eventRow({ event, day }, dated, today) {
+  const row = document.createElement('li');
+  const button = node('button', 'row');
+  button.type = 'button';
+  const copy = node('span', 'row-copy');
+  const details = [timeLabel(event), event.location, event.completed.includes(day) ? 'Completed' : null];
+  if (dated) {
+    button.append(dateTile(day));
+    details.push(relativeDay(day, today));
+  } else {
+    button.classList.add('event-row');
   }
-  const list = document.createElement('ul');
-  list.className = 'calendar-list';
-  for (const { event, day } of rows) {
-    const item = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    const name = document.createElement('span');
-    name.textContent = event.title;
-    const meta = document.createElement('span');
-    meta.className = 'calendar-event-meta';
-    meta.textContent = [
-      showDates ? dateLabel.format(new Date(day)) : null, selectedDayView ? null : timeLabel(event),
-      event.location, event.completed.includes(day) ? 'Completed' : null,
-    ].filter(Boolean).join(' · ');
-    if (selectedDayView) {
-      button.classList.add('calendar-day-event');
-      const main = document.createElement('span');
-      main.className = 'calendar-event-main';
-      main.append(name);
-      if (meta.textContent) main.append(meta);
-      const time = document.createElement('span');
-      time.className = 'calendar-event-time';
-      time.textContent = timeLabel(event);
-      button.append(main, time);
-    } else {
-      button.append(name, meta);
-    }
-    button.addEventListener('click', () => showDetails(event, day));
-    item.append(button);
-    list.append(item);
-  }
-  container.append(list);
+  copy.append(node('span', 'row-title', event.title), node('span', 'row-meta', details.filter(Boolean).join(' · ')));
+  button.append(copy);
+  button.addEventListener('click', () => showDetails(event, day));
+  row.append(button);
+  return row;
+}
+
+function recurringRow({ item, day }, today) {
+  const row = document.createElement('li');
+  const anchor = link('/?view=recurring', 'row');
+  const copy = node('span', 'row-copy');
+  copy.append(node('span', 'row-title', item.title), node('span', 'row-meta', 'Recurring · ' + relativeDay(day, today)));
+  anchor.append(dateTile(day), copy);
+  row.append(anchor);
+  return row;
+}
+
+function eventCard(rows) {
+  const list = node('ul', 'card rows');
+  list.append(...rows);
+  return list;
+}
+
+// The next open occurrence of each series, up to its reminder window or the given number of days.
+function upcomingEvents(calendar, today, days, reminders) {
+  return calendar.series.flatMap(event => {
+    const last = addDays(today, reminders ? Math.max(days, Math.min(event.reminder_days, 152)) : days);
+    const day = event.dates.find(date => date > today && date <= last && !event.completed.includes(date));
+    return day ? [{ event, day }] : [];
+  });
 }
 
 function monthStart(day, offset = 0) {
@@ -483,52 +469,66 @@ function renderMonth(calendar, today) {
   element('calendar-month-title').textContent = monthLabel.format(new Date(first));
   element('calendar-prev').disabled = first <= calendar.from;
   element('calendar-next').disabled = next > calendar.through;
-  element('calendar-today').disabled = today === selectedDay || today < calendar.from || today > calendar.through;
+  element('calendar-today').hidden = today === selectedDay || today < calendar.from || today > calendar.through;
   const hadFocus = monthGrid.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
   monthGrid.replaceChildren(monthCells(calendar, today, selectedDay));
   if (hadFocus) monthGrid.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
 }
 
+function renderToday(calendar) {
+  const today = dayIn(calendar.timezone);
+  const available = today >= calendar.from && today <= calendar.through;
+  const current = calendar.series.filter(event => event.dates.includes(today))
+    .map(event => ({ event, day: today })).sort(sortRows);
+  element('page-date').textContent = longDay(today);
+  element('stat-events').textContent = available ? current.length : '–';
+  const events = element('today-events');
+  events.replaceChildren();
+  if (!available) events.append(emptyCard('Today is outside the downloaded calendar.', 'calendar-days'));
+  else if (current.length) {
+    events.append(sectionHeading("Today's Events", 'calendar-days'), eventCard(current.map(row => eventRow(row, false, today))));
+  }
+  const upcoming = upcomingEvents(calendar, today, 7, true).sort(sortRows);
+  const more = link('/?view=calendar', 'section-link', 'Calendar');
+  element('today-upcoming').replaceChildren(sectionHeading('Upcoming', 'calendar-days', more),
+    upcoming.length ? eventCard(upcoming.map(row => eventRow(row, true, today)))
+      : emptyCard('No events in the next 7 days', 'calendar-days'));
+}
+
 function render() {
   const container = element('calendar-agenda');
   const calendar = saved?.calendar;
-  container.replaceChildren();
   element('calendar-new').hidden = !calendar?.full_editor;
   element('calendar-month').hidden = !calendar || !agendaView;
+  container.replaceChildren();
   if (!calendar) return;
+  if (!agendaView) {
+    renderToday(calendar);
+    return;
+  }
   const today = dayIn(calendar.timezone);
   if (!selectedDay || selectedDay < calendar.from || selectedDay > calendar.through) {
     selectedDay = [calendar.from, today, calendar.through].sort()[1];
   }
-  if (agendaView) renderMonth(calendar, today);
-  const day = agendaView ? selectedDay : today;
-  if (day < calendar.from || day > calendar.through) {
-    const notice = document.createElement('p');
-    notice.textContent = 'This date is outside the downloaded calendar.';
-    container.append(notice);
-    return;
+  renderMonth(calendar, today);
+  const rows = calendar.series.filter(event => event.dates.includes(selectedDay))
+    .map(event => ({ event, day: selectedDay })).sort(sortRows);
+  container.append(sectionHeading(longDay(selectedDay)), rows.length
+    ? eventCard(rows.map(row => eventRow(row, false, today)))
+    : emptyCard(selectedDay === today ? 'No events today' : 'No events on this day', 'calendar-days'));
+  const horizon = addDays(today, 30);
+  const due = recurring.filter(item => item.due && item.due > today && item.due <= horizon)
+    .map(item => ({ item, day: item.due }));
+  const upcoming = [...upcomingEvents(calendar, today, 30, false), ...due].sort(sortRows);
+  if (upcoming.length) {
+    container.append(sectionHeading('Upcoming', 'calendar-days', node('span', 'section-note', 'Next 30 days')),
+      eventCard(upcoming.map(row => row.event ? eventRow(row, true, today) : recurringRow(row, today))));
   }
-  const sortRows = (a, b) => a.day.localeCompare(b.day) || (a.event.time ?? '').localeCompare(b.event.time ?? '')
-    || a.event.title.localeCompare(b.event.title);
-  if (!agendaView) {
-    const current = calendar.series.filter(event => event.dates.includes(today)).map(event => ({ event, day: today }));
-    const due = calendar.series.flatMap(event => {
-      const max = addDays(today, Math.min(event.reminder_days, 152));
-      const next = event.dates.find(day => day > today && day <= max && !event.completed.includes(day));
-      return next ? [{ event, day: next }] : [];
-    });
-    group(container, dateLabel.format(new Date(today)), current.sort(sortRows), 'No events today.');
-    group(container, 'Due soon', due.sort(sortRows), 'No upcoming reminders in the downloaded calendar.', { showDates: true });
-    return;
-  }
-  const rows = calendar.series.filter(event => event.dates.includes(day))
-    .map(event => ({ event, day })).sort(sortRows);
-  group(container, dateLabel.format(new Date(day)), rows, 'No events on this day.', { selectedDayView: true });
 }
 
 function showStatus(message) {
-  const time = saved?.synced_at ? new Date(saved.synced_at).toLocaleString() : null;
-  status.textContent = [message, time ? `Desktop snapshot ${time}` : null].filter(Boolean).join(' · ');
+  status.textContent = message;
+  showSynced(saved?.synced_at);
 }
 
 async function refresh() {
@@ -538,7 +538,7 @@ async function refresh() {
     return;
   }
   refreshing = true;
-  element('calendar-refresh').disabled = true;
+  element('refresh').disabled = true;
   try {
     const snapshot = () => fetch('/api/calendar', { cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(20000) });
     const response = await snapshot();
@@ -581,15 +581,17 @@ async function refresh() {
     outbox = await readOutbox().catch(() => outbox);
     renderOutbox();
     refreshing = false;
-    element('calendar-refresh').disabled = false;
+    element('refresh').disabled = false;
   }
 }
 
 async function start() {
   db = await openNotes();
   saved = await read(db, 'settings', calendarKey);
+  recurring = (await read(db, 'settings', 'desktop-dashboard'))?.dashboard?.recurring ?? [];
   outbox = await readOutbox();
   render();
+  showSynced(saved?.synced_at);
   renderOutbox();
   startRecurrenceForm();
   element('event-edit').addEventListener('click', () => openEventEditor());
@@ -604,7 +606,7 @@ async function start() {
   element('calendar-prev').addEventListener('click', () => moveMonth(-1));
   element('calendar-next').addEventListener('click', () => moveMonth(1));
   element('calendar-today').addEventListener('click', () => selectCalendarDay(dayIn(saved.calendar.timezone)));
-  element('calendar-refresh').addEventListener('click', refresh);
+  element('refresh').addEventListener('click', refresh);
   window.addEventListener('online', refresh);
   window.addEventListener('offline', () => showStatus('Offline'));
   window.addEventListener('pageshow', event => { if (event.persisted) void refresh(); });

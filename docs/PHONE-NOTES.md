@@ -145,6 +145,14 @@ bottom navigation. **Today** shows unfinished list items, recurring reminders,
 and Quick Notes. The phone can read the last downloaded copy offline. Change
 these items from desktop Atlas.
 
+**Lists** shows a tile for each list with its progress. Open a tile to read its items.
+**Recurring** groups verification tasks separately and filters by category. Tap a card for
+its notes and link.
+
+In **Notes**, use the pin in the editor to keep a note at the top. Pins and the **Recent**
+filter are stored on that phone and do not sync. The list hides the preview of notes titled
+as a secret, password, passcode, token or API key.
+
 This is a live dashboard snapshot. Local Git history, completion logs, Notes
 Trash, and unrelated files are outside the snapshot. Notes and Calendar keep
 their own sync connections.

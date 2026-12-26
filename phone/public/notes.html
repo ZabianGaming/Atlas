@@ -15,25 +15,29 @@
 <body>
   <main id="workspace" class="workspace">
     <section id="library" aria-labelledby="library-title">
-      <header class="library-header">
-        <div class="toolbar">
-          <button type="button" class="plain" id="open-sections" aria-haspopup="dialog" disabled>
-            <svg class="icon" aria-hidden="true"><use href="/icons.svg#folder"></use></svg>
-            Sections
-          </button>
+      <header class="page-header">
+        <h1 id="library-title" tabindex="-1">Notes</h1>
+        <div class="header-actions">
           <button type="button" class="plain icon-button" data-settings aria-label="Sync settings" aria-haspopup="dialog" title="Sync settings">
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#ellipsis"></use></svg>
           </button>
+          <button type="button" class="primary icon-button" id="new" aria-label="New note" title="New note" disabled>
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"></use></svg>
+          </button>
         </div>
-        <div class="library-heading">
-          <h1 id="library-title" tabindex="-1">All notes</h1>
-          <span id="note-count"></span>
-        </div>
+      </header>
+      <div class="library-tools">
         <label class="search">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg>
-          <input id="search" type="search" aria-label="Search all notes" placeholder="Search notes" autocomplete="off">
+          <input id="search" type="search" aria-label="Search all notes" placeholder="Search notes…" autocomplete="off">
         </label>
-      </header>
+        <div class="chips" role="group" aria-label="Filter notes">
+          <button type="button" class="chip" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="chip" data-filter="pinned" aria-pressed="false">Pinned</button>
+          <button type="button" class="chip" data-filter="recent" aria-pressed="false">Recent</button>
+          <button type="button" class="chip" id="open-sections" aria-haspopup="dialog" aria-pressed="false" disabled>Sections</button>
+        </div>
+      </div>
       <ul id="notes" aria-label="Notes" aria-busy="true">
         <li class="empty">Opening local notes…</li>
       </ul>
@@ -46,6 +50,9 @@
           Notes
         </button>
         <span id="folder"></span>
+        <button type="button" class="plain icon-button" id="pin" aria-pressed="false" aria-label="Pin note" title="Pin note">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#pin"></use></svg>
+        </button>
         <button type="button" class="plain icon-button" data-settings aria-label="Sync settings" aria-haspopup="dialog" title="Sync settings">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#ellipsis"></use></svg>
         </button>
@@ -66,16 +73,12 @@
         <p id="status" role="status"></p>
         <a id="sign-in" href="/sign-in" data-sign-in hidden>Sign in</a>
       </div>
-      <button type="button" class="primary" id="new" disabled>
-        <svg class="icon" aria-hidden="true"><use href="/icons.svg#square-pen"></use></svg>
-        New note
-      </button>
       <nav class="phone-nav" aria-label="Atlas">
-        <a href="/">Today</a>
-        <a href="/?view=calendar">Calendar</a>
-        <a href="/?view=lists" id="lists-link">Lists</a>
-        <a href="/?view=recurring" id="recurring-link">Recurring</a>
-        <a href="/notes" aria-current="page">Notes</a>
+        <a href="/" id="today-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#house"></use></svg>Today</a>
+        <a href="/?view=calendar" id="calendar-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#calendar-days"></use></svg>Calendar</a>
+        <a href="/?view=lists" id="lists-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-bullets"></use></svg>Lists</a>
+        <a href="/?view=recurring" id="recurring-link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>Recurring</a>
+        <a href="/notes" id="notes-link" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/icons.svg#file-text"></use></svg>Notes</a>
       </nav>
     </footer>
   </main>
@@ -107,15 +110,13 @@
 
   <template id="page-row">
     <li>
-      <button type="button" class="page">
+      <button type="button" class="page card">
         <span class="page-copy">
           <span class="page-title"></span>
-          <span class="page-details">
-            <span class="metadata" hidden></span>
-            <span class="page-snippet" hidden></span>
-          </span>
+          <span class="page-snippet" hidden></span>
+          <span class="page-pending" hidden>Waiting to sync</span>
         </span>
-        <svg class="icon page-arrow" aria-hidden="true"><use href="/icons.svg#chevron-right"></use></svg>
+        <span class="page-section"></span>
       </button>
     </li>
   </template>
