@@ -309,11 +309,35 @@ function selectCalendarDay(day, focus = false) {
 }
 
 function moveMonth(offset) {
+  if (element(offset < 0 ? 'calendar-prev' : 'calendar-next').disabled) return;
   const first = monthStart(selectedDay, offset);
   const last = addDays(monthStart(first, 1), -1);
   const sameDay = addDays(first, Number(selectedDay.slice(8)) - 1);
   const { from, through } = saved.calendar;
   selectCalendarDay([from, [sameDay, last, through].sort()[0]].sort()[1]);
+}
+
+function bindMonthSwipes() {
+  let start;
+  let suppressTap = false;
+  monthGrid.addEventListener('pointerdown', event => {
+    suppressTap = false;
+    start = event.pointerType === 'touch' && event.isPrimary
+      ? { x: event.clientX, y: event.clientY, id: event.pointerId } : undefined;
+  });
+  monthGrid.addEventListener('pointercancel', () => { start = undefined; });
+  monthGrid.addEventListener('pointerup', event => {
+    if (start?.id !== event.pointerId) return;
+    const vertical = event.clientY - start.y;
+    const horizontal = event.clientX - start.x;
+    start = undefined;
+    if (Math.abs(vertical) < 45 || Math.abs(vertical) < Math.abs(horizontal) * 1.5) return;
+    suppressTap = true;
+    moveMonth(vertical > 0 ? 1 : -1);
+  });
+  monthGrid.addEventListener('click', event => {
+    if (suppressTap && event.detail !== 0) event.stopPropagation();
+  }, { capture: true });
 }
 
 function renderMonth(calendar, today) {
@@ -490,6 +514,7 @@ async function start() {
   element('calendar-edit-form').addEventListener('submit', saveEvent);
   element('calendar-edit-cancel').addEventListener('click', () => editDialog.close());
   element('calendar-export').addEventListener('click', exportChanges);
+  if (agendaView) bindMonthSwipes();
   element('calendar-prev').addEventListener('click', () => moveMonth(-1));
   element('calendar-next').addEventListener('click', () => moveMonth(1));
   element('calendar-today').addEventListener('click', () => selectCalendarDay(dayIn(saved.calendar.timezone)));
