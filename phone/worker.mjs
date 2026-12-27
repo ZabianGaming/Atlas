@@ -128,10 +128,7 @@ async function receiptsResponse(request, receipts) {
   } catch (error) {
     console.error('Receipts Worker failed', error?.message);
   }
-  return new Response('Receipts is unavailable right now. The rest of Atlas still works.', {
-    status: 503,
-    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
-  });
+  return notice('Receipts is unavailable right now. The rest of Atlas still works.', 503);
 }
 
 export default {

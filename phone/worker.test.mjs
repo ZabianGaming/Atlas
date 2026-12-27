@@ -333,7 +333,9 @@ test('a refused sign-in explains why and links back to Atlas', async t => {
 test('Receipts requests go to the Receipts Worker and its failures stay contained', async t => {
   const { call, env } = await fixture(t);
   assert.equal((await call('/receipts?q=a')).headers.get('Location'), '/receipts/?q=a');
-  assert.equal((await call('/receipts/')).status, 503);
+  const unavailable = await call('/receipts/');
+  assert.equal(unavailable.status, 503);
+  assert.match(await unavailable.text(), /<a href="\/">/);
   const seen = [];
   env.RECEIPTS = { fetch: async request => { seen.push(request); return new Response('receipts'); } };
   assert.equal(await (await call('/receipts/api/list?q=a')).text(), 'receipts');
