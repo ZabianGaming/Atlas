@@ -228,7 +228,7 @@ async fn receipts_link_needs_phone_sync_and_survives_menu_refresh() {
 - [ ] **Step 5:** Run `cargo test`, `cargo clippy --all-targets -- -D warnings` and `npm test`. Expected: everything passes with no warnings.
 - [ ] **Step 6: Update the docs.** In `docs/ROADMAP.md`, move Receipts from planned to available. In `docs/PHONE-NOTES.md`, describe the tab, the desktop link, and that Receipts' data lives only in the cloud, not in `data/`.
 - [ ] **Step 7:** Commit as `Link to Receipts from desktop Atlas`, then push the branch.
-- [ ] **Step 8: Release after approval,** once the Receipts project confirms M2 and its trial results. Merge, push `main` and run `powershell -ExecutionPolicy Bypass -File scripts\build-exe.ps1`. Then check the desktop link, and on the iPhone from the home screen icon:
+- [ ] **Step 8: Release after approval,** once the Receipts project confirms M2 and its trial results. Just before merging, check that `CACHE` in `sw.js` is higher than on `main`, or installed phones won't get the tab. Merge, push `main` and run `powershell -ExecutionPolicy Bypass -File scripts\build-exe.ps1`. Then check the desktop link, and on the iPhone from the home screen icon:
   - All six tabs open without leaving the app for Safari.
   - Signing in after the session expires returns to the right tab.
   - Receipts opens in airplane mode.

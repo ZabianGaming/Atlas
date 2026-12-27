@@ -322,10 +322,20 @@ test('unknown addresses are not found and the deployed Worker can serve them', a
   assert.equal(config.assets.binding, 'ASSETS');
 });
 
+test('a refused sign-in explains why and links back to Atlas', async t => {
+  const { call } = await fixture(t);
+  const response = await call('/sign-in', { token: await assertion({ email: 'someone@example.com' }) });
+  assert.equal(response.status, 403);
+  assert.match(response.headers.get('Content-Type'), /^text\/html/);
+  assert.match(await response.text(), /cannot use Atlas[\s\S]*<a href="\/">/);
+});
+
 test('Receipts requests go to the Receipts Worker and its failures stay contained', async t => {
   const { call, env } = await fixture(t);
   assert.equal((await call('/receipts?q=a')).headers.get('Location'), '/receipts/?q=a');
-  assert.equal((await call('/receipts/')).status, 503);
+  const unavailable = await call('/receipts/');
+  assert.equal(unavailable.status, 503);
+  assert.match(await unavailable.text(), /<a href="\/">/);
   const seen = [];
   env.RECEIPTS = { fetch: async request => { seen.push(request); return new Response('receipts'); } };
   assert.equal(await (await call('/receipts/api/list?q=a')).text(), 'receipts');
