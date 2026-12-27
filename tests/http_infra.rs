@@ -130,3 +130,15 @@ async fn version_is_stable_per_process_and_unique_per_start() {
     let b = state(t.path());
     assert_ne!(v1, body_string(get(&b, "/version").await).await);
 }
+
+#[tokio::test]
+async fn receipts_link_needs_phone_sync_and_survives_menu_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = state(dir.path());
+    let linked = plain.clone().with_receipts_url(Some("https://atlas.example.com/receipts/".into()));
+    let link = r#"<a href="https://atlas.example.com/receipts/" target="_blank" rel="noopener">"#;
+    for page in ["/", "/lists", "/notes", "/calendar", "/recurring", "/fragments/shell?nav=notes"] {
+        assert!(body_string(get(&linked, page).await).await.contains(link), "{page}");
+        assert!(!body_string(get(&plain, page).await).await.contains("/receipts/"), "{page}");
+    }
+}

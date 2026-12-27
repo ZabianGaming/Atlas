@@ -49,8 +49,8 @@ from the sidebar and allow browser notifications. Atlas checks while a window is
    Editing these on the phone and Quick Add are future workflows.
    See the [mobile dashboard plan](superpowers/plans/2026-12-25-atlas-mobile-dashboard.md).
 4. **Notes import and document previews.** Test importing a OneNote notebook and previewing attached documents.
-5. **Receipts tab.** Planned. The separate Receipts app will open as a phone tab and a desktop link, with its own
-   Worker and storage. See the [Receipts tab plan](superpowers/plans/2026-12-27-atlas-receipts-tab.md).
+5. **Receipts tab.** Available. The separate Receipts app opens as a phone tab and a desktop link, with its own
+   Worker and storage. Receipt spending in Finance and return deadlines in Calendar are possible later. See the [Receipts tab plan](superpowers/plans/2026-12-27-atlas-receipts-tab.md).
 
 Later polish (phase 6): a system-tray icon (open / quit), then visual polish against
 `docs/design/ref-*.png`.

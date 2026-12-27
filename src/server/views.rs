@@ -25,6 +25,7 @@ impl Ring {
 }
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use chrono::{Days, NaiveDate};
 
@@ -112,13 +113,14 @@ pub struct Shell {
     pub recurring: usize,
     pub lists_open: usize,
     pub notes: usize,
+    pub receipts_url: Option<Arc<str>>,
 }
 
 impl Shell {
-    pub fn new(nav: &'static str, snap: &Snapshot, today: NaiveDate) -> Shell {
+    pub fn new(nav: &'static str, snap: &Snapshot, today: NaiveDate, receipts_url: Option<Arc<str>>) -> Shell {
         let overdue = super::panels::overdue_total(snap, today);
         let lists_open = snap.lists.iter().map(|l| l.open().count()).sum();
-        Shell { oob: false, nav, date_label: header_date(today), overdue, recurring: snap.recurring.len(), lists_open, notes: snap.notes.len() }
+        Shell { oob: false, nav, date_label: header_date(today), overdue, recurring: snap.recurring.len(), lists_open, notes: snap.notes.len(), receipts_url }
     }
 }
 

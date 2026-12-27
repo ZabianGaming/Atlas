@@ -182,7 +182,7 @@ fn form_page(state: &AppState, is_new: bool, action: String, mut form: FormInput
         form.recurrence.repeat_start = state.clock.today().to_string();
     }
     FormPage {
-        shell: Shell::new("recurring", &state.store.load_all(), state.clock.today()),
+        shell: state.shell("recurring", &state.store.load_all()),
         is_new,
         action,
         form,
@@ -219,7 +219,7 @@ pub async fn list(State(state): State<AppState>) -> Response {
         })
         .collect();
     let errors = crate::index::all_problems(&snap, today);
-    render(&ListPage { shell: Shell::new("recurring", &snap, today), groups, errors })
+    render(&ListPage { shell: state.shell("recurring", &snap), groups, errors })
 }
 
 pub async fn new_form(State(state): State<AppState>) -> Response {

@@ -24,6 +24,7 @@ use chrono::NaiveDate;
 use tokio::sync::broadcast;
 
 use crate::index::{render_index, write_index_if_changed};
+use crate::model::Snapshot;
 use crate::store::Store;
 
 pub trait Clock: Send + Sync {
@@ -57,6 +58,8 @@ pub struct AppState {
     /// Unique per server start. The page reloads itself when this changes,
     /// so a rebuilt atlas.exe shows up without touching the window.
     pub build_id: Arc<str>,
+    /// Where the online Receipts app opens. Set when phone sync is configured.
+    pub receipts_url: Option<Arc<str>>,
 }
 
 fn new_build_id() -> Arc<str> {
@@ -72,7 +75,17 @@ fn new_build_id() -> Arc<str> {
 impl AppState {
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> Self {
         let (changes, _) = broadcast::channel(16);
-        AppState { store: Arc::new(store), clock, changes, build_id: new_build_id() }
+        AppState { store: Arc::new(store), clock, changes, build_id: new_build_id(), receipts_url: None }
+    }
+
+    pub fn with_receipts_url(mut self, url: Option<String>) -> Self {
+        self.receipts_url = url.map(Into::into);
+        self
+    }
+
+    /// The sidebar and top bar for a page.
+    pub(crate) fn shell(&self, nav: &'static str, snap: &Snapshot) -> views::Shell {
+        views::Shell::new(nav, snap, self.clock.today(), self.receipts_url.clone())
     }
 
     /// Regenerate INDEX.md (only written if it changed) and tell listeners.

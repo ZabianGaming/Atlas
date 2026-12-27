@@ -78,7 +78,7 @@ pub async fn page(State(state): State<AppState>) -> Response {
     let snap = state.store.load_all();
     let cards = snap.lists.iter().enumerate().map(|(i, l)| list_card(l, i, today, None)).collect();
     let errors = crate::index::all_problems(&snap, today);
-    render(&ListsPage { shell: Shell::new("lists", &snap, today), cards, errors })
+    render(&ListsPage { shell: state.shell("lists", &snap), cards, errors })
 }
 
 pub async fn create(State(state): State<AppState>, Form(form): Form<TitleForm>) -> Response {

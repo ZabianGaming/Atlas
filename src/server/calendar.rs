@@ -284,7 +284,7 @@ pub async fn page(State(state): State<AppState>, Query(query): Query<CalendarQue
     let today = state.clock.today();
     let period = query.period(today);
     render(&CalendarPage {
-        shell: Shell::new("calendar", &state.store.load_all(), today),
+        shell: state.shell("calendar", &state.store.load_all()),
         vm: PeriodVm::new(&state, period, today),
         refresh_url: period.url("/calendar/period"),
     })
@@ -427,7 +427,7 @@ pub async fn details(State(state): State<AppState>, Query(query): Query<Calendar
     if query.dialog {
         render(&EventDetailsDialog { details })
     } else {
-        render(&EventDetailsPage { shell: Shell::new("calendar", &state.store.load_all(), today), details })
+        render(&EventDetailsPage { shell: state.shell("calendar", &state.store.load_all()), details })
     }
 }
 
@@ -553,7 +553,7 @@ fn form_page(
         render(&EventDialog { editor, confirm })
     } else {
         render(&FormPage {
-            shell: Shell::new("calendar", &state.store.load_all(), today),
+            shell: state.shell("calendar", &state.store.load_all()),
             heading: mode.heading(),
             confirm,
             editor,

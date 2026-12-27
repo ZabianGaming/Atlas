@@ -67,7 +67,7 @@ pub async fn index(State(state): State<AppState>, axum::extract::Query(query): a
     let today = state.clock.today();
     let snap = state.store.load_all();
     let vm = build_dashboard(&snap, today, query.view(&snap, today));
-    render(&DashboardPage { shell: Shell::new("dashboard", &snap, today), vm })
+    render(&DashboardPage { shell: state.shell("dashboard", &snap), vm })
 }
 
 pub async fn fragment(State(state): State<AppState>, axum::extract::Query(query): axum::extract::Query<MiniCalendarQuery>) -> Response {
@@ -145,7 +145,7 @@ pub async fn shell_fragment(State(state): State<AppState>, axum::extract::Query(
         "calendar" => "calendar",
         _ => "dashboard",
     };
-    let mut shell = Shell::new(nav, &state.store.load_all(), state.clock.today());
+    let mut shell = state.shell(nav, &state.store.load_all());
     shell.oob = true;
     render(&ShellFragment { shell })
 }

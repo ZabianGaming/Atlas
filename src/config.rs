@@ -32,6 +32,11 @@ pub struct PhoneCalendarConfig {
 }
 
 impl PhoneSyncConfig {
+    /// The Receipts app is served under the same address as phone sync.
+    pub fn receipts_url(&self) -> String {
+        format!("{}/receipts/", self.url.trim_end_matches('/'))
+    }
+
     fn resolve_files(mut self, base: &Path) -> Self {
         self.access_credentials_file = self.access_credentials_file.map(|p| base.join(p));
         self.key_file = self.key_file.map(|p| base.join(p));
@@ -158,5 +163,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("atlas.toml"), "port = \"abc\"\n").unwrap();
         assert!(Config::load(&dir.path().join("atlas.toml")).is_err());
+    }
+
+    #[test]
+    fn receipts_url_handles_a_trailing_slash() {
+        for url in ["https://atlas.example.com", "https://atlas.example.com/"] {
+            let config = PhoneSyncConfig { url: url.into(), access_credentials_file: None, key_file: None };
+            assert_eq!(config.receipts_url(), "https://atlas.example.com/receipts/");
+        }
     }
 }

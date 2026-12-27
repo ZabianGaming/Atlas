@@ -103,7 +103,8 @@ async fn main() -> anyhow::Result<()> {
     let store = Store::new(config.data_dir.clone());
     store.ensure_layout()?;
     tracing::info!("Atlas serving {} from {}", url, config.data_dir.display());
-    let state = AppState::new(store, Arc::new(SystemClock));
+    let state = AppState::new(store, Arc::new(SystemClock))
+        .with_receipts_url(config.phone_sync.as_ref().map(|sync| sync.receipts_url()));
     if let Some(calendar) = config.phone_calendar {
         if let Err(error) = atlas::phone_sync::start_calendar(state.clone(), calendar) {
             tracing::error!("could not start phone Calendar sync: {error}");

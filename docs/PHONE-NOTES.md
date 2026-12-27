@@ -78,6 +78,11 @@ rest of `/receipts/` public so its page can open offline. Receipts checks the Ac
 owner itself. The `receipts` Worker must exist before Atlas is deployed. If it fails, only
 `/receipts/` shows an error.
 
+The phone's **Receipts** tab opens `/receipts/`. Desktop Atlas shows a **Receipts** link in the sidebar
+when `[phone_sync]` is configured, and opens the same page in the browser. Receipts are stored only in
+the cloud, not in `data/`. The Receipts page keeps its own copy of the tab bar, so change it in both
+projects.
+
 Set these Worker variables in Cloudflare before deploying:
 
 - `ATLAS_ACCESS_ISSUER` is the Zero Trust team URL, for example

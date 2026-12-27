@@ -177,7 +177,6 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
         return Err(NoteError::NotFound);
     }
     let root = state.store.root();
-    let today = state.clock.today();
     let snap = state.store.load_all();
     let note = if q.trash {
         None
@@ -261,7 +260,7 @@ fn workspace(state: &AppState, q: PageQuery) -> Result<NotesPage, NoteError> {
     let (capture_base, captures) = if inbox { notes::quick_notes(root) } else { Default::default() };
     let trash_entries = if q.trash { notes::trash_entries(root)? } else { Vec::new() };
     Ok(NotesPage {
-        shell: Shell::new("notes", &snap, today),
+        shell: state.shell("notes", &snap),
         query: q.q, folders, sections, pages, pages_url, folder, folder_name,
         folder_order, editor, inbox, trash: q.trash, trash_entries, captures, capture_base, errors,
     })
