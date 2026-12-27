@@ -359,3 +359,12 @@ test('only the Receipts address is forwarded', async t => {
   for (const path of ['/receipts', '/receipts/*']) assert.ok(config.assets.run_worker_first.includes(path));
   assert.deepEqual(config.services, [{ binding: 'RECEIPTS', service: 'receipts' }]);
 });
+
+test('both phone pages show the same six tabs and Receipts keeps its own offline copy', () => {
+  const file = name => readFileSync(new URL('./public/' + name, import.meta.url), 'utf8');
+  const tabs = page => [...file(page).match(/<nav class="phone-nav"[\s\S]*?<\/nav>/)[0].matchAll(/<a href="([^"]+)" id="([^"]+)"/g)].map(tab => tab.slice(1, 3));
+  assert.deepEqual(tabs('index.html'), [['/', 'today-link'], ['/?view=calendar', 'calendar-link'], ['/?view=lists', 'lists-link'],
+    ['/?view=recurring', 'recurring-link'], ['/receipts/', 'receipts-link'], ['/notes', 'notes-link']]);
+  assert.deepEqual(tabs('notes.html'), tabs('index.html'));
+  assert.ok(!file('sw.js').includes('/receipts'));
+});

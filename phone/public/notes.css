@@ -277,10 +277,10 @@ button.primary:enabled:is(:hover, :active) { background: #bb9dff; }
 .workspace[data-editing] .phone-nav { display: none; }
 #status { padding-block: .2rem; }
 .dock[data-quiet] .connection { display: none; }
-.phone-nav { flex: 1 0 100%; display: flex; justify-content: space-between; gap: .2rem; }
+.phone-nav { flex: 1 0 100%; display: flex; justify-content: space-between; gap: 0; }
 .phone-nav a {
-  min-width: 0;
-  flex: 1 1 0;
+  min-width: 2.75rem;
+  flex: 1 1 auto;
   display: grid;
   justify-items: center;
   align-content: center;
