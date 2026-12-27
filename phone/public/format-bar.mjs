@@ -111,7 +111,9 @@ function keepCaretVisible() {
   const anchor = range.startContainer;
   const bounds = range.getClientRects()[0] ?? (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement).getBoundingClientRect();
   const area = page.getBoundingClientRect();
-  const below = bounds.top + 36 - area.bottom;
+  // Use the toolbar's final place, since it may still be sliding in.
+  const end = tools.offsetHeight ? workspace.getBoundingClientRect().top + tools.offsetTop : area.bottom;
+  const below = bounds.top + 36 - end;
   const above = area.top + 8 - bounds.top;
   if (below > 0) page.scrollTop += below;
   else if (above > 0) page.scrollTop -= above;

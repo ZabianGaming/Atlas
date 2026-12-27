@@ -198,10 +198,14 @@ html:has(.workspace[data-editing]) { overflow: hidden; overscroll-behavior: none
 [data-keyboard] [data-editing] .dock { display: none; }
 [data-keyboard] .sheet { margin-bottom: var(--keyboard); max-height: calc(var(--view-height) - 1rem); }
 
+/* The note runs behind the top half, so text passes under the rounded corners. */
 .format-tools {
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
+  position: relative;
+  margin: -1.6rem max(.45rem, env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom)) max(.45rem, env(safe-area-inset-left));
+  overflow: hidden;
+  border: 1px solid #2f3560;
+  border-radius: 1.65rem;
+  background: #14163a;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -210,8 +214,8 @@ html:has(.workspace[data-editing]) { overflow: hidden; overscroll-behavior: none
 @media (pointer: coarse) {
   html:not([data-keyboard]) .format-tools:not(:focus-within) { display: none; }
 }
-[data-keyboard] .format-tools, .format-tools:has(+ .dock[data-notice]) { padding-bottom: 0; }
-.format-bar { display: flex; align-items: center; gap: .4rem; padding: .3rem 0 .3rem var(--start); }
+[data-keyboard] .format-tools, .format-tools:has(+ .dock[data-notice]) { margin-bottom: .6rem; }
+.format-bar { display: flex; align-items: center; gap: .4rem; padding: .2rem 0 .2rem .5rem; }
 .format-scroll, .format-options {
   display: flex;
   align-items: center;
@@ -219,8 +223,8 @@ html:has(.workspace[data-editing]) { overflow: hidden; overscroll-behavior: none
   overscroll-behavior: contain;
   scrollbar-width: none;
 }
-.format-scroll { flex: 1; min-width: 0; gap: .25rem; padding-right: var(--end); }
-.format-options { gap: .25rem; padding: .3rem var(--end) .3rem var(--start); border-bottom: 1px solid var(--line); }
+.format-scroll { flex: 1; min-width: 0; gap: .25rem; padding-right: .75rem; }
+.format-options { gap: .25rem; padding: .3rem .75rem; border-bottom: 1px solid var(--line); }
 .format-tools, .format-tools * { touch-action: pan-x; }
 .format-scroll > *, .format-options > * { flex: none; }
 .format-group { display: flex; }
