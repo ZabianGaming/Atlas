@@ -56,7 +56,7 @@ you leave alone keep their exact source. Tables and code are shown and kept, but
 does not add them.
 
 While a note is open, only its text scrolls. The header and toolbar stay in place, and the toolbar
-sits on top of the software keyboard. It shows bullets and indentation until you tap Aa, which adds
+sits on top of the software keyboard, only while the keyboard is open. It shows bullets and indentation until you tap Aa, which adds
 the text tools. They stay until you tap X or the keyboard closes. Swipe the toolbar for the rest.
 Styles, sizes, and colors open in a strip above it so the keyboard stays open.
 

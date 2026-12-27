@@ -126,8 +126,8 @@ function fitKeyboard() {
   if (keyboard && workspace.hasAttribute('data-editing') && !document.querySelector('dialog[open]')
     && (viewport.offsetTop || window.scrollY)) window.scrollTo(0, 0);
   const offset = Math.max(0, viewport.offsetTop);
-  const before = tools.getBoundingClientRect().bottom;
-  const closed = !keyboard && root.hasAttribute('data-keyboard');
+  const wasOpen = root.hasAttribute('data-keyboard');
+  const before = wasOpen ? tools.getBoundingClientRect().bottom : window.innerHeight;
   root.toggleAttribute('data-keyboard', keyboard);
   for (const [name, value] of [['--view-top', offset], ['--view-height', viewport.height], ['--keyboard', Math.max(0, covered - offset)]]) {
     if (keyboard) root.style.setProperty(name, value + 'px');
@@ -135,9 +135,9 @@ function fitKeyboard() {
   }
   const moved = before - tools.getBoundingClientRect().bottom;
   // The custom color picker and link form replace the keyboard for a moment. Keep the tools for them.
-  if (closed && !options.contains(document.activeElement) && !dialog.open) expand(false);
-  // Ride up and down with the keyboard instead of jumping to the new place.
-  if (!tools.hidden && Math.abs(moved) > 80 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (wasOpen && !keyboard && !options.contains(document.activeElement) && !dialog.open) expand(false);
+  // Rise with the keyboard instead of jumping into place.
+  if (keyboard && !tools.hidden && Math.abs(moved) > 80 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     tools.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
   }
 }

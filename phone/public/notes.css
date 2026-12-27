@@ -121,7 +121,7 @@ h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 2.15rem); line-height: 1.2; letter
   white-space: nowrap;
 }
 /* One pixel taller than its scroller, so a short note bounces instead of dragging the whole screen. */
-.document { position: relative; display: flex; flex-direction: column; min-height: calc(100% + 1px); padding-block: 1.3rem 3rem; }
+.document { position: relative; display: flex; flex-direction: column; min-height: calc(100% + 1px); padding-block: 1.3rem calc(3rem + env(safe-area-inset-bottom)); }
 #title, .writing textarea {
   width: 100%;
   min-width: 0;
@@ -205,6 +205,10 @@ html:has(.workspace[data-editing]) { overflow: hidden; overscroll-behavior: none
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+/* On touch screens the toolbar belongs to the keyboard. The custom color picker briefly replaces it. */
+@media (pointer: coarse) {
+  html:not([data-keyboard]) .format-tools:not(:focus-within) { display: none; }
 }
 [data-keyboard] .format-tools, .format-tools:has(+ .dock[data-notice]) { padding-bottom: 0; }
 .format-bar { display: flex; align-items: center; gap: .4rem; padding: .3rem 0 .3rem var(--start); }
