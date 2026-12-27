@@ -321,3 +321,11 @@ test('unknown addresses are not found and the deployed Worker can serve them', a
   const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
   assert.equal(config.assets.binding, 'ASSETS');
 });
+
+test('a refused sign-in explains why and links back to Atlas', async t => {
+  const { call } = await fixture(t);
+  const response = await call('/sign-in', { token: await assertion({ email: 'someone@example.com' }) });
+  assert.equal(response.status, 403);
+  assert.match(response.headers.get('Content-Type'), /^text\/html/);
+  assert.match(await response.text(), /cannot use Atlas[\s\S]*<a href="\/">/);
+});

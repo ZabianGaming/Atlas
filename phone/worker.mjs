@@ -15,6 +15,22 @@ function json(data, status = 200) {
   });
 }
 
+// The Home Screen app has no back button, so a page that replaces it needs a way back.
+function notice(message, status) {
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><title>Atlas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="/notes.css">
+<main class="page-header"><div><p>${message}</p><p><a href="/">Back to Atlas</a></p></div></main></html>`, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; style-src 'self'; font-src 'self'; frame-ancestors 'none'",
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 async function readMutation(request) {
   const reader = request.body?.getReader();
   if (!reader) return null;
@@ -119,7 +135,10 @@ export default {
     const claims = await accessClaims(request, access);
     if (!claims) return json({ error: 'Sign in to sync Atlas.' }, 401);
     const desktop = isDesktop(claims);
-    if (!desktop && !isOwner(claims, access.owner)) return json({ error: 'This account cannot use Atlas.' }, 403);
+    if (!desktop && !isOwner(claims, access.owner)) {
+      const message = 'This account cannot use Atlas.';
+      return signingIn ? notice(message, 403) : json({ error: message }, 403);
+    }
     if (signingIn) {
       const destination = url.searchParams.get('return');
       const location = ['calendar', 'lists', 'recurring'].includes(destination)
