@@ -71,26 +71,37 @@
     </section>
 
     <div id="format-tools" class="format-tools" hidden>
-    <div id="format-options" class="format-bar" role="group" hidden></div>
+    <div id="format-options" class="format-options" role="group" hidden></div>
     <div id="format-bar" class="format-bar" role="toolbar" aria-label="Text formatting">
-      <button type="button" data-format="bold" aria-label="Bold" title="Bold" aria-pressed="false"><b>B</b></button>
-      <button type="button" data-format="italic" aria-label="Italic" title="Italic" aria-pressed="false"><i>I</i></button>
-      <button type="button" data-format="underline" aria-label="Underline" title="Underline" aria-pressed="false"><u>U</u></button>
-      <button type="button" data-format="strikeThrough" aria-label="Strikethrough" title="Strikethrough" aria-pressed="false"><s>S</s></button>
-      <button type="button" data-format="bullets" aria-label="Bulleted list" title="Bulleted list" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-bullets"></use></svg></button>
-      <button type="button" data-format="numbers" aria-label="Numbered list" title="Numbered list" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-numbered"></use></svg></button>
-      <button type="button" data-format="checklist" aria-label="Checklist" title="Checklist" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#square-check"></use></svg></button>
-      <button type="button" data-format="outdent" aria-label="Decrease indent" title="Decrease indent"><svg class="icon" aria-hidden="true"><use href="/icons.svg#indent-less"></use></svg></button>
-      <button type="button" data-format="indent" aria-label="Increase indent" title="Increase indent"><svg class="icon" aria-hidden="true"><use href="/icons.svg#indent-more"></use></svg></button>
-      <button type="button" id="paragraph-style" data-menu="paragraph" aria-label="Paragraph style" aria-controls="format-options" aria-expanded="false">Text</button>
-      <button type="button" id="font-size" data-menu="fontSize" aria-label="Font size" aria-controls="format-options" aria-expanded="false">Size</button>
-      <button type="button" id="format-link" aria-label="Link" title="Link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"></use></svg></button>
-      <button type="button" data-menu="color" aria-label="Text color" aria-controls="format-options" aria-expanded="false">Color</button>
-      <button type="button" data-menu="highlight" aria-label="Highlight color" aria-controls="format-options" aria-expanded="false">Highlight</button>
-      <button type="button" data-menu="align" aria-label="Text alignment" aria-controls="format-options" aria-expanded="false">Align</button>
-      <button type="button" data-format="subscript" aria-label="Subscript" title="Subscript" aria-pressed="false">x₂</button>
-      <button type="button" data-format="superscript" aria-label="Superscript" title="Superscript" aria-pressed="false">x²</button>
-      <button type="button" data-format="clear" aria-label="Clear formatting" title="Clear formatting"><svg class="icon" aria-hidden="true"><use href="/icons.svg#format-clear"></use></svg></button>
+      <button type="button" id="format-toggle" aria-label="Text formatting" aria-expanded="false"><span>Aa</span><svg class="icon" aria-hidden="true"><use href="/icons.svg#x"></use></svg></button>
+      <span class="format-divider"></span>
+      <div id="format-scroll" class="format-scroll">
+        <div class="format-group" data-text-tools hidden>
+          <button type="button" data-format="bold" aria-label="Bold" title="Bold" aria-pressed="false"><b>B</b></button>
+          <button type="button" data-format="italic" aria-label="Italic" title="Italic" aria-pressed="false"><i>I</i></button>
+          <button type="button" data-format="strikeThrough" aria-label="Strikethrough" title="Strikethrough" aria-pressed="false"><s>S</s></button>
+          <button type="button" data-menu="text" aria-label="Text style and size" title="Text style and size" aria-controls="format-options" aria-expanded="false"><span class="size-icon"><small>T</small>T</span></button>
+          <button type="button" data-menu="highlight" aria-label="Highlight color" title="Highlight color" aria-controls="format-options" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#highlighter"></use></svg></button>
+        </div>
+        <span class="format-divider" data-text-tools hidden></span>
+        <div class="format-group">
+          <button type="button" data-format="bullets" aria-label="Bulleted list" title="Bulleted list" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-bullets"></use></svg></button>
+          <button type="button" data-format="outdent" aria-label="Decrease indent" title="Decrease indent"><svg class="icon" aria-hidden="true"><use href="/icons.svg#indent-less"></use></svg></button>
+          <button type="button" data-format="indent" aria-label="Increase indent" title="Increase indent"><svg class="icon" aria-hidden="true"><use href="/icons.svg#indent-more"></use></svg></button>
+        </div>
+        <span class="format-divider" data-text-tools hidden></span>
+        <div class="format-group" data-text-tools hidden>
+          <button type="button" data-format="checklist" aria-label="Checklist" title="Checklist" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#square-check"></use></svg></button>
+          <button type="button" data-format="numbers" aria-label="Numbered list" title="Numbered list" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#list-numbered"></use></svg></button>
+          <button type="button" data-format="underline" aria-label="Underline" title="Underline" aria-pressed="false"><u>U</u></button>
+          <button type="button" data-menu="color" aria-label="Text color" title="Text color" aria-controls="format-options" aria-expanded="false"><span class="color-icon">A</span></button>
+          <button type="button" id="format-link" aria-label="Link" title="Link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"></use></svg></button>
+          <button type="button" data-menu="align" aria-label="Text alignment" title="Text alignment" aria-controls="format-options" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#align-left"></use></svg></button>
+          <button type="button" data-format="subscript" aria-label="Subscript" title="Subscript" aria-pressed="false">x₂</button>
+          <button type="button" data-format="superscript" aria-label="Superscript" title="Superscript" aria-pressed="false">x²</button>
+          <button type="button" data-format="clear" aria-label="Clear formatting" title="Clear formatting"><svg class="icon" aria-hidden="true"><use href="/icons.svg#format-clear"></use></svg></button>
+        </div>
+      </div>
     </div>
     </div>
 

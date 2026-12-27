@@ -9,14 +9,15 @@ const workspace = element('workspace');
 const page = element('page');
 const tools = element('format-tools');
 const bar = element('format-bar');
+const toggle = element('format-toggle');
 const options = element('format-options');
 const dialog = element('link-dialog');
 const address = element('link-address');
 const open = element('link-open');
 const menuButtons = [...bar.querySelectorAll('[data-menu]')];
-const menus = {
+const choices = {
   paragraph: [['p', 'Text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3']],
-  fontSize: [['', 'Default'], ...[8, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72].map(size => [String(size), size + ' pt'])],
+  fontSize: [['', 'Default size'], ...[8, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72].map(size => [String(size), size + ' pt'])],
   align: [['left', 'Left'], ['center', 'Center'], ['right', 'Right'], ['justify', 'Justify']],
   color: [['#eceefb', 'White'], ['#a2aac9', 'Gray'], ['#fb7f93', 'Red'], ['#f6c04f', 'Amber'], ['#5fdc92', 'Green'], ['#4fd6cf', 'Teal'], ['#6cabff', 'Blue'], ['#b08cff', 'Purple']],
   highlight: [['#80611a', 'Amber'], ['#742c42', 'Red'], ['#23614a', 'Green'], ['#1f5a66', 'Teal'], ['#28508a', 'Blue'], ['#553a96', 'Purple'], ['#444a68', 'Gray']],
@@ -28,7 +29,16 @@ let menu;
 export function showFormatBar(target) {
   editor = target;
   tools.hidden = !target;
-  bar.scrollLeft = 0;
+  expand(false);
+}
+
+// The text tools stay open until they are closed here or the keyboard goes away.
+function expand(on) {
+  bar.toggleAttribute('data-expanded', on);
+  toggle.setAttribute('aria-expanded', String(on));
+  toggle.setAttribute('aria-label', on ? 'Close text formatting' : 'Text formatting');
+  for (const part of bar.querySelectorAll('[data-text-tools]')) part.hidden = !on;
+  element('format-scroll').scrollLeft = 0;
   showMenu();
 }
 
@@ -39,10 +49,23 @@ function showMenu(name) {
   for (const button of menuButtons) button.setAttribute('aria-expanded', String(button.dataset.menu === name));
   if (!name) return;
   options.setAttribute('aria-label', bar.querySelector(`[data-menu="${name}"]`).getAttribute('aria-label'));
-  const swatches = name === 'color' || name === 'highlight';
-  for (const [value, label] of menus[name]) {
+  if (name === 'text') {
+    addChoices('paragraph');
+    options.append(node('span', 'format-divider'));
+    addChoices('fontSize');
+  } else {
+    addChoices(name);
+  }
+  options.scrollLeft = 0;
+  followSelection();
+}
+
+function addChoices(action) {
+  const swatches = action === 'color' || action === 'highlight';
+  for (const [value, label] of choices[action]) {
     const button = node('button', '', swatches ? undefined : label);
     button.type = 'button';
+    button.dataset.action = action;
     button.dataset.value = value;
     if (swatches) {
       const swatch = node('span', 'swatch');
@@ -50,25 +73,21 @@ function showMenu(name) {
       button.append(swatch);
       button.setAttribute('aria-label', label);
     }
-    button.addEventListener('click', () => choose(name, value));
+    button.addEventListener('click', () => choose(action, value));
     options.append(button);
   }
-  if (swatches) {
-    const custom = node('label', '', 'Custom');
-    const input = node('input');
-    input.type = 'color';
-    input.value = menus[name][0][0];
-    input.addEventListener('change', () => choose(name, input.value));
-    custom.append(input);
-    options.append(custom);
-  }
-  options.scrollLeft = 0;
-  followSelection();
+  if (!swatches) return;
+  const custom = node('label', '', 'Custom');
+  const input = node('input');
+  input.type = 'color';
+  input.value = choices[action][0][0];
+  input.addEventListener('change', () => choose(action, input.value));
+  custom.append(input);
+  options.append(custom);
 }
 
-function choose(name, value) {
-  editor.apply(name, value);
-  showMenu();
+function choose(action, value) {
+  editor.apply(action, value);
   followSelection();
 }
 
@@ -78,10 +97,9 @@ function followSelection() {
   for (const button of bar.querySelectorAll('[data-format][aria-pressed]')) {
     button.setAttribute('aria-pressed', String(state.pressed(button.dataset.format)));
   }
-  element('paragraph-style').textContent = menus.paragraph.find(([value]) => value === state.paragraph)[1];
-  element('font-size').textContent = state.fontSize ? state.fontSize + ' pt' : 'Size';
-  if (state[menu] !== undefined) {
-    for (const button of options.children) button.setAttribute('aria-pressed', String(button.dataset.value === state[menu]));
+  for (const button of options.querySelectorAll('button')) {
+    const current = state[button.dataset.action];
+    if (current !== undefined) button.setAttribute('aria-pressed', String(button.dataset.value === current));
   }
   keepCaretVisible();
 }
@@ -109,12 +127,15 @@ function fitKeyboard() {
     && (viewport.offsetTop || window.scrollY)) window.scrollTo(0, 0);
   const offset = Math.max(0, viewport.offsetTop);
   const before = tools.getBoundingClientRect().bottom;
+  const closed = !keyboard && root.hasAttribute('data-keyboard');
   root.toggleAttribute('data-keyboard', keyboard);
   for (const [name, value] of [['--view-top', offset], ['--view-height', viewport.height], ['--keyboard', Math.max(0, covered - offset)]]) {
     if (keyboard) root.style.setProperty(name, value + 'px');
     else root.style.removeProperty(name);
   }
   const moved = before - tools.getBoundingClientRect().bottom;
+  // The custom color picker and link form replace the keyboard for a moment. Keep the tools for them.
+  if (closed && !options.contains(document.activeElement) && !dialog.open) expand(false);
   // Ride up and down with the keyboard instead of jumping to the new place.
   if (!tools.hidden && Math.abs(moved) > 80 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     tools.animate([{ transform: `translateY(${moved}px)` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)' });
@@ -131,6 +152,13 @@ for (const button of bar.querySelectorAll('[data-format]')) {
     followSelection();
   });
 }
+toggle.addEventListener('click', () => {
+  const on = !bar.hasAttribute('data-expanded');
+  expand(on);
+  // Bring up the keyboard if the cursor is not in the note yet.
+  if (on && document.activeElement !== element('formatted')) editor.select(editor.range());
+  if (on) element('format-scroll').animate([{ opacity: 0, transform: 'translateX(-12px)' }, { opacity: 1, transform: 'none' }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 160, easing: 'ease-out' });
+});
 for (const button of menuButtons) {
   button.addEventListener('click', () => showMenu(menu === button.dataset.menu ? undefined : button.dataset.menu));
 }

@@ -207,26 +207,37 @@ html:has(.workspace[data-editing]) { overflow: hidden; overscroll-behavior: none
   -webkit-touch-callout: none;
 }
 [data-keyboard] .format-tools, .format-tools:has(+ .dock[data-notice]) { padding-bottom: 0; }
-.format-bar {
+.format-bar { display: flex; align-items: center; gap: .4rem; padding: .3rem 0 .3rem var(--start); }
+.format-scroll, .format-options {
   display: flex;
   align-items: center;
-  gap: .25rem;
   overflow: auto hidden;
   overscroll-behavior: contain;
-  touch-action: pan-x;
   scrollbar-width: none;
-  padding: .3rem var(--end) .3rem var(--start);
 }
-#format-options { border-bottom: 1px solid var(--line); }
-.format-bar > * { flex: none; touch-action: pan-x; }
-.format-bar button { min-width: 2.75rem; padding-inline: .5rem; font-size: 1.05rem; }
-.format-bar button:is([data-menu], [data-value]) { padding-inline: .65rem; font-size: .95rem; }
-#paragraph-style { min-width: 6.2rem; }
-#font-size { min-width: 4rem; }
-.format-bar button:is([aria-pressed="true"], [aria-expanded="true"]) { background: #3a2a6c; color: #d9c6ff; }
+.format-scroll { flex: 1; min-width: 0; gap: .25rem; padding-right: var(--end); }
+.format-options { gap: .25rem; padding: .3rem var(--end) .3rem var(--start); border-bottom: 1px solid var(--line); }
+.format-tools, .format-tools * { touch-action: pan-x; }
+.format-scroll > *, .format-options > * { flex: none; }
+.format-group { display: flex; }
+.format-divider { flex: none; width: 1px; height: 1.9rem; background: #3a3f63; }
+/* Bold through Increase indent fit beside the close button on a phone screen. */
+.format-group button { width: clamp(2.25rem, calc((min(100vw, 48rem) - 6.5rem) / 8), 3.25rem); padding: 0; border: 2px solid transparent; background-clip: padding-box; font-size: 1.3rem; }
+.format-group .icon { width: 1.5rem; height: 1.5rem; }
+.format-bar:not([data-expanded]) .format-group { gap: 1.5rem; padding-left: 1.1rem; }
+.format-bar:not([data-expanded]) .format-group button { width: 3rem; }
+#format-toggle { position: relative; flex: none; min-height: 2.4rem; min-width: 3.4rem; padding: 0; border-radius: 1.2rem; background: #262a47; font-size: 1.1rem; font-weight: 650; }
+[data-expanded] #format-toggle { min-width: 2.4rem; }
+#format-toggle::before { content: ""; position: absolute; inset: -.25rem 0; }
+#format-bar:not([data-expanded]) #format-toggle .icon, [data-expanded] #format-toggle span { display: none; }
+.format-options button { min-width: 2.75rem; padding-inline: .65rem; font-size: .95rem; }
+.format-tools button:is([aria-pressed="true"], [data-menu][aria-expanded="true"]) { background-color: #3a2a6c; color: #d9c6ff; }
+.size-icon { letter-spacing: -.08em; }
+.size-icon small { font-size: .7em; }
+.color-icon { border-bottom: 3px solid var(--accent); line-height: 1.05; font-size: 1.15rem; }
 .swatch { width: 1.7rem; height: 1.7rem; border: 1px solid rgb(255 255 255 / .25); border-radius: 50%; }
-.format-bar label { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding-inline: .4rem; font-size: .95rem; }
-.format-bar input[type="color"] { width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: .4rem; background: none; }
+.format-options label { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding-inline: .4rem; font-size: .95rem; }
+.format-options input[type="color"] { width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: .4rem; background: none; }
 #link-form { display: grid; gap: .8rem; }
 #link-form label { display: grid; gap: .3rem; font-size: .875rem; }
 #link-address { min-height: 2.75rem; padding-inline: .7rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--control); font-size: 1rem; }

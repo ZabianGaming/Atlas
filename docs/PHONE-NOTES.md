@@ -56,8 +56,9 @@ you leave alone keep their exact source. Tables and code are shown and kept, but
 does not add them.
 
 While a note is open, only its text scrolls. The header and toolbar stay in place, and the toolbar
-sits on top of the software keyboard. Styles, sizes, and colors open in a strip above the toolbar so
-the keyboard stays open.
+sits on top of the software keyboard. It shows bullets and indentation until you tap Aa, which adds
+the text tools. They stay until you tap X or the keyboard closes. Swipe the toolbar for the rest.
+Styles, sizes, and colors open in a strip above it so the keyboard stays open.
 
 The phone displays desktop photos at their place in the text, limited to the screen width. It
 retains the original placement when saving edits. Photos load when you open the note and can be used offline after download, subject to the phone's storage quota.
