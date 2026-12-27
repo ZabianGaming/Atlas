@@ -59,7 +59,7 @@
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#ellipsis"></use></svg>
         </button>
       </header>
-      <div class="document">
+      <div id="page" class="page-scroll"><div class="document">
         <input id="title" aria-label="Note title" maxlength="240" placeholder="Title" enterkeyhint="next">
         <p id="conflict" hidden>This is a conflict copy. The other version is still in your notes.</p>
         <div id="plain-writing" class="writing">
@@ -67,10 +67,12 @@
           <textarea id="body" aria-label="Note text" spellcheck="true" placeholder="Start writing…"></textarea>
         </div>
         <div id="formatted" role="textbox" aria-multiline="true" aria-label="Note text" data-placeholder="Start writing…" spellcheck="true" hidden></div>
-      </div>
+      </div></div>
     </section>
 
-    <div id="format-bar" class="format-bar" role="toolbar" aria-label="Text formatting" hidden>
+    <div id="format-tools" class="format-tools" hidden>
+    <div id="format-options" class="format-bar" role="group" hidden></div>
+    <div id="format-bar" class="format-bar" role="toolbar" aria-label="Text formatting">
       <button type="button" data-format="bold" aria-label="Bold" title="Bold" aria-pressed="false"><b>B</b></button>
       <button type="button" data-format="italic" aria-label="Italic" title="Italic" aria-pressed="false"><i>I</i></button>
       <button type="button" data-format="underline" aria-label="Underline" title="Underline" aria-pressed="false"><u>U</u></button>
@@ -80,15 +82,16 @@
       <button type="button" data-format="checklist" aria-label="Checklist" title="Checklist" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="/icons.svg#square-check"></use></svg></button>
       <button type="button" data-format="outdent" aria-label="Decrease indent" title="Decrease indent"><svg class="icon" aria-hidden="true"><use href="/icons.svg#indent-less"></use></svg></button>
       <button type="button" data-format="indent" aria-label="Increase indent" title="Increase indent"><svg class="icon" aria-hidden="true"><use href="/icons.svg#indent-more"></use></svg></button>
-      <select data-choice="paragraph" aria-label="Paragraph style"><option value="p">Text</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option></select>
-      <select data-choice="fontSize" aria-label="Font size"><option value="">Size</option><option value="8">8 pt</option><option value="10">10 pt</option><option value="11">11 pt</option><option value="12">12 pt</option><option value="14">14 pt</option><option value="16">16 pt</option><option value="18">18 pt</option><option value="20">20 pt</option><option value="24">24 pt</option><option value="28">28 pt</option><option value="32">32 pt</option><option value="36">36 pt</option><option value="48">48 pt</option><option value="72">72 pt</option></select>
+      <button type="button" id="paragraph-style" data-menu="paragraph" aria-label="Paragraph style" aria-controls="format-options" aria-expanded="false">Text</button>
+      <button type="button" id="font-size" data-menu="fontSize" aria-label="Font size" aria-controls="format-options" aria-expanded="false">Size</button>
       <button type="button" id="format-link" aria-label="Link" title="Link"><svg class="icon" aria-hidden="true"><use href="/icons.svg#link"></use></svg></button>
-      <label>Color <input type="color" data-choice="color" value="#eceefb"></label>
-      <label>Highlight <input type="color" data-choice="highlight" value="#80611a"></label>
-      <select data-choice="align" aria-label="Text alignment"><option value="left">Align left</option><option value="center">Center</option><option value="right">Align right</option><option value="justify">Justify</option></select>
+      <button type="button" data-menu="color" aria-label="Text color" aria-controls="format-options" aria-expanded="false">Color</button>
+      <button type="button" data-menu="highlight" aria-label="Highlight color" aria-controls="format-options" aria-expanded="false">Highlight</button>
+      <button type="button" data-menu="align" aria-label="Text alignment" aria-controls="format-options" aria-expanded="false">Align</button>
       <button type="button" data-format="subscript" aria-label="Subscript" title="Subscript" aria-pressed="false">x₂</button>
       <button type="button" data-format="superscript" aria-label="Superscript" title="Superscript" aria-pressed="false">x²</button>
       <button type="button" data-format="clear" aria-label="Clear formatting" title="Clear formatting"><svg class="icon" aria-hidden="true"><use href="/icons.svg#format-clear"></use></svg></button>
+    </div>
     </div>
 
     <footer class="dock">

@@ -1,4 +1,4 @@
-import { editNote, openNotes, read, removeSetting, savePage, saveResponse, storeSetting } from './storage.mjs';
+import { editNote, openNotes, read, removeMissing, removeSetting, savePage, saveResponse, storeSetting } from './storage.mjs';
 import { showFormatBar } from './format-bar.mjs';
 import { openFormatted } from './note-format.mjs';
 import { splitPhotos } from './note-photos.mjs';
@@ -253,7 +253,7 @@ async function showNote(id, focusPage = false, fromKeyboard = false) {
   if (focusPage) {
     recent = [id, ...recent.filter(other => other !== id)].slice(0, 12);
     savePreference('recent-notes', recent);
-    window.scrollTo(0, 0);
+    element('page').scrollTop = 0;
     element(fromKeyboard ? 'back' : 'editor').focus({ preventScroll: true });
   }
   return true;
@@ -361,12 +361,15 @@ async function syncNotes() {
   }
 
   let after = null;
+  const stored = new Set([selected]);
   do {
     const page = await api('/api/notes' + (after ? `?after=${after}` : ''));
     if (page.workspace !== workspace) throw new Error('The cloud workspace changed during sync.');
     await savePage(db, page.notes);
+    for (const note of page.notes) stored.add(note.id);
     after = page.next;
   } while (after);
+  await removeMissing(db, stored);
 
   await pendingWrite;
   const version = editorVersion;
@@ -477,7 +480,7 @@ async function start() {
     const id = crypto.randomUUID().replaceAll('-', '');
     pushRoute({ section, filter, query: element('search').value, note: id });
     openEditor({ id, title: '', body: '', folder: section ?? '', revision: null });
-    window.scrollTo(0, 0);
+    element('page').scrollTop = 0;
     // Focus in the tap handler so iOS can open the software keyboard.
     title.focus({ preventScroll: true });
     saveEdit();

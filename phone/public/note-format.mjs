@@ -320,6 +320,10 @@ export function openFormatted(editor, source, onInput) {
   }
 
   function changed() {
+    // The page's security policy ignores styles written by editing commands until a script sets them.
+    for (const styled of editor.querySelectorAll('[style]')) {
+      if (!styled.style.length) styled.style.cssText = styled.getAttribute('style');
+    }
     showEmpty();
     onInput(markdown());
   }

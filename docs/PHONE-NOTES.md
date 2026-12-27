@@ -45,7 +45,8 @@ This pilot syncs titles, Markdown text, and photos attached on desktop. Browse d
 pages on the phone. New phone pages use the selected section when it exists on desktop;
 pages created from All pages use Overview. Other file attachments, outline changes, Trash, and the
 Quick Notes Inbox stay on desktop. A desktop deletion leaves the cloud copy intact and sync
-will not recreate a previously synced page locally. Each note body can be up to 256 KiB.
+will not recreate a previously synced page locally. A page removed from the cloud also leaves the
+phone on its next sync, unless it has unsent text. Each note body can be up to 256 KiB.
 
 The editor shows formatted text. The toolbar above the keyboard has bold, italic, underline,
 strikethrough, bulleted and numbered lists, checklists, indentation, headings, font size, links,
@@ -53,6 +54,10 @@ color, highlight, alignment, subscript and superscript. Typing `- `, `1. ` or `[
 a line also begins a list. Formatting is saved as the same Markdown as on desktop, and paragraphs
 you leave alone keep their exact source. Tables and code are shown and kept, but the toolbar
 does not add them.
+
+While a note is open, only its text scrolls. The header and toolbar stay in place, and the toolbar
+sits on top of the software keyboard. Styles, sizes, and colors open in a strip above the toolbar so
+the keyboard stays open.
 
 The phone displays desktop photos at their place in the text, limited to the screen width. It
 retains the original placement when saving edits. Photos load when you open the note and can be used offline after download, subject to the phone's storage quota.

@@ -87,3 +87,15 @@ export function savePage(db, notes) {
     for (const note of notes) accept(store, note);
   });
 }
+
+// Drop notes that were synced before and have since been removed from the cloud. Unsent text stays.
+export function removeMissing(db, stored) {
+  return write(db, 'notes', store => {
+    const request = store.getAll();
+    request.onsuccess = () => {
+      for (const note of request.result) {
+        if (!note.draft && note.revision && !stored.has(note.id)) store.delete(note.id);
+      }
+    };
+  });
+}
