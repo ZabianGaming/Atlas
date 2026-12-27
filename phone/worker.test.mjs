@@ -321,3 +321,41 @@ test('unknown addresses are not found and the deployed Worker can serve them', a
   const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
   assert.equal(config.assets.binding, 'ASSETS');
 });
+
+test('Receipts requests go to the Receipts Worker and its failures stay contained', async t => {
+  const { call, env } = await fixture(t);
+  assert.equal((await call('/receipts?q=a')).headers.get('Location'), '/receipts/?q=a');
+  assert.equal((await call('/receipts/')).status, 503);
+  const seen = [];
+  env.RECEIPTS = { fetch: async request => { seen.push(request); return new Response('receipts'); } };
+  assert.equal(await (await call('/receipts/api/list?q=a')).text(), 'receipts');
+  assert.equal(new URL(seen[0].url).pathname, '/receipts/api/list');
+  assert.ok(seen[0].headers.get('Cf-Access-Jwt-Assertion'));
+  env.RECEIPTS = { fetch: async () => { throw new Error('down'); } };
+  assert.equal((await call('/receipts/')).status, 503);
+  assert.equal((await call('/api/notes')).status, 200);
+});
+
+test('Receipts gets uploads unchanged and its own errors are kept', async t => {
+  const { env } = await fixture(t);
+  let received;
+  env.RECEIPTS = { fetch: async request => {
+    received = { method: request.method, type: request.headers.get('Content-Type'), body: await request.text() };
+    return new Response('too large', { status: 413, headers: { 'X-Receipts': 'yes' } });
+  } };
+  const response = await worker.fetch(new Request('https://atlas.example/receipts/api/files', {
+    method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: 'photo',
+  }), env);
+  assert.deepEqual(received, { method: 'PUT', type: 'image/jpeg', body: 'photo' });
+  assert.equal(response.status, 413);
+  assert.equal(response.headers.get('X-Receipts'), 'yes');
+});
+
+test('only the Receipts address is forwarded', async t => {
+  const { call, env } = await fixture(t);
+  env.RECEIPTS = { fetch: async () => assert.fail('forwarded') };
+  assert.equal((await call('/receipts-old')).status, 404);
+  const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+  for (const path of ['/receipts', '/receipts/*']) assert.ok(config.assets.run_worker_first.includes(path));
+  assert.deepEqual(config.services, [{ binding: 'RECEIPTS', service: 'receipts' }]);
+});

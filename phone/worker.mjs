@@ -104,12 +104,30 @@ async function save(db, id, draft, desktop) {
   return json({ note, conflict: await saveCopy(db, id, draft, draft.base) });
 }
 
+// Receipts is a separate Worker that does its own sign-in checks. Pass the request through unchanged,
+// and keep its failures away from the rest of Atlas.
+async function receiptsResponse(request, receipts) {
+  try {
+    if (receipts) return await receipts.fetch(request);
+  } catch (error) {
+    console.error('Receipts Worker failed', error?.message);
+  }
+  return new Response('Receipts is unavailable right now. The rest of Atlas still works.', {
+    status: 503,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+  });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (['/calendar', '/calendar.html', '/calendar/'].includes(url.pathname)) {
       return new Response(null, { status: 302, headers: { Location: '/' + url.search } });
     }
+    if (url.pathname === '/receipts') {
+      return new Response(null, { status: 302, headers: { Location: '/receipts/' + url.search } });
+    }
+    if (url.pathname.startsWith('/receipts/')) return receiptsResponse(request, env.RECEIPTS);
     const signingIn = request.method === 'GET' && url.pathname === '/sign-in';
     if (!signingIn && !url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     const access = accessSettings(env);

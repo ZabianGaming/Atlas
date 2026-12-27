@@ -72,6 +72,12 @@ application. Use an **Allow** policy for the owner’s email and a **Service Aut
 desktop token. The public shell contains no notes and can still update when sign-in expires.
 Keep the production origin stable so the installed app can retain its IndexedDB notes.
 
+`/receipts/*` is forwarded unchanged to the separate `receipts` Worker through the `RECEIPTS` service
+binding. Add `/receipts/api/*` and `/receipts/sign-in` to the same Access application, and leave the
+rest of `/receipts/` public so its page can open offline. Receipts checks the Access token and the
+owner itself. The `receipts` Worker must exist before Atlas is deployed. If it fails, only
+`/receipts/` shows an error.
+
 Set these Worker variables in Cloudflare before deploying:
 
 - `ATLAS_ACCESS_ISSUER` is the Zero Trust team URL, for example
