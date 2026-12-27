@@ -12,8 +12,8 @@ const audience = 'a'.repeat(64);
 const keyPair = await generateKeyPair('RS256', { extractable: true });
 const jwk = { ...await exportJWK(keyPair.publicKey), kid: 'test-key', alg: 'RS256' };
 
-function assertion({ aud = audience, iss = issuer, expiry = '1h', desktop = false } = {}) {
-  return new SignJWT(desktop ? { sub: '', common_name: '1'.repeat(32) + '.access' } : {})
+function assertion({ aud = audience, iss = issuer, expiry = '1h', desktop = false, email = 'Owner@Example.com' } = {}) {
+  return new SignJWT(desktop ? { sub: '', common_name: '1'.repeat(32) + '.access' } : { email })
     .setProtectedHeader({ alg: 'RS256', kid: jwk.kid })
     .setIssuer(iss)
     .setAudience(aud)
@@ -33,6 +33,8 @@ async function fixture(t) {
   const env = {
     ATLAS_ACCESS_ISSUER: issuer,
     ATLAS_ACCESS_AUD: audience,
+    OWNER_EMAIL: 'owner@example.com',
+    ASSETS: { fetch: async () => new Response('Not found', { status: 404 }) },
     PHOTOS: {
       head: key => photos.get(key) ?? null,
       get: key => photos.get(key) ?? null,
@@ -76,7 +78,7 @@ async function fixture(t) {
       body: photo ?? (body && JSON.stringify(body)),
     },
   ), env);
-  return { call, desktop: await assertion({ desktop: true }) };
+  return { call, env, desktop: await assertion({ desktop: true }) };
 }
 
 test('Dashboard snapshots are private and only desktop can publish them', async t => {
@@ -291,4 +293,31 @@ test('typing through repeated syncs continues from the newest saved revision', (
   let created = { ...cloud('x', null), draft: 'x' };
   created = receivedNote(created, cloud('x', 1), created);
   assert.equal(type(created, 'xy', null).revision, 1);
+});
+
+test('only the owner and the desktop token can use the private routes', async t => {
+  const { call, env, desktop } = await fixture(t);
+  const other = await assertion({ email: 'someone@example.com' });
+  const unnamed = await assertion({ email: null });
+  for (const path of ['/api/notes', '/api/calendar', '/api/dashboard', '/api/photos/' + 'a'.repeat(32), '/sign-in']) {
+    assert.equal((await call(path, { token: other })).status, 403, path);
+    assert.equal((await call(path, { token: unnamed })).status, 403, path);
+  }
+  assert.equal((await call('/api/notes')).status, 200);
+  assert.equal((await call('/api/notes', { token: desktop })).status, 200);
+  delete env.OWNER_EMAIL;
+  assert.equal((await call('/api/notes')).status, 503);
+});
+
+test('the owner setting ignores capitals and surrounding spaces', async t => {
+  const { call, env } = await fixture(t);
+  env.OWNER_EMAIL = '  OWNER@example.com ';
+  assert.equal((await call('/api/notes')).status, 200);
+});
+
+test('unknown addresses are not found and the deployed Worker can serve them', async t => {
+  const { call } = await fixture(t);
+  assert.equal((await call('/no-such-page', { token: null })).status, 404);
+  const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+  assert.equal(config.assets.binding, 'ASSETS');
 });

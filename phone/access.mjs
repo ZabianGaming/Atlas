@@ -8,7 +8,18 @@ export function accessSettings(env) {
   const audience = env.ATLAS_ACCESS_AUD;
   if (typeof issuer !== 'string' || !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(issuer)
     || typeof audience !== 'string' || !/^[a-f0-9]{64}$/.test(audience)) return null;
-  return { issuer, audience };
+  const owner = typeof env.OWNER_EMAIL === 'string' ? env.OWNER_EMAIL.trim().toLowerCase() : '';
+  if (!owner.includes('@')) return null;
+  return { issuer, audience, owner };
+}
+
+export function isDesktop(claims) {
+  return claims.sub === '' && typeof claims.common_name === 'string'
+    && /^[a-f0-9]{32}\.access$/.test(claims.common_name);
+}
+
+export function isOwner(claims, owner) {
+  return typeof claims.email === 'string' && claims.email.toLowerCase() === owner;
 }
 
 export async function accessClaims(request, { issuer, audience }) {

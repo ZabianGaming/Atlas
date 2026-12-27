@@ -78,6 +78,16 @@ Set these Worker variables in Cloudflare before deploying:
   `https://your-team.cloudflareaccess.com`, with no trailing slash.
 - `ATLAS_ACCESS_AUD` is the application’s audience tag.
 
+Set the owner as a secret before deploying, and enter the email used to sign in to Atlas:
+
+```
+npx wrangler secret put OWNER_EMAIL --name atlas
+```
+
+Only this email and the desktop service token can use the private routes. Anyone else gets 403, even
+if the Access policy admits them. Without `OWNER_EMAIL`, private routes return 503 and sync stops.
+Atlas treats every service token the Access policy admits as the desktop, so list only that one.
+
 Enable R2 in the Cloudflare account and create the private `atlas-note-photos` bucket.
 The Worker serves its photos through the same authenticated `/api/*` routes as notes.
 Desktop sync uploads photos referenced by already-synced notes. To backfill those photos

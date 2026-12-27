@@ -1,4 +1,4 @@
-import { accessSettings, accessClaims } from './access.mjs';
+import { accessSettings, accessClaims, isDesktop, isOwner } from './access.mjs';
 import { photoResponse } from './photos.mjs';
 import { calendarResponse, calendarChanges } from './calendar.mjs';
 import { dashboardResponse } from './dashboard.mjs';
@@ -118,6 +118,8 @@ export default {
     }
     const claims = await accessClaims(request, access);
     if (!claims) return json({ error: 'Sign in to sync Atlas.' }, 401);
+    const desktop = isDesktop(claims);
+    if (!desktop && !isOwner(claims, access.owner)) return json({ error: 'This account cannot use Atlas.' }, 403);
     if (signingIn) {
       const destination = url.searchParams.get('return');
       const location = ['calendar', 'lists', 'recurring'].includes(destination)
@@ -126,8 +128,6 @@ export default {
     }
     const workspace = await env.NOTES.prepare('SELECT id FROM workspace WHERE singleton = 1').first('id');
     if (!workspace) return json({ error: 'Cloud sync database is not initialized.' }, 503);
-    const desktop = claims.sub === '' && typeof claims.common_name === 'string'
-      && /^[a-f0-9]{32}\.access$/.test(claims.common_name);
     if (['/api/calendar', '/api/calendar/changes', '/api/dashboard'].includes(url.pathname)) {
       if (url.pathname === '/api/dashboard') return dashboardResponse(request, env.NOTES, workspace, json, desktop);
       if (url.pathname === '/api/calendar/changes') return calendarChanges(request, env.NOTES, workspace, json, desktop);
