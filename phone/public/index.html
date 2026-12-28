@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="/atlas.png">
   <link rel="icon" href="/atlas.png">
   <link rel="stylesheet" href="/notes.css">
+  <script type="module" src="/scroll-lock.mjs"></script>
   <script type="module" src="/calendar.mjs"></script>
   <script type="module" src="/dashboard.mjs"></script>
 </head>
@@ -68,6 +69,7 @@
           <div id="calendar-month-preview" class="calendar-days" aria-hidden="true" inert hidden></div>
         </div>
       </section>
+      <div id="content-scroll">
       <div id="calendar-agenda" data-views="calendar" hidden></div>
       <div id="dashboard-content" data-views="lists recurring" hidden></div>
       <div class="sync-line">
@@ -75,6 +77,7 @@
         <button id="refresh" type="button" class="plain icon-button" aria-label="Refresh" title="Refresh">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#refresh-cw"></use></svg>
         </button>
+      </div>
       </div>
     </div>
     <footer class="dock">

@@ -294,6 +294,7 @@ function selectCalendarDay(day, focus = false) {
   if (day < from || day > through) return;
   selectedDay = day;
   render();
+  element('content-scroll').scrollTop = 0;
   if (focus) monthGrid.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
 }
 

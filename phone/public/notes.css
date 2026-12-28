@@ -294,13 +294,33 @@ button.primary:enabled:is(:hover, :active) { background: #bb9dff; }
 .header-actions { display: flex; gap: .4rem; }
 #page-date { margin: .1rem 0 0; font-size: .95rem; color: #dcd8f2; }
 #page-date:empty, .page-status:empty { display: none; }
+/* Today's banner scrolls with the page. The title and date stay above it. */
 [data-view="today"] .page-header {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
   align-items: flex-start;
-  min-height: 11rem;
-  margin-bottom: -1rem;
-  padding-bottom: 2rem;
+  min-height: 0;
+  padding-bottom: .6rem;
+}
+[data-view="today"] .page-header::before { content: ''; position: absolute; z-index: -1; inset: 0 0 -.9rem; background: linear-gradient(var(--bg) calc(100% - .9rem), transparent); opacity: var(--shade, 0); pointer-events: none; }
+[data-view="today"] .page-content::before {
+  content: '';
+  display: block;
+  height: 11rem;
+  margin: 0 calc(-1 * var(--end)) -1rem calc(-1 * var(--start));
   background: url('/hero.svg') center bottom / cover no-repeat;
 }
+/* The month stays in place, and only the events below it scroll, unless the screen is too short. */
+@media (min-height: 34rem) {
+  [data-view="calendar"] .page-content { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+  [data-view="calendar"] .page-content > * { flex: none; }
+  [data-view="calendar"] #content-scroll { flex: 1; min-height: 0; margin-inline: calc(-1 * var(--start)) calc(-1 * var(--end)); padding: 0 var(--end) 1rem var(--start); overflow: hidden auto; overscroll-behavior: contain; }
+}
+/* The heading of the part being read stays on top. */
+#calendar-agenda > .section-heading, #notes > .section-heading { position: sticky; z-index: 1; top: 0; background: var(--bg); }
+#calendar-agenda > .section-heading { margin-top: 0; padding-top: .4rem; }
+#calendar-agenda > .card + .section-heading { margin-top: .5rem; }
 .page-content { position: relative; min-width: 0; padding: 0 var(--end) 1rem var(--start); }
 .page-status { margin: 0 0 .6rem; color: var(--muted); font-size: .875rem; }
 .sign-in-link { display: inline-flex; align-items: center; min-height: 2.75rem; }
@@ -427,9 +447,9 @@ a.row:active, a.list-tile:active, .stats a:active { background: var(--hover); }
 .recurring-body { white-space: pre-wrap; }
 
 .library-tools .chips { margin-top: .5rem; }
-#notes { display: grid; gap: .6rem; list-style: none; margin: 0 0 1rem; }
+#notes { display: flex; flex-direction: column; gap: .6rem; list-style: none; margin: 0 0 1rem; }
 #notes > li { min-width: 0; }
-#notes .section-heading { margin-top: .1rem; }
+#notes .section-heading { margin-top: 0; }
 .page { width: 100%; min-height: 4rem; justify-content: flex-start; gap: .85rem; padding: .7rem .85rem; text-align: start; }
 .page-copy { display: grid; flex: 1; min-width: 0; gap: .1rem; }
 .page-title { font-weight: 620; line-height: 1.35; overflow-wrap: anywhere; }

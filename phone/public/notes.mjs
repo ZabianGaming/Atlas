@@ -473,7 +473,10 @@ async function start() {
     (formatted ?? body).focus();
   });
   body.addEventListener('input', saveEdit);
-  element('search').addEventListener('input', () => void showLibrary());
+  element('search').addEventListener('input', () => {
+    element('library-scroll').scrollTop = 0;
+    void showLibrary();
+  });
   element('sync').addEventListener('click', () => void sync());
   element('export').addEventListener('click', () => void exportDrafts());
   element('new').addEventListener('click', () => {
@@ -491,6 +494,7 @@ async function start() {
       filter = button.dataset.filter;
       section = null;
       element('search').value = '';
+      element('library-scroll').scrollTop = 0;
       void showLibrary();
     });
   }

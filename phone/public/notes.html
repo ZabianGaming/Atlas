@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="/atlas.png">
   <link rel="icon" href="/atlas.png">
   <link rel="stylesheet" href="/notes.css">
+  <script type="module" src="/scroll-lock.mjs"></script>
   <script defer src="/vendor/turndown.js"></script>
   <script defer src="/vendor/turndown-plugin-gfm.js"></script>
   <script type="module" src="/notes.mjs"></script>
@@ -27,7 +28,6 @@
           </button>
         </div>
       </header>
-      <div id="library-scroll" class="page-scroll">
       <div class="library-tools">
         <label class="search">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#search"></use></svg>
@@ -40,6 +40,7 @@
           <button type="button" class="chip" id="open-sections" aria-haspopup="dialog" aria-pressed="false" disabled>Sections</button>
         </div>
       </div>
+      <div id="library-scroll" class="page-scroll">
       <ul id="notes" aria-label="Notes" aria-busy="true">
         <li class="empty">Opening local notes…</li>
       </ul>
