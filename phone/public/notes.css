@@ -27,7 +27,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { scroll-padding-bottom: var(--dock-height, 0px); }
+html:has(.workspace) { overflow: hidden; overscroll-behavior: none; }
 body { margin: 0; }
 button, input, textarea { font: inherit; color: inherit; }
 button {
@@ -62,16 +62,23 @@ a, .plain { color: var(--accent); }
 }
 .icon-button { width: 2.75rem; padding: 0; }
 
+/* The header and tabs stay in place. Only the part between them scrolls, above the keyboard when it is open. */
 .workspace {
+  position: fixed;
+  top: var(--view-top, 0px);
+  inset-inline: 0;
   width: min(100%, 48rem);
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: var(--view-height, 100%);
   margin-inline: auto;
-  padding-bottom: var(--dock-height, 0px);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
-#library, #editor { flex: 1; min-width: 0; }
+#library, #editor { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.page-scroll, .workspace > .page-content { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
+.page-header, .editor-bar, .format-tools, .dock { flex: none; }
+.page-header, .editor-bar, .dock { touch-action: none; }
+[data-keyboard] .dock { display: none; }
 .page-header, .library-tools, .editor-bar, #notes, .document, .dock {
   padding-inline: var(--start) var(--end);
 }
@@ -179,23 +186,6 @@ h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 2.15rem); line-height: 1.2; letter
 #formatted :is(th, td) { padding: .35rem .6rem; border: 1px solid var(--line); }
 .note-photo { display: block; min-width: 6rem; min-height: 2.5rem; max-width: 100%; height: auto; margin: .6rem 0; border-radius: .65rem; background: var(--control); color: var(--muted); font-size: .875rem; }
 
-/* The open note fills the space above the keyboard. Only .page-scroll moves. */
-.workspace[data-editing] {
-  position: fixed;
-  top: var(--view-top, 0px);
-  inset-inline: 0;
-  height: var(--view-height, 100%);
-  min-height: 0;
-  padding-bottom: 0;
-  overflow: hidden;
-}
-html:has(.workspace[data-editing]) { overflow: hidden; overscroll-behavior: none; }
-[data-editing] #editor { display: flex; flex-direction: column; min-height: 0; }
-.editor-bar, .format-tools, [data-editing] .dock { flex: none; }
-.editor-bar, [data-editing] .dock { touch-action: none; }
-.page-scroll { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; }
-[data-editing] .dock { position: static; width: 100%; }
-[data-keyboard] [data-editing] .dock { display: none; }
 [data-keyboard] .sheet { margin-bottom: var(--keyboard); max-height: calc(var(--view-height) - 1rem); }
 
 /* The note runs behind the top half, so text passes under the rounded corners. */
@@ -252,12 +242,6 @@ html:has(.workspace[data-editing]) { overflow: hidden; overscroll-behavior: none
 #conflict { color: #f6c46e; font-size: .875rem; margin: 0 0 .75rem; }
 
 .dock {
-  position: fixed;
-  z-index: 2;
-  bottom: 0;
-  inset-inline: 0;
-  width: min(100%, 48rem);
-  margin-inline: auto;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -317,7 +301,7 @@ button.primary:enabled:is(:hover, :active) { background: #bb9dff; }
   padding-bottom: 2rem;
   background: url('/hero.svg') center bottom / cover no-repeat;
 }
-.page-content { position: relative; flex: 1; min-width: 0; padding: 0 var(--end) 1rem var(--start); }
+.page-content { position: relative; min-width: 0; padding: 0 var(--end) 1rem var(--start); }
 .page-status { margin: 0 0 .6rem; color: var(--muted); font-size: .875rem; }
 .sign-in-link { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .sync-line { display: flex; align-items: center; justify-content: space-between; min-height: 2.75rem; margin-top: 1rem; color: var(--muted); font-size: .8rem; }

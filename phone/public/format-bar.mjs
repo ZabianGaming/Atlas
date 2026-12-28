@@ -120,12 +120,12 @@ function keepCaretVisible() {
 }
 
 // iOS lays the keyboard over the page and slides the page up behind it. Undo that slide and give the
-// note screen exactly the space that is left, so the header and toolbar never move with the text.
+// screen exactly the space that is left, so the header and toolbar never move with the text.
 function fitKeyboard() {
   if (viewport.scale > 1.01) return;
   const covered = window.innerHeight - viewport.height;
   const keyboard = covered > 80;
-  if (keyboard && workspace.hasAttribute('data-editing') && !document.querySelector('dialog[open]')
+  if (keyboard && !document.querySelector('dialog[open]')
     && (viewport.offsetTop || window.scrollY)) window.scrollTo(0, 0);
   const offset = Math.max(0, viewport.offsetTop);
   const wasOpen = root.hasAttribute('data-keyboard');

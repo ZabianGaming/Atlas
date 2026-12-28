@@ -29,7 +29,7 @@ let routeRestore = 0;
 let keyboardBack = false;
 
 function pushRoute(destination) {
-  route = { ...route, section, filter, query: element('search').value, scroll: window.scrollY };
+  route = { ...route, section, filter, query: element('search').value, scroll: element('library-scroll').scrollTop };
   history.replaceState({ atlasNotes: route }, '');
   route = { ...destination, index: route.index + 1 };
   history.pushState({ atlasNotes: route }, '');
@@ -84,7 +84,7 @@ function showSections(records, searching) {
         filter = 'all';
         element('search').value = '';
         element('section-picker').close();
-        window.scrollTo(0, 0);
+        element('library-scroll').scrollTop = 0;
         void showLibrary();
       });
       return button;
@@ -286,7 +286,7 @@ async function restoreRoute(destination) {
   element('workspace').removeAttribute('data-editing');
   await showLibrary();
   if (restore !== routeRestore) return;
-  window.scrollTo(0, route.scroll ?? 0);
+  element('library-scroll').scrollTop = route.scroll ?? 0;
   const focus = fromKeyboard
     ? [...element('notes').querySelectorAll('button')].find(button => button.dataset.page === previous) ?? element('open-sections')
     : element('library-title');
@@ -463,7 +463,7 @@ async function start() {
     if (event.state?.atlasNotes) void restoreRoute(event.state.atlasNotes);
   });
   if (route.note) await showNote(route.note, true);
-  else window.scrollTo(0, route.scroll ?? 0);
+  else element('library-scroll').scrollTop = route.scroll ?? 0;
   element('new').disabled = false;
   element('open-sections').disabled = false;
   title.addEventListener('input', saveEdit);
