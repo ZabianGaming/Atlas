@@ -6,6 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Atlas{% endblock %}</title>
   <link rel="icon" href="/assets/atlas.ico?v=2">
+  <script>
+    // Runs before the page is drawn, so a collapsed sidebar doesn't flash open on every page.
+    try { document.documentElement.toggleAttribute("data-sidebar-collapsed", localStorage.getItem("atlas:sidebar") === "collapsed"); } catch {}
+  </script>
   <link rel="stylesheet" href="/assets/theme.css">
   <link rel="stylesheet" href="/assets/app.css">
   <script src="/assets/htmx.min.js" defer></script>
@@ -18,8 +22,8 @@
 </head>
 <body>
 <div class="app">
-  <aside class="sidebar">
-    <a class="brand" href="/">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/" aria-label="Atlas">
       <img class="brand-mark" src="/assets/atlas.png" width="42" height="42" alt="">
       <span class="brand-name">Atlas</span>
     </a>
@@ -30,6 +34,7 @@
       </button>
       <p id="daily-summary-status" class="muted" role="status"></p>
     </div>
+    <button class="icon sidebar-toggle" id="sidebar-toggle" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar">{% call m::ic("panel-left", "") %}</button>
   </aside>
   <main class="main">
     {% if shell.nav == "notes" %}<div class="notes-top" id="notes-top">{% endif %}

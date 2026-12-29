@@ -12,6 +12,32 @@
   document.addEventListener("visibilitychange", syncActive);
   document.addEventListener("DOMContentLoaded", syncActive);
 
+  const sidebarToggle = document.getElementById("sidebar-toggle");
+  const root = document.documentElement;
+  function syncSidebar() {
+    const collapsed = root.hasAttribute("data-sidebar-collapsed");
+    const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+    sidebarToggle.setAttribute("aria-expanded", String(!collapsed));
+    sidebarToggle.setAttribute("aria-label", label);
+    sidebarToggle.title = label;
+    // The names are only needed as tooltips while they can't be seen.
+    for (const item of document.querySelectorAll(".nav a, .daily-summary button")) {
+      item.title = collapsed ? item.querySelector("span").textContent : "";
+    }
+  }
+  sidebarToggle.addEventListener("click", () => {
+    const collapsed = root.toggleAttribute("data-sidebar-collapsed");
+    syncSidebar();
+    try {
+      localStorage.setItem("atlas:sidebar", collapsed ? "collapsed" : "open");
+    } catch {
+      // It still applies until the page is closed.
+    }
+  });
+  syncSidebar();
+  document.addEventListener("DOMContentLoaded", syncSidebar);
+  document.addEventListener("htmx:oobAfterSwap", syncSidebar);
+
   const lastNoteKey = "atlas:last-note";
   function syncNotesLink() {
     const link = document.querySelector("[data-notes-nav]");

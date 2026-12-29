@@ -60,6 +60,20 @@ a:hover { text-decoration: underline; }
 .daily-summary { padding: 0 6px; }
 .daily-summary p { font-size: 12.5px; margin: 6px 0 0; }
 
+.sidebar-toggle { flex: none; align-self: start; margin-top: auto; }
+.sidebar .sidebar-toggle { width: 42px; height: 42px; }
+/* Collapsed, only the icons remain. Their names stay available as tooltips and to screen readers. */
+@media (min-width: 901px) {
+  [data-sidebar-collapsed] .app { grid-template-columns: 67px minmax(0, 1fr); }
+  [data-sidebar-collapsed] .sidebar { padding-inline: 12px; scrollbar-width: none; }
+  [data-sidebar-collapsed] :is(.brand, .daily-summary) { padding: 0; }
+  [data-sidebar-collapsed] :is(.brand-name, .nav .count:not(.alert), .daily-summary p) { display: none; }
+  [data-sidebar-collapsed] .nav a { position: relative; justify-content: center; height: 42px; padding: 0; }
+  [data-sidebar-collapsed] :is(.nav-text, .daily-summary button span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [data-sidebar-collapsed] .nav .count.alert { position: absolute; top: 1px; right: 0; padding: 0 5px; font-size: 11px; }
+  [data-sidebar-collapsed] .daily-summary button { position: relative; justify-content: center; width: 42px; height: 42px; padding: 0; }
+}
+
 .main { min-width: 0; padding: 22px 28px 40px; }
 
 .topbar { display: flex; align-items: flex-end; gap: 20px; margin-bottom: 18px; }
@@ -82,7 +96,7 @@ a:hover { text-decoration: underline; }
 
 /* ---------- Panels ---------- */
 
-@media (max-width: 900px) { .app { grid-template-columns: minmax(0, 1fr); } .sidebar { position: static; height: auto; } }
+@media (max-width: 900px) { .app { grid-template-columns: minmax(0, 1fr); } .sidebar { position: static; height: auto; } .sidebar-toggle { display: none; } }
 
 .panel {
   background: linear-gradient(180deg, var(--surface) 0%, rgb(17 20 42 / 0.82) 100%);
