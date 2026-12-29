@@ -185,6 +185,7 @@ h1 { margin: 0; font-size: clamp(1.8rem, 6vw, 2.15rem); line-height: 1.2; letter
 #formatted table { border-collapse: collapse; }
 #formatted :is(th, td) { padding: .35rem .6rem; border: 1px solid var(--line); }
 .note-photo { display: block; min-width: 6rem; min-height: 2.5rem; max-width: 100%; height: auto; margin: .6rem 0; border-radius: .65rem; background: var(--control); color: var(--muted); font-size: .875rem; }
+.note-file { display: inline-block; min-width: 0; margin: .2rem; background: none; vertical-align: bottom; }
 
 [data-keyboard] .sheet { margin-bottom: var(--keyboard); max-height: calc(var(--view-height) - 1rem); }
 

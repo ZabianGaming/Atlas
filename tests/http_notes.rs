@@ -78,6 +78,14 @@ async fn attachments_download_unrecognized_formats_and_reject_invalid_uploads() 
     assert_eq!(response.headers()["content-disposition"], "attachment; filename*=UTF-8''signed%20document.svg");
     assert_eq!(response.headers()["x-content-type-options"], "nosniff");
     assert_eq!(body_string(response).await, "<svg></svg>");
+    let icon = format!("{}?icon", file["url"].as_str().unwrap());
+    let response = get(&st, &icon).await;
+    assert_eq!(response.headers()["content-type"], "image/svg+xml");
+    assert_eq!(response.headers()["content-security-policy"], "default-src 'none'; sandbox");
+    let drawing = body_string(response).await;
+    assert!(drawing.contains("signed") && drawing.contains(">SVG<"));
+    put(t.path(), "notes/General.md", &format!("---\natlas_id: {id}\n---\n![signed document.svg]({icon})\n"));
+    assert!(body_string(get(&st, &format!("/notes?id={id}")).await).await.contains(&format!("src=\"{icon}\"")));
     assert_eq!(upload_attachment(&st, "stale", "doc.pdf", vec![1]).await.status(), StatusCode::CONFLICT);
     assert_eq!(upload_attachment(&st, &id, "folder%2Fdoc.pdf", vec![1]).await.status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(upload_attachment(&st, &id, "large.pdf", vec![0; 25 * 1024 * 1024 + 1]).await.status(), StatusCode::PAYLOAD_TOO_LARGE);

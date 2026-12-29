@@ -46,7 +46,7 @@ needs a second copy before the next sync.
 
 This pilot syncs titles, Markdown text, and photos attached on desktop. Browse desktop folders as sections, or search all
 pages on the phone. New phone pages use the selected section when it exists on desktop;
-pages created from All pages use Overview. Other file attachments, outline changes, Trash, and the
+pages created from All pages use Overview. Attached files show as icons or links there, but the files, outline changes, Trash, and the
 Quick Notes Inbox stay on desktop. A desktop deletion leaves the cloud copy intact and sync
 will not recreate a previously synced page locally. A page removed from the cloud also leaves the
 phone on its next sync, unless it has unsent text. Each note body can be up to 256 KiB.

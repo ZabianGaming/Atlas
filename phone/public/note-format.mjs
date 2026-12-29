@@ -75,7 +75,10 @@ function clean(source, target, photos) {
           const photo = photos[Number(text)];
           image.alt = photo.alt;
           image.dataset.raw = photo.source;
-          image.dataset.photo = photo.id;
+          if (photo.file) {
+            image.dataset.file = photo.file;
+            image.classList.add('note-file');
+          } else image.dataset.photo = photo.id;
           const width = photo.source.match(/--note-photo-width:(\d+px)/)?.[1];
           if (width) image.style.width = width;
           target.append(image);
@@ -263,7 +266,7 @@ export function openFormatted(editor, source, onInput) {
   }
   editor.replaceChildren(fragment);
   editor.contentEditable = 'true';
-  const loadedPhotos = showPhotos([...editor.querySelectorAll('img[data-photo]')]);
+  const loadedPhotos = showPhotos([...editor.querySelectorAll('img[data-photo], img[data-file]')]);
 
   function convert(elements) {
     const holder = node('div');

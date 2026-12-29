@@ -1,6 +1,6 @@
 use askama::Template;
 use axum::body::Bytes;
-use axum::extract::{Path as RoutePath, Query, State};
+use axum::extract::{Path as RoutePath, Query, RawQuery, State};
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::{Form, Json};
@@ -523,9 +523,18 @@ pub async fn attach(State(state): State<AppState>, Query(upload): Query<Attachme
     }
 }
 
-pub async fn attachment(State(state): State<AppState>, RoutePath((id, name)): RoutePath<(String, String)>) -> Response {
+pub async fn attachment(State(state): State<AppState>, RoutePath((id, name)): RoutePath<(String, String)>, RawQuery(query): RawQuery) -> Response {
     if !notes::valid_attachment_name(&name) {
         return note_error(NoteError::NotFound);
+    }
+    // A file shown as an icon is an image in the note, so it can be placed like a photo.
+    if query.as_deref() == Some("icon") {
+        return ([
+            ("content-type", "image/svg+xml"),
+            ("x-content-type-options", "nosniff"),
+            ("content-security-policy", "default-src 'none'; sandbox"),
+            ("cross-origin-resource-policy", "same-origin"),
+        ], notes::file_icon(&name)).into_response();
     }
     let bytes = match tokio::task::spawn_blocking(move || notes::load_attachment(state.store.root(), &id)).await {
         Ok(Ok(bytes)) => bytes,

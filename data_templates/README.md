@@ -153,8 +153,9 @@ captured_on: 2026-12-13 # kept when filing a Quick Note
 - The visual editor stores font size, colors, alignment, and a few other text styles as
   allowlisted inline HTML alongside ordinary Markdown.
 - Use Attach, drop files into the editor, or paste a picture from the clipboard. Common
-  raster images display inline and other files download from their links. Each file can be
-  up to 25 MiB. Back up `attachments/` alongside `notes/`. Removing a link or permanently
+  raster images display inline. Other files show as an icon, which moves and resizes like a
+  photo. Double-click it to download the file, or right-click it to show a link instead. An
+  icon is stored as an image whose address ends in `?icon`. Each file can be up to 25 MiB. Back up `attachments/` alongside `notes/`. Removing a link or permanently
   deleting a note leaves the uploaded file available to other notes and backups.
 - Drag a photo to move it. Drop it into the text, toward the right to wrap text, or
   at the far right on a wide page to use the margin. Hold Shift while dragging to

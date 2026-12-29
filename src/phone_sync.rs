@@ -281,7 +281,7 @@ fn photo_ids(body: &str) -> impl Iterator<Item = String> + '_ {
     Parser::new(body).filter_map(|event| {
         let Event::Start(Tag::Image { dest_url, .. }) = event else { return None };
         let (id, name) = dest_url.strip_prefix("/notes/attachments/")?.split_once('/')?;
-        (id.len() == 32 && valid_id(id) && !name.is_empty() && !name.contains('/')).then(|| id.to_owned())
+        (id.len() == 32 && valid_id(id) && !name.is_empty() && !name.contains(['/', '?'])).then(|| id.to_owned())
     })
 }
 
@@ -441,8 +441,8 @@ mod tests {
     fn photo_references_include_positioned_images_and_skip_code_and_downloads() {
         let id = "0123456789abcdef0123456789abcdef";
         let body = format!(
-            "<span class=\"note-photo-free-wrap\" style=\"--note-photo-x:360px\">![Photo](/notes/attachments/{id}/image.png)</span>Text\n\n`![Example](/notes/attachments/{}/image.png)`\n\n[File](/notes/attachments/{}/file.pdf)",
-            "1".repeat(32), "2".repeat(32)
+            "<span class=\"note-photo-free-wrap\" style=\"--note-photo-x:360px\">![Photo](/notes/attachments/{id}/image.png)</span>Text\n\n`![Example](/notes/attachments/{}/image.png)`\n\n[File](/notes/attachments/{}/file.pdf) ![Icon](/notes/attachments/{}/file.pdf?icon)",
+            "1".repeat(32), "2".repeat(32), "3".repeat(32)
         );
         assert_eq!(photo_ids(&body).collect::<Vec<_>>(), [id]);
     }

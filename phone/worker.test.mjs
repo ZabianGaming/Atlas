@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import worker from './worker.mjs';
-import { splitPhotos } from './public/note-photos.mjs';
+import { fileIcon, splitPhotos } from './public/note-photos.mjs';
 import { editedRevision, receivedNote } from './public/storage.mjs';
 
 const issuer = 'https://atlas-test.cloudflareaccess.com';
@@ -199,6 +199,14 @@ test('photo parsing retains the desktop wrapper and leaves example code intact',
     { source: positioned, id, alt: 'Test] photo' }, { source: image, id, alt: 'Test] photo' },
   ]);
   assert.equal(parts.map(part => part.source ?? part.text).join(''), body);
+});
+
+test('attached files are icons with a safe name', () => {
+  const id = 'b'.repeat(32);
+  const source = `![Car Seat.pdf](/notes/attachments/${id}/Car%20Seat.pdf?icon)`;
+  assert.deepEqual(splitPhotos(source).filter(part => part.id), [{ source, id, alt: 'Car Seat.pdf', file: 'Car Seat.pdf' }]);
+  assert.match(fileIcon('Car Seat.pdf'), />PDF<.*>Car Seat</);
+  assert.doesNotMatch(fileIcon('<script>&.a<b'), /<script/);
 });
 
 test('notes require authentication and a matching workspace for writes', async t => {

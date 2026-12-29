@@ -716,6 +716,7 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
   }
 }
 .note-photo-menu > span { padding: 3px 8px; font-size: 12px; }
+.note-photo-menu > .note-menu-file { margin: 4px 0; padding: 0; border-top: 1px solid var(--border-strong); }
 .note-photo-menu button[aria-checked="true"]::after { content: "✓"; margin-inline-start: auto; color: var(--accent); }
 .note-photo-selection, .note-photo-drop-preview { position: absolute; pointer-events: none; z-index: 2; }
 .note-photo-selection { outline: 2px solid var(--accent); }

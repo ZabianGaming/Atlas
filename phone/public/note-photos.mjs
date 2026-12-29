@@ -18,6 +18,48 @@ function codeRanges(body) {
   return ranges;
 }
 
+function fileName(encoded) {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded;
+  }
+}
+
+const fileColors = [
+  [/^pdf$/, '#c8394f'], [/^(docx?|odt|rtf|txt|md)$/, '#3b6fc9'], [/^(xlsx?|ods|csv)$/, '#2b8a57'], [/^(pptx?|odp)$/, '#c4632a'],
+  [/^(zip|7z|rar|gz|tar)$/, '#94721d'], [/^(mp3|wav|m4a|flac|mp4|mov|mkv|avi|webm)$/, '#8a4fc4'], [/^(html?|url|eml|msg)$/, '#1f8389'],
+];
+const lineLength = 14;
+
+function fileLabel(name) {
+  const lines = [''];
+  for (const word of name.split(/\s+/).filter(Boolean)) {
+    let rest = [...word];
+    while (rest.length) {
+      const used = [...lines.at(-1)].length;
+      if (used && used + 1 + rest.length <= lineLength) {
+        lines[lines.length - 1] += ' ' + rest.join('');
+        rest = [];
+      } else if (!used) {
+        lines[lines.length - 1] = rest.splice(0, lineLength).join('');
+      } else lines.push('');
+    }
+  }
+  return lines.length > 2 ? [lines[0], [...lines[1]].slice(0, lineLength - 1).join('').trimEnd() + '…'] : lines;
+}
+
+/** The picture that stands for an attached file, as drawn by the desktop in `src/notes/file_icon.rs`. */
+export function fileIcon(name) {
+  const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  const [, stem = name, extension = ''] = name.match(/^(.+)\.([^.]{1,5})$/su) ?? [];
+  const color = fileColors.find(([types]) => types.test(extension.toLowerCase()))?.[1] ?? '#59618a';
+  const text = fileLabel(stem).map((line, i) => `<text x="48" y="${64 + 15 * i}" font-size="12" fill="#eceefb">${escape(line)}</text>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="86" viewBox="0 0 96 86" text-anchor="middle" font-family="Inter,'Segoe UI',system-ui,sans-serif">`
+    + '<path d="M33 3h20l12 12v31a3 3 0 0 1-3 3H33a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" fill="#eceefb"/><path d="M53 3v9a3 3 0 0 0 3 3h9Z" fill="#a2aac9"/>'
+    + `<rect x="25" y="25" width="45" height="16" rx="3" fill="${color}"/><text x="47.5" y="37" font-size="11" font-weight="700" fill="#fff">${escape(extension.toUpperCase()) || 'FILE'}</text>${text}</svg>`;
+}
+
 export function splitPhotos(body) {
   if (!body.includes('/notes/attachments/')) return [{ text: body }];
   const ranges = codeRanges(body);
@@ -33,7 +75,9 @@ export function splitPhotos(body) {
     if (ticks.length % 2) continue;
     const alt = (match[1] ?? match[4]).replace(/\\(.)/g, '$1');
     parts.push({ text: body.slice(end, match.index) });
-    parts.push({ source: match[0], id: match[2] ?? match[5], alt: alt || 'Note photo' });
+    const name = match[3] ?? match[6];
+    // A file that isn't a photo is shown as an icon. The file itself stays on the desktop.
+    parts.push({ source: match[0], id: match[2] ?? match[5], alt: alt || 'Note photo', ...(name.endsWith('?icon') ? { file: fileName(name.slice(0, -5)) } : {}) });
     end = match.index + match[0].length;
   }
   parts.push({ text: body.slice(end) });
@@ -77,10 +121,16 @@ async function loadPhoto(id, workspace, cache, signal) {
   }
 }
 
-// Loads the photo for each image with a `data-photo` ID. Until then the image shows its description.
+// Loads the photo for each image with a `data-photo` ID, and draws an icon for each with a `data-file` name. Until then the image shows its description.
 export function showPhotos(images) {
   const lifetime = new AbortController();
   const urls = new Set();
+  const show = (image, blob) => {
+    const url = URL.createObjectURL(blob);
+    urls.add(url);
+    image.src = url;
+  };
+  for (const image of images) if (image.dataset.file) show(image, new Blob([fileIcon(image.dataset.file)], { type: 'image/svg+xml' }));
   let refreshing = false;
   return {
     async refresh(workspace) {
@@ -93,9 +143,7 @@ export function showPhotos(images) {
           if (image.src) continue;
           const blob = await loadPhoto(image.dataset.photo, workspace, cache, lifetime.signal).catch(() => undefined);
           if (!blob || lifetime.signal.aborted) continue;
-          const url = URL.createObjectURL(blob);
-          urls.add(url);
-          image.src = url;
+          show(image, blob);
         }
       } finally {
         refreshing = false;

@@ -756,6 +756,43 @@
     attachmentStatus.classList.toggle("note-action-error", failed);
   }
 
+  // Any other file is an image too, of its icon, so it can be placed and sized like a photo.
+  const iconSuffix = "?icon";
+  const isFileIcon = image => image.getAttribute("src").startsWith(attachmentPrefix) && image.getAttribute("src").endsWith(iconSuffix);
+
+  function attachmentImage(source, name) {
+    const image = document.createElement("img");
+    image.setAttribute("src", source);
+    image.alt = name;
+    image.tabIndex = 0;
+    return image;
+  }
+
+  function openAttachment(url, name) {
+    const download = document.createElement("a");
+    download.href = url;
+    download.download = name;
+    download.click();
+  }
+  const openFileIcon = image => openAttachment(image.getAttribute("src").slice(0, -iconSuffix.length), image.alt);
+
+  /** Switches a file between its icon and a link in the text. */
+  function showFileAs(element, kind) {
+    if (kind === "icon") {
+      const image = attachmentImage(element.getAttribute("href") + iconSuffix, element.textContent);
+      element.replaceWith(image);
+      image.focus({ preventScroll: true });
+    } else {
+      const link = document.createElement("a");
+      link.setAttribute("href", element.getAttribute("src").slice(0, -iconSuffix.length));
+      link.textContent = element.alt;
+      selectPhoto(undefined);
+      (photoWrapper(element) ?? element).replaceWith(link, " ");
+    }
+    updatePhotoLayout();
+    queueSave();
+  }
+
   async function uploadFiles(files, range, dropPoint) {
     const fragment = document.createElement("div");
     const droppedPhotos = [];
@@ -774,21 +811,13 @@
           });
           if (!response.ok) throw new Error((await response.text()).slice(0, 160) || "Upload failed.");
           const saved = await response.json();
-          const item = document.createElement(saved.image ? "img" : "a");
-          if (saved.image) {
-            item.src = saved.url;
-            item.alt = name;
-            item.tabIndex = 0;
-            if (dropPoint) {
-              await item.decode().catch(() => {});
-              droppedPhotos.push(item);
-              continue;
-            }
-          } else {
-            item.href = saved.url;
-            item.textContent = name;
+          const item = attachmentImage(saved.image ? saved.url : saved.url + iconSuffix, name);
+          if (dropPoint) {
+            await item.decode().catch(() => {});
+            droppedPhotos.push(item);
+            continue;
           }
-          if (fragment.firstChild) fragment.append(document.createElement("br"));
+          if (fragment.firstChild) fragment.append(saved.image ? document.createElement("br") : " ");
           fragment.append(item);
         } catch (error) {
           failures.push(name + " — " + error.message);
@@ -936,10 +965,7 @@
     if (!link) return;
     event.preventDefault();
     if (link.getAttribute("href").startsWith(attachmentPrefix)) {
-      const download = document.createElement("a");
-      download.href = link.href;
-      download.download = link.textContent;
-      download.click();
+      openAttachment(link.href, link.textContent);
       return;
     }
     if ((event.ctrlKey || event.metaKey) && ["http:", "https:", "mailto:"].includes(link.protocol)) {
@@ -1202,39 +1228,71 @@
     queueSave();
   }
 
+  editor.addEventListener("dblclick", event => {
+    const image = event.target.closest("img");
+    if (!image || !isFileIcon(image)) return;
+    event.preventDefault();
+    openFileIcon(image);
+  });
+
   function closePhotoMenu(restoreFocus = false) {
     if (photoMenu.hidden) return;
     photoMenu.hidden = true;
     if (restoreFocus) selectedPhoto?.focus({ preventScroll: true });
   }
 
-  function openPhotoMenu(image, x, y) {
+  const fileActions = [...photoMenu.querySelectorAll("[data-file-action]")];
+  let menuFile;
+  /** For a photo, a file's icon, or the link to a file. */
+  function openPhotoMenu(target, x, y) {
+    const image = target.matches("img") ? target : undefined;
+    const icon = image && isFileIcon(image);
     selectPhoto(image);
-    const current = photoMode(photoWrapper(image));
+    menuFile = icon || !image ? target : undefined;
+    for (const part of photoMenu.children) {
+      const action = part.dataset.fileAction;
+      if (action) part.hidden = !menuFile || action === (icon ? "icon" : "link");
+      else part.hidden = part.matches(".note-menu-file") ? !icon : !image;
+    }
+    const current = image && photoMode(photoWrapper(image));
     for (const choice of photoChoices) {
       choice.setAttribute("aria-checked", String(choice.dataset.photoPlacement === current));
     }
     photoMenu.hidden = false;
     photoMenu.style.left = Math.max(4, Math.min(x, innerWidth - photoMenu.offsetWidth - 4)) + "px";
     photoMenu.style.top = Math.max(4, Math.min(y, innerHeight - photoMenu.offsetHeight - 4)) + "px";
-    photoChoices.find(choice => choice.dataset.photoPlacement === current)?.focus({ preventScroll: true });
+    (image ? photoChoices.find(choice => choice.dataset.photoPlacement === current) : fileActions.find(action => !action.hidden))?.focus({ preventScroll: true });
   }
+  const menuTarget = event => event.target.closest?.(`img, a[href^="${attachmentPrefix}"]`);
 
   editor.addEventListener("contextmenu", event => {
-    const image = event.target.closest("img");
-    if (!image) return;
+    const target = menuTarget(event);
+    if (!target) return;
     event.preventDefault();
-    openPhotoMenu(image, event.clientX, event.clientY);
+    openPhotoMenu(target, event.clientX, event.clientY);
   });
   editor.addEventListener("keydown", event => {
-    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
     const image = event.target.closest("img");
+    if (event.key === "Enter" && image && isFileIcon(image)) {
+      event.preventDefault();
+      openFileIcon(image);
+      return;
+    }
+    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
     if (!image) return;
     event.preventDefault();
     const bounds = image.getBoundingClientRect();
     openPhotoMenu(image, bounds.left, bounds.bottom);
   });
   photoMenu.addEventListener("click", event => {
+    const action = event.target.closest("[data-file-action]")?.dataset.fileAction;
+    if (action && menuFile) {
+      closePhotoMenu();
+      if (action !== "open") showFileAs(menuFile, action);
+      else if (menuFile.matches("img")) openFileIcon(menuFile);
+      else openAttachment(menuFile.href, menuFile.textContent);
+      return;
+    }
     const choice = event.target.closest("[data-photo-placement]");
     if (!choice || !selectedPhoto) return;
     setPhotoPlacement(selectedPhoto, choice.dataset.photoPlacement);
@@ -1246,21 +1304,22 @@
       closePhotoMenu(true);
       return;
     }
-    const index = photoChoices.indexOf(event.target);
+    const choices = [...photoMenu.querySelectorAll("button")].filter(choice => !choice.hidden);
+    const index = choices.indexOf(event.target);
     if (index >= 0 && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
-      photoChoices[index].click();
+      choices[index].click();
       return;
     }
     const next = {
-      ArrowDown: (index + 1) % photoChoices.length,
-      ArrowUp: (index + photoChoices.length - 1) % photoChoices.length,
+      ArrowDown: (index + 1) % choices.length,
+      ArrowUp: (index + choices.length - 1) % choices.length,
       Home: 0,
-      End: photoChoices.length - 1
+      End: choices.length - 1
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    photoChoices[next].focus({ preventScroll: true });
+    choices[next].focus({ preventScroll: true });
   });
   window.addEventListener("scroll", () => closePhotoMenu(true), { passive: true });
   window.addEventListener("resize", () => closePhotoMenu(true));
