@@ -41,6 +41,81 @@
   if (editorControls) stickyResize.observe(editorControls);
   sizeStickyControls();
 
+  /** Lets the page list be made wider or narrower. */
+  function connectDivider(divider) {
+    const pageList = divider.previousElementSibling;
+    const narrowest = 160;
+    const widest = () => Math.max(narrowest, Math.min(600, Math.floor(divider.parentElement.clientWidth * .45)));
+    function describeWidth() {
+      divider.setAttribute("aria-valuemin", narrowest);
+      divider.setAttribute("aria-valuemax", widest());
+      divider.setAttribute("aria-valuenow", pageList.offsetWidth);
+    }
+    function setWidth(width) {
+      document.documentElement.style.setProperty("--notes-pages-width", Math.round(Math.max(narrowest, Math.min(widest(), width))) + "px");
+      describeWidth();
+    }
+    function keepWidth() {
+      try {
+        localStorage.setItem("atlas:notes-pages-width", pageList.offsetWidth);
+      } catch {
+        // It still applies until the page is closed.
+      }
+    }
+    /** The width at which the longest title just fits. */
+    function fittingWidth() {
+      const widths = [...pageList.querySelectorAll(".nrow .nt")].filter(title => title.offsetWidth).map(title => {
+        const text = document.createRange();
+        text.selectNodeContents(title);
+        return pageList.offsetWidth - title.clientWidth + Math.ceil(text.getBoundingClientRect().width) + 2;
+      });
+      return widths.length ? Math.max(...widths) : pageList.offsetWidth;
+    }
+    let resizing;
+    divider.addEventListener("pointerdown", event => {
+      if (event.button !== 0) return;
+      // Keeps the drag from selecting text.
+      event.preventDefault();
+      divider.setPointerCapture(event.pointerId);
+      divider.setAttribute("data-dragging", "");
+      resizing = { x: event.clientX, width: pageList.offsetWidth, moved: false };
+    });
+    divider.addEventListener("pointermove", event => {
+      if (!resizing || (!resizing.moved && Math.abs(event.clientX - resizing.x) < 3)) return;
+      resizing.moved = true;
+      setWidth(resizing.width + event.clientX - resizing.x);
+    });
+    divider.addEventListener("lostpointercapture", () => {
+      if (resizing?.moved) keepWidth();
+      resizing = undefined;
+      divider.removeAttribute("data-dragging");
+    });
+    divider.addEventListener("dblclick", () => {
+      setWidth(fittingWidth());
+      keepWidth();
+    });
+    divider.addEventListener("keydown", event => {
+      const step = event.shiftKey ? 50 : 10;
+      const width = {
+        ArrowLeft: pageList.offsetWidth - step, ArrowRight: pageList.offsetWidth + step,
+        Home: narrowest, End: widest(), Enter: fittingWidth()
+      }[event.key];
+      if (width === undefined) return;
+      event.preventDefault();
+      setWidth(width);
+      keepWidth();
+    });
+    describeWidth();
+    // A title that is cut off can still be read in full.
+    pageList.addEventListener("pointerover", event => {
+      const title = event.target.closest(".nrow")?.querySelector(".nt");
+      if (title) title.title = title.scrollWidth > title.clientWidth ? title.textContent : "";
+    });
+  }
+  // The inbox and Trash have no page list.
+  const divider = document.getElementById("notes-divider");
+  if (divider) connectDivider(divider);
+
   function showStatus(text, failed = false) {
     status.hidden = !text;
     status.textContent = text;

@@ -540,7 +540,10 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 
 /* ---------- Notes ---------- */
 
-.notes-layout { display: grid; gap: 16px; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); align-items: start; }
+.notes-layout { display: grid; grid-template-columns: min(var(--notes-pages-width, 330px), 45%) 16px minmax(0, 1fr); align-items: start; }
+.notes-divider { align-self: stretch; display: grid; justify-content: center; cursor: col-resize; touch-action: none; outline: none; }
+.notes-divider::before { content: ""; width: 3px; border-radius: 3px; transition: background var(--fast) var(--ease); }
+.notes-divider:is(:hover, :focus-visible, [data-dragging])::before { background: var(--accent); }
 .notes-top {
   position: sticky; top: 0; z-index: 4;
   background: var(--bg); margin-top: -12px; padding-top: 12px;
@@ -548,18 +551,19 @@ kbd { font-family: var(--font-mono); font-size: 11px; color: var(--muted); backg
 }
 .notes-top .topbar { flex-wrap: wrap; }
 .notes-side {
-  display: grid; gap: 12px; position: sticky;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; position: sticky;
   top: calc(var(--notes-top-height, 0px) + 8px);
   max-height: calc(100dvh - var(--notes-top-height, 0px) - 16px);
   overflow-y: auto;
 }
 @media (max-width: 1000px) {
-  .notes-layout { grid-template-columns: minmax(0, 1fr); }
+  .notes-layout { gap: 16px; grid-template-columns: minmax(0, 1fr); }
+  .notes-divider { display: none; }
   .notes-side { position: static; max-height: 42dvh; }
 }
 .note-search { display: flex; align-items: center; gap: 8px; padding: 2px 10px; border-radius: 11px; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--muted); margin: 0; }
 .note-search:focus-within { border-color: var(--accent); box-shadow: var(--glow-accent); }
-.note-search input { flex: 1; border: 0; background: transparent; padding: 8px 0; }
+.note-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 8px 0; }
 .note-search input:focus-visible { box-shadow: none; }
 .new-note > button { width: 100%; justify-content: center; }
 .new-note-form { display: grid; gap: 8px; margin-top: 10px; }
