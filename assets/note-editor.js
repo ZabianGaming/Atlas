@@ -73,13 +73,21 @@
     const rgb = value?.match(/^rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\s*\)$/);
     return rgb ? "#" + rgb.slice(1).map(channel => Number(channel).toString(16).padStart(2, "0")).join("") : null;
   };
+  // Looks like the page's own text color, and is left out when saving.
+  const automaticColor = "#eceefa";
+  function insideColor(node) {
+    const outer = node.parentElement?.closest('[color],[style*="color:"]');
+    if (!outer) return false;
+    const color = rgbHex(outer.style.color || outer.getAttribute("color"));
+    return color && color !== automaticColor ? true : insideColor(outer);
+  }
   function inlineStyles(node) {
     const values = [];
     const size = node.style.fontSize;
     if (/^\d+pt$/.test(size) && parseInt(size, 10) >= 8 && parseInt(size, 10) <= 72) values.push("font-size:" + size);
     const color = rgbHex(node.style.color || node.getAttribute("color"));
     const highlight = rgbHex(node.style.backgroundColor);
-    if (color) values.push("color:" + color);
+    if (color && (color !== automaticColor || insideColor(node))) values.push("color:" + color);
     if (highlight) values.push("background-color:" + highlight);
     return values;
   }
@@ -476,10 +484,158 @@
       // It still applies until the page is closed.
     }
   });
-  const textColor = document.getElementById("note-color");
-  const highlight = document.getElementById("note-highlight");
-  textColor.addEventListener("change", () => applyCommand("foreColor", textColor.value));
-  highlight.addEventListener("change", () => applyCommand("hiliteColor", highlight.value));
+  // Text colors stay readable on the page, and highlights stay readable under its light text.
+  const hues = ["Gray", "Red", "Orange", "Amber", "Green", "Teal", "Blue", "Indigo", "Purple", "Pink"];
+  const palettes = {
+    color: {
+      none: "Automatic",
+      shades: [
+        "#e1e3f2 #fddbda #fdddcc #fee1a6 #a4fea7 #73fff7 #d2e7fe #dee3fe #ebddfe #fed9e9",
+        "#c8c9d8 #feb4b3 #fdb993 #fdc010 #7ce782 #1ce7df #a2cfff #bec6fe #d9bbfe #feafd4",
+        "#aeb0be #fe898b #fd914e #dea80b #61cc69 #0dcbc3 #6fb6fe #9fa9fe #c896ff #fe7fc0",
+        "#9597a5 #ef656b #e8721c #bf9007 #46b250 #17aea8 #319cfc #828afe #b179eb #e266a7",
+        "#7d7f8c #d24b54 #c85d02 #a17904 #279936 #0a938e #0d83de #6b71e3 #9860d0 #c74c8e"
+      ],
+      standard: [["White", "#eceefb"], ["Gray", "#a2aac9"], ["Red", "#fb7f93"], ["Orange", "#ff9b62"], ["Amber", "#f6c04f"], ["Green", "#5fdc92"], ["Teal", "#4fd6cf"], ["Blue", "#6cabff"], ["Purple", "#b08cff"], ["Pink", "#f58ac8"]]
+    },
+    highlight: {
+      none: "No highlight",
+      shades: [
+        "#242530 #4f000e #401a02 #322403 #013007 #032d2b #00274a #1d185f #350c54 #4a002e",
+        "#333440 #650d1a #562603 #443205 #00420c #023e3c #013762 #2a2971 #441f65 #5e0f3e",
+        "#434450 #782129 #6e3104 #594100 #045514 #09504d #03477c #383a83 #543077 #71234e",
+        "#535461 #8c3439 #863e05 #6d5001 #1e6626 #06625f #0e5794 #474b96 #65418a #84345f",
+        "#61626f #9c4246 #984b16 #7d5e07 #2f7434 #0a726e #2266a4 #545aa6 #734f99 #94436d"
+      ],
+      standard: [["Gray", "#444a68"], ["Red", "#742c42"], ["Orange", "#7d4020"], ["Amber", "#80611a"], ["Olive", "#56611f"], ["Green", "#23614a"], ["Teal", "#1f5a66"], ["Blue", "#28508a"], ["Purple", "#553a96"], ["Pink", "#7a2f68"]]
+    }
+  };
+
+  const toolbarMenus = [];
+  /** Opens a menu below its button. The cursor stays in the page, unless the keyboard is used. */
+  function connectMenu(button, menu, move) {
+    toolbarMenus.push(menu);
+    let wasOpen = false;
+    // Pressing the button closes the open menu before the click arrives.
+    button.addEventListener("pointerdown", () => { wasOpen = menu.matches(":popover-open"); });
+    button.addEventListener("mousedown", event => event.preventDefault());
+    button.addEventListener("click", event => {
+      const byKeyboard = event.detail === 0;
+      if (wasOpen && !byKeyboard) {
+        wasOpen = false;
+        menu.hidePopover();
+        return;
+      }
+      menu.showPopover();
+      const bounds = button.getBoundingClientRect();
+      menu.style.left = Math.max(4, Math.min(bounds.left, innerWidth - menu.offsetWidth - 4)) + "px";
+      menu.style.top = Math.max(4, Math.min(bounds.bottom + 4, innerHeight - menu.offsetHeight - 4)) + "px";
+      if (byKeyboard) menu.querySelector("button").focus();
+    });
+    menu.addEventListener("mousedown", event => event.preventDefault());
+    menu.addEventListener("toggle", event => button.setAttribute("aria-expanded", String(event.newState === "open")));
+    // Closes first, so the choice then works on the page's own selection.
+    menu.addEventListener("click", event => { if (event.target.closest("button")) menu.hidePopover(); }, true);
+    menu.addEventListener("keydown", event => {
+      const choices = [...menu.querySelectorAll("button")];
+      const next = move(event.key, choices.indexOf(document.activeElement), choices);
+      if (next === undefined) return;
+      event.preventDefault();
+      choices.at(next % choices.length).focus();
+    });
+  }
+  const closeToolbarMenus = () => toolbarMenus.forEach(menu => menu.hidePopover());
+  window.addEventListener("scroll", closeToolbarMenus, { passive: true });
+  window.addEventListener("resize", closeToolbarMenus);
+
+  function connectPalette(name, command, none) {
+    const button = document.getElementById("note-" + name);
+    const custom = document.getElementById("note-" + name + "-custom");
+    const menu = document.getElementById("note-" + name + "-menu");
+    const { none: noneLabel, shades, standard } = palettes[name];
+    const choose = value => {
+      applyCommand(command, value);
+      show(value === none ? null : value);
+    };
+    const item = (label, value) => {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.setAttribute("role", "menuitemradio");
+      choice.dataset.value = value;
+      choice.addEventListener("click", () => choose(value));
+      if (value === none) {
+        const box = document.createElement("span");
+        box.className = "note-palette-none";
+        if (name === "color") box.style.background = "var(--text)";
+        choice.append(box, label);
+      } else {
+        choice.className = "note-swatch";
+        choice.style.setProperty("--swatch", value);
+        choice.setAttribute("aria-label", label);
+        choice.title = label;
+      }
+      return choice;
+    };
+    const section = (title, choices) => {
+      const heading = document.createElement("span");
+      heading.className = "note-palette-title";
+      heading.textContent = title;
+      const swatches = document.createElement("div");
+      swatches.className = "note-swatches";
+      swatches.setAttribute("role", "group");
+      swatches.setAttribute("aria-label", title);
+      swatches.append(...choices);
+      return [heading, swatches];
+    };
+    const more = document.createElement("button");
+    more.type = "button";
+    more.setAttribute("role", "menuitem");
+    more.textContent = "More colors…";
+    more.addEventListener("click", () => custom.click());
+    menu.append(
+      item(noneLabel, none),
+      ...section("Shades", shades.flatMap((row, i) => row.split(" ").map((value, n) => item(hues[n] + " " + (i + 1), value)))),
+      ...section("Standard colors", standard.map(([label, value]) => item(label, value))),
+      more
+    );
+    custom.addEventListener("change", () => choose(custom.value));
+
+    function show(value) {
+      const icon = button.querySelector(".note-color-icon");
+      const bar = value ?? (name === "color" ? "var(--text)" : null);
+      if (bar) icon.style.setProperty("--note-color", bar);
+      else icon.removeAttribute("style");
+      if (value) custom.value = value;
+      let found = false;
+      for (const choice of menu.querySelectorAll("[role=menuitemradio]")) {
+        const same = !found && choice.dataset.value === (value ?? none);
+        found ||= same;
+        choice.setAttribute("aria-checked", String(same));
+      }
+    }
+    show(null);
+    connectMenu(button, menu, (key, index, choices) => {
+      // One choice above the swatches, which come in rows of ten, and one below.
+      const last = choices.length - 1;
+      const row = index === 0 || index === last;
+      return {
+        ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: last,
+        ArrowDown: row ? index + 1 : Math.min(index + 10, last),
+        ArrowUp: row ? index - (index === last ? 10 : 1) : Math.max(index - 10, 0)
+      }[key];
+    });
+    return show;
+  }
+  const showTextColor = connectPalette("color", "foreColor", automaticColor);
+  const showHighlight = connectPalette("highlight", "hiliteColor", "transparent");
+  /** The color set on the text at the cursor, or null. */
+  function chosenColor(element, read) {
+    for (let node = element; node && node !== editor; node = node.parentElement) {
+      const color = rgbHex(read(node));
+      if (color) return color === automaticColor ? null : color;
+    }
+    return null;
+  }
 
   document.addEventListener("selectionchange", () => {
     const current = window.getSelection();
@@ -494,6 +650,8 @@
     const align = block ? getComputedStyle(block).textAlign : "";
     alignment.value = ["center", "right", "justify"].includes(align) ? align : "left";
     showAlignment();
+    showTextColor(chosenColor(element, node => node.style.color || node.getAttribute("color")));
+    showHighlight(chosenColor(element, node => node.style.backgroundColor));
     for (const button of shell.querySelectorAll("[data-note-format][aria-pressed]")) {
       button.setAttribute("aria-pressed", String(document.queryCommandState(commands[button.dataset.noteFormat][0])));
     }
@@ -525,36 +683,7 @@
     });
   });
 
-  const insertChoices = [...insertMenu.querySelectorAll("button")];
-  let insertWasOpen = false;
-  // Pressing the button closes the open menu before the click arrives.
-  insertButton.addEventListener("pointerdown", () => { insertWasOpen = insertMenu.matches(":popover-open"); });
-  insertButton.addEventListener("mousedown", event => event.preventDefault());
-  insertButton.addEventListener("click", event => {
-    const byKeyboard = event.detail === 0;
-    if (insertWasOpen && !byKeyboard) {
-      insertWasOpen = false;
-      insertMenu.hidePopover();
-      return;
-    }
-    insertMenu.showPopover();
-    const bounds = insertButton.getBoundingClientRect();
-    insertMenu.style.left = Math.max(4, Math.min(bounds.left, innerWidth - insertMenu.offsetWidth - 4)) + "px";
-    insertMenu.style.top = Math.max(4, Math.min(bounds.bottom + 4, innerHeight - insertMenu.offsetHeight - 4)) + "px";
-    if (byKeyboard) insertChoices[0].focus();
-  });
-  insertMenu.addEventListener("toggle", event => insertButton.setAttribute("aria-expanded", String(event.newState === "open")));
-  // Closes first, so the choice then works on the page's own selection.
-  insertMenu.addEventListener("click", () => insertMenu.hidePopover(), true);
-  insertMenu.addEventListener("keydown", event => {
-    const index = insertChoices.indexOf(document.activeElement);
-    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: -1 }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    insertChoices.at(next % insertChoices.length).focus();
-  });
-  window.addEventListener("scroll", () => insertMenu.hidePopover(), { passive: true });
-  window.addEventListener("resize", () => insertMenu.hidePopover());
+  connectMenu(insertButton, insertMenu, (key, index) => ({ ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: -1 })[key]);
 
   const linkInput = linkDialog.querySelector("input");
   linkInput.addEventListener("input", () => linkInput.setCustomValidity(""));
@@ -1447,7 +1576,7 @@
   /** Whether replacing the text now would interrupt something. */
   function busy() {
     return dirty() || Boolean(saving || flushing || uploading || draggingPhoto || movingPhoto || resizingPhoto) ||
-      composing || editor.inert || linkDialog.open || !photoMenu.hidden || insertMenu.matches(":popover-open");
+      composing || editor.inert || linkDialog.open || !photoMenu.hidden || toolbarMenus.some(menu => menu.matches(":popover-open"));
   }
 
   /** The selection as text positions, which still mean something after the text is replaced. */

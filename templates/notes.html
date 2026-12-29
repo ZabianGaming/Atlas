@@ -276,13 +276,21 @@
           </span>
         </div>
         <div class="note-format-group">
-          <label class="note-color">Color <input id="note-color" type="color" value="#eceefb"></label>
-          <label class="note-color">Highlight <input id="note-highlight" type="color" value="#80611a"></label>
+          <span class="note-color">
+            <button type="button" id="note-highlight" aria-haspopup="menu" aria-expanded="false" aria-controls="note-highlight-menu" aria-label="Highlight color" title="Highlight color"><span class="note-color-icon">{% call m::ic("highlighter", "sm") %}</span>{% call m::ic("chevron-down", "note-chevron") %}</button>
+            <input id="note-highlight-custom" type="color" value="#80611a" tabindex="-1" aria-hidden="true">
+            <div class="notes-context-menu note-toolbar-menu note-palette" id="note-highlight-menu" role="menu" aria-label="Highlight color" popover></div>
+          </span>
+          <span class="note-color">
+            <button type="button" id="note-color" aria-haspopup="menu" aria-expanded="false" aria-controls="note-color-menu" aria-label="Text color" title="Text color"><span class="note-color-icon"><b>A</b></span>{% call m::ic("chevron-down", "note-chevron") %}</button>
+            <input id="note-color-custom" type="color" value="#eceefb" tabindex="-1" aria-hidden="true">
+            <div class="notes-context-menu note-toolbar-menu note-palette" id="note-color-menu" role="menu" aria-label="Text color" popover></div>
+          </span>
           <button type="button" class="icon" data-note-format="clear" aria-label="Clear formatting" title="Clear formatting">{% call m::ic("format-clear", "sm") %}</button>
         </div>
         <div class="note-format-group">
           <button type="button" id="note-insert" aria-haspopup="menu" aria-expanded="false" aria-controls="note-insert-menu">Insert {% call m::ic("chevron-down", "note-chevron") %}</button>
-          <div class="notes-context-menu note-insert-menu" id="note-insert-menu" role="menu" aria-label="Insert" popover>
+          <div class="notes-context-menu note-toolbar-menu" id="note-insert-menu" role="menu" aria-label="Insert" popover>
             <button type="button" role="menuitem" data-note-format="link">Link</button>
             <button type="button" role="menuitem" data-note-format="table">Table</button>
             <button type="button" role="menuitem" data-note-format="code">Code</button>
