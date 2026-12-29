@@ -11,6 +11,7 @@
   const fontSize = document.getElementById("note-font-size");
   const paragraph = document.getElementById("note-paragraph");
   const alignment = document.getElementById("note-alignment");
+  const spacing = document.getElementById("note-spacing");
   const attachButton = document.getElementById("note-attach");
   const attachmentPicker = document.getElementById("note-attachment-picker");
   const attachmentStatus = document.getElementById("note-attachment-status");
@@ -19,6 +20,18 @@
   const photoSelection = document.getElementById("note-photo-selection");
   const photoResize = document.getElementById("note-photo-resize");
   const photoPreview = document.getElementById("note-photo-drop-preview");
+  const spacingKey = "atlas:note-spacing";
+  // Only changes how notes look here. Set first, because photos are placed by where the text is.
+  function showSpacing() {
+    editor.style.setProperty("--note-gap", spacing.value + "em");
+  }
+  try {
+    const saved = localStorage.getItem(spacingKey);
+    if ([...spacing.options].some(option => option.value === saved)) spacing.value = saved;
+  } catch {
+    // Normal spacing is used when browser storage is unavailable.
+  }
+  showSpacing();
   const attachmentEndpoint = "/notes/attachments";
   const attachmentPrefix = attachmentEndpoint + "/";
   const photoWrapperSelector = ".note-photo-inline,.note-photo-wrap,.note-photo-margin,.note-photo-free,.note-photo-free-wrap";
@@ -443,6 +456,16 @@
   });
   paragraph.addEventListener("change", () => applyCommand("formatBlock", paragraph.value));
   alignment.addEventListener("change", () => applyCommand("justify" + alignment.value, null));
+  spacing.addEventListener("change", () => {
+    showSpacing();
+    updatePhotoLayout();
+    updatePhotoSelection();
+    try {
+      localStorage.setItem(spacingKey, spacing.value);
+    } catch {
+      // It still applies until the page is closed.
+    }
+  });
   const textColor = document.getElementById("note-color");
   const highlight = document.getElementById("note-highlight");
   textColor.addEventListener("change", () => applyCommand("foreColor", textColor.value));
