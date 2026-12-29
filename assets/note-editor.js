@@ -118,22 +118,27 @@
     }
   });
 
-  // Restore block layout onto the actual paragraph so native alignment
-  // commands can replace it instead of styling an outer wrapper.
-  for (const span of editor.querySelectorAll('span[style*="display:block"]')) {
-    const parent = span.parentElement;
-    if (parent.matches("p,h1,h2,h3,h4,h5,h6") && parent.childElementCount === 1 &&
-        parent.textContent.trim() === span.textContent.trim() && inlineStyles(span).length === 0) {
-      parent.style.textAlign = span.style.textAlign;
-      parent.style.marginLeft = span.style.marginLeft;
-      span.replaceWith(...span.childNodes);
+  let original;
+  /** Makes blocks from the server editable and remembers their exact source. */
+  function prepareBlocks() {
+    // Restore block layout onto the actual paragraph so native alignment
+    // commands can replace it instead of styling an outer wrapper.
+    for (const span of editor.querySelectorAll('span[style*="display:block"]')) {
+      const parent = span.parentElement;
+      if (parent.matches("p,h1,h2,h3,h4,h5,h6") && parent.childElementCount === 1 &&
+          parent.textContent.trim() === span.textContent.trim() && inlineStyles(span).length === 0) {
+        parent.style.textAlign = span.style.textAlign;
+        parent.style.marginLeft = span.style.marginLeft;
+        span.replaceWith(...span.childNodes);
+      }
     }
+    editor.querySelectorAll('input[type="checkbox"]').forEach(input => { input.disabled = false; });
+    editor.querySelectorAll("img").forEach(image => { image.tabIndex = 0; });
+    original = new Map([...editor.children].map(block => [
+      block.dataset.noteBlock, { html: block.innerHTML, prefix: block.dataset.prefix, markdown: block.dataset.markdown }
+    ]));
   }
-  editor.querySelectorAll('input[type="checkbox"]').forEach(input => { input.disabled = false; });
-  editor.querySelectorAll("img").forEach(image => { image.tabIndex = 0; });
-  const original = new Map([...editor.children].map(block => [
-    block.dataset.noteBlock, { html: block.innerHTML, prefix: block.dataset.prefix, markdown: block.dataset.markdown }
-  ]));
+  prepareBlocks();
   editor.contentEditable = "true";
   let base = shell.dataset.base;
   let savedTitle = title?.value;
@@ -952,12 +957,15 @@
   });
   // Older notes could anchor a wrapping photo partway through a list.
   // Move the anchor in memory before layout, preserving the saved position.
-  const savedWraps = [...editor.querySelectorAll(".note-photo-free-wrap:has(> img)")];
-  writingFlow.toggleAttribute("data-photo-wrap", savedWraps.length > 0);
-  const savedWrapPositions = savedWraps
-    .map(wrapper => ({ wrapper, bounds: positionedPhoto(wrapper).getBoundingClientRect() }));
-  for (const { wrapper, bounds } of savedWrapPositions) anchorFreePhoto(wrapper, bounds.left, bounds.top);
-  savedHtml = editor.innerHTML;
+  function anchorSavedPhotos() {
+    const savedWraps = [...editor.querySelectorAll(".note-photo-free-wrap:has(> img)")];
+    writingFlow.toggleAttribute("data-photo-wrap", savedWraps.length > 0);
+    const savedWrapPositions = savedWraps
+      .map(wrapper => ({ wrapper, bounds: positionedPhoto(wrapper).getBoundingClientRect() }));
+    for (const { wrapper, bounds } of savedWrapPositions) anchorFreePhoto(wrapper, bounds.left, bounds.top);
+    savedHtml = editor.innerHTML;
+  }
+  anchorSavedPhotos();
   photoObserver.observe(editor);
   editor.addEventListener("load", event => {
     if (event.target.matches("img")) updatePhotoLayout();
@@ -1362,6 +1370,112 @@
     const params = new URLSearchParams({ resume: "true", id: shell.dataset.id, folder: shell.dataset.noteSectionPath ?? "" });
     location.replace("/notes?" + params);
   });
+
+  // A change from the phone or another program shows up in the open page.
+  let refreshing = false;
+  let refreshAgain = false;
+  let refreshTimer;
+  let composing = false;
+  editor.addEventListener("compositionstart", () => { composing = true; });
+  editor.addEventListener("compositionend", () => { composing = false; });
+
+  /** Whether replacing the text now would interrupt something. */
+  function busy() {
+    return dirty() || Boolean(saving || flushing || uploading || draggingPhoto || movingPhoto || resizingPhoto) ||
+      composing || editor.inert || linkDialog.open || !photoMenu.hidden;
+  }
+
+  /** The selection as text positions, which still mean something after the text is replaced. */
+  function textSelection() {
+    const current = window.getSelection();
+    if (!current.rangeCount || !editor.contains(current.anchorNode) || !editor.contains(current.focusNode)) return;
+    return [[current.anchorNode, current.anchorOffset], [current.focusNode, current.focusOffset]].map(([node, offset]) => {
+      const before = document.createRange();
+      before.selectNodeContents(editor);
+      before.setEnd(node, offset);
+      return before.toString().length;
+    });
+  }
+
+  function textPosition(offset) {
+    const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+    let last;
+    while (walker.nextNode()) {
+      last = walker.currentNode;
+      if (offset <= last.length) return [last, offset];
+      offset -= last.length;
+    }
+    return last ? [last, last.length] : [editor, 0];
+  }
+
+  function showSavedPage(page) {
+    const positions = textSelection();
+    const focused = document.activeElement === editor;
+    const scroll = window.scrollY;
+    const oldText = editor.textContent;
+    selectPhoto(undefined);
+    lastRange = undefined;
+    for (const name of ["path", "base", "unrendered", "noteSectionPath"]) {
+      if (page.dataset[name] !== undefined) shell.dataset[name] = page.dataset[name];
+    }
+    base = page.dataset.base;
+    const nextTitle = page.querySelector("#note-title")?.getAttribute("value") ?? "";
+    if (title) {
+      if (title.value !== nextTitle) title.value = nextTitle;
+      savedTitle = title.value;
+    }
+    editor.replaceChildren(...page.querySelector("#note-text").childNodes);
+    prepareBlocks();
+    anchorSavedPhotos();
+    updatePhotoLayout();
+    if (positions && focused) {
+      // Text around the change keeps its place, so the cursor moves with it.
+      const text = editor.textContent;
+      const shortest = Math.min(oldText.length, text.length);
+      let start = 0;
+      while (start < shortest && oldText[start] === text[start]) start += 1;
+      let end = 0;
+      while (end < shortest - start && oldText.at(-1 - end) === text.at(-1 - end)) end += 1;
+      const [anchor, focus] = positions.map(position => textPosition(
+        position <= start ? position : Math.max(start, text.length - Math.min(end, oldText.length - position))
+      ));
+      window.getSelection().setBaseAndExtent(...anchor, ...focus);
+    }
+    window.scrollTo({ top: scroll, behavior: "instant" });
+    showStatus("Saved");
+  }
+
+  async function refreshPage() {
+    clearTimeout(refreshTimer);
+    if (reopening || !title) return;
+    if (refreshing) {
+      refreshAgain = true;
+      return;
+    }
+    if (busy()) {
+      // Saving finds out by itself whether the page changed meanwhile. A failed one waits for a choice.
+      if (retry.hidden) refreshTimer = setTimeout(refreshPage, 1000);
+      return;
+    }
+    refreshing = true;
+    refreshAgain = false;
+    const known = base;
+    try {
+      const response = await fetch("/notes?" + new URLSearchParams({ id: shell.dataset.id }), { cache: "no-store" });
+      if (!response.ok) return;
+      const page = new DOMParser().parseFromString(await response.text(), "text/html").getElementById("note-editor");
+      if (page?.dataset.id !== shell.dataset.id) return;
+      // Something was typed or saved while this was loading.
+      if (base !== known || busy()) refreshAgain = true;
+      else if (page.dataset.base !== base) showSavedPage(page);
+    } catch {
+      // The next change, or the reconnection, tries again.
+    } finally {
+      refreshing = false;
+      if (refreshAgain) refreshTimer = setTimeout(refreshPage, 1000);
+    }
+  }
+  document.body.addEventListener("atlas:changed", refreshPage);
 
   window.atlasSaveNote = save;
   window.atlasHasUnsaved = () => dirty() || Boolean(uploading);

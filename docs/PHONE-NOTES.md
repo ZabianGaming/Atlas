@@ -36,6 +36,9 @@ seconds while running with sync enabled.
    app while still offline. Reconnect and open Atlas to upload queued edits. If the session has
    expired, sign in again when online. Queued edits stay on the phone during sign-in.
 
+A note that is open on the desktop shows changes from the phone, or from another program, by itself.
+The cursor and scroll position stay in place. While you are typing, the page waits until your edits are saved.
+
 When the phone and desktop both change a note between syncs, the text typed on the phone stays in
 the note. The other version is saved as a separate **(sync conflict)** note. Both devices download the two
 versions. **Export unsynced notes** saves pending changes as JSON. Use it if an offline edit
