@@ -12,6 +12,11 @@
       document.documentElement.toggleAttribute("data-sidebar-collapsed", localStorage.getItem("atlas:sidebar") === "collapsed");
       const notesWidth = Number(localStorage.getItem("atlas:notes-pages-width"));
       if (notesWidth) document.documentElement.style.setProperty("--notes-pages-width", notesWidth + "px");
+      const tileSize = Number(localStorage.getItem("atlas:tile-size"));
+      if (tileSize >= 70 && tileSize < 100) {
+        document.documentElement.style.setProperty("--tile-zoom", tileSize / 100);
+        document.documentElement.setAttribute("data-small-tiles", "");
+      }
     } catch {}
   </script>
   <link rel="stylesheet" href="/assets/theme.css">

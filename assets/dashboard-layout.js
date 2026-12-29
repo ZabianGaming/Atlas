@@ -72,6 +72,21 @@
     saveOrder(title + " moved to position " + position + ".");
   }
 
+  // The page applies the saved size before it is drawn, see base.html.
+  const size = document.getElementById("dashboard-tile-size");
+  const root = document.documentElement;
+  size.value = String(Math.round((Number(root.style.getPropertyValue("--tile-zoom")) || 1) * 100));
+  if (!size.value) size.value = "100";
+  size.addEventListener("change", () => {
+    root.style.setProperty("--tile-zoom", Number(size.value) / 100);
+    root.toggleAttribute("data-small-tiles", size.value !== "100");
+    try {
+      localStorage.setItem("atlas:tile-size", size.value);
+    } catch {
+      // It still applies until the page is closed.
+    }
+  });
+
   tools.hidden = false;
   applyOrder();
   toggle.addEventListener("click", () => {

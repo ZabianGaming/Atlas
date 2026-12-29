@@ -777,7 +777,21 @@ a.note-row .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis
 
 /* ---------- Dashboard layout ---------- */
 
-#dash { container: dashboard / inline-size; }
+#dash { container: dashboard / inline-size; zoom: var(--tile-zoom, 1); }
+/* Smaller tiles also lose some padding, so the text doesn't have to shrink as much. */
+[data-small-tiles] {
+  .dashboard-grid { gap: 12px; }
+  .dashboard-tile { padding: 12px 12px 10px; }
+  .dashboard-tile .panel-head { margin-bottom: 9px; }
+  .dashboard-tile .items { gap: 6px; }
+  .dashboard-tile .item { padding-block: 6px; }
+  .dashboard-tile .tile { width: 32px; height: 32px; }
+  .dashboard-tile :is(.bill, .srow) { padding-block: 6px; }
+  .dashboard-tile .glance { gap: 5px; }
+  .dashboard-tile .grow { padding-block: 5px; }
+  .dashboard-tile .empty { padding-block: 8px; }
+}
+.tile-size { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
 .dashboard-grid { display: flex; flex-wrap: wrap; gap: 16px; }
 .dashboard-tile { flex: 1 1 max(30%, 360px); min-width: 0; container: dashboard-tile / inline-size; }
 @container dashboard (min-width: 1112px) {

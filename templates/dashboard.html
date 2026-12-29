@@ -18,6 +18,11 @@
 <div class="dashboard-layout-tools" id="dashboard-layout-tools" hidden>
   <p id="dashboard-layout-help" class="muted" hidden>Drag a tile by its handle or use its arrow buttons.</p>
   <button id="dashboard-layout-reset" type="button" hidden>Reset order</button>
+  <label class="tile-size">Tile size
+    <select id="dashboard-tile-size">
+      <option value="100">100%</option><option value="90">90%</option><option value="80">80%</option><option value="70">70%</option>
+    </select>
+  </label>
   <button id="dashboard-layout-toggle" class="btn outline" type="button" aria-controls="dash" aria-expanded="false">Reorder tiles</button>
 </div>
 <div id="dashboard-layout-status" class="dashboard-layout-status" role="status"></div>
