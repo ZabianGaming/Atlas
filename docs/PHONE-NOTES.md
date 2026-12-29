@@ -53,7 +53,7 @@ phone on its next sync, unless it has unsent text. Each note body can be up to 2
 
 The editor shows formatted text. The toolbar above the keyboard has bold, italic, underline,
 strikethrough, bulleted and numbered lists, checklists, indentation, headings, font size, links,
-color, highlight, alignment, subscript and superscript. Typing `- `, `1. ` or `[] ` at the start of
+color, highlight, alignment, line spacing, subscript and superscript. Line spacing is kept on that phone and does not change the note. Typing `- `, `1. ` or `[] ` at the start of
 a line also begins a list. Formatting is saved as the same Markdown as on desktop, and paragraphs
 you leave alone keep their exact source. Tables and code are shown and kept, but the toolbar
 does not add them.

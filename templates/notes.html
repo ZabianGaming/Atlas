@@ -247,9 +247,12 @@
             <option value="20">20 pt</option><option value="24">24 pt</option><option value="28">28 pt</option><option value="32">32 pt</option>
             <option value="36">36 pt</option><option value="48">48 pt</option><option value="72">72 pt</option>
           </select>
-          <select id="note-spacing" aria-label="Paragraph spacing" title="Space between paragraphs, in all notes on this PC">
-            <option value="0">No spacing</option><option value="0.35">Compact spacing</option><option value="1" selected>Normal spacing</option><option value="1.6">Wide spacing</option>
-          </select>
+          <span class="note-icon-select" title="Line spacing between paragraphs, in all notes on this PC">
+            {% call m::ic("line-spacing", "sm") %}{% call m::ic("chevron-down", "note-chevron") %}
+            <select id="note-spacing" aria-label="Line spacing">
+              <option value="0">0 pt</option><option value="2">2 pt</option><option value="4">4 pt</option><option value="6">6 pt</option><option value="8">8 pt</option><option value="10" selected>10 pt</option><option value="12">12 pt</option><option value="16">16 pt</option><option value="20">20 pt</option><option value="24">24 pt</option>
+            </select>
+          </span>
         </div>
         <div class="note-format-group">
           <button type="button" class="icon" data-note-format="bold" aria-label="Bold" title="Bold" aria-pressed="false"><strong>B</strong></button>
@@ -265,9 +268,12 @@
           <button type="button" class="icon" data-note-format="checklist" aria-label="Checklist" title="Checklist">{% call m::ic("list-checks", "sm") %}</button>
           <button type="button" class="icon" data-note-format="outdent" aria-label="Decrease indent" title="Decrease indent">{% call m::ic("indent-less", "sm") %}</button>
           <button type="button" class="icon" data-note-format="indent" aria-label="Increase indent" title="Increase indent">{% call m::ic("indent-more", "sm") %}</button>
-          <select id="note-alignment" aria-label="Text alignment" title="Text alignment">
-            <option value="left">Align left</option><option value="center">Center</option><option value="right">Align right</option><option value="justify">Justify</option>
-          </select>
+          <span class="note-icon-select" title="Text alignment">
+            {% call m::ic("align-left", "sm") %}{% call m::ic("chevron-down", "note-chevron") %}
+            <select id="note-alignment" aria-label="Text alignment">
+              <option value="left">Align left</option><option value="center">Center</option><option value="right">Align right</option><option value="justify">Justify</option>
+            </select>
+          </span>
         </div>
         <div class="note-format-group">
           <label class="note-color">Color <input id="note-color" type="color" value="#eceefb"></label>
@@ -275,11 +281,14 @@
           <button type="button" class="icon" data-note-format="clear" aria-label="Clear formatting" title="Clear formatting">{% call m::ic("format-clear", "sm") %}</button>
         </div>
         <div class="note-format-group">
-          <button type="button" data-note-format="link">Link</button>
-          <button type="button" data-note-format="table">Table</button>
-          <button type="button" data-note-format="code">Code</button>
+          <button type="button" id="note-insert" aria-haspopup="menu" aria-expanded="false" aria-controls="note-insert-menu">Insert {% call m::ic("chevron-down", "note-chevron") %}</button>
+          <div class="notes-context-menu note-insert-menu" id="note-insert-menu" role="menu" aria-label="Insert" popover>
+            <button type="button" role="menuitem" data-note-format="link">Link</button>
+            <button type="button" role="menuitem" data-note-format="table">Table</button>
+            <button type="button" role="menuitem" data-note-format="code">Code</button>
+            {% if !e.inbox %}<button type="button" role="menuitem" id="note-attach">Attachment</button>{% endif %}
+          </div>
           {% if !e.inbox %}
-          <button type="button" id="note-attach">Attach</button>
           <input type="file" id="note-attachment-picker" multiple hidden>
           {% endif %}
         </div>

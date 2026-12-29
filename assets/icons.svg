@@ -57,5 +57,11 @@
 <symbol id="list-numbered" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 4v4M3 4h1M3 8h2M3 12h2l-2 3h2M3 18h2l-1 1 1 1H3"/></symbol>
 <symbol id="indent-less" viewBox="0 0 24 24"><path d="M4 5h16M9 10h11M9 14h11M4 19h16M6 10l-2 2 2 2"/></symbol>
 <symbol id="indent-more" viewBox="0 0 24 24"><path d="M4 5h16M9 10h11M9 14h11M4 19h16M4 10l2 2-2 2"/></symbol>
+<symbol id="line-spacing" viewBox="0 0 24 24"><path d="M4.5 3.5v17M2 6l2.5-2.5L7 6M2 18l2.5 2.5L7 18M11 4h11M11 9.3h11M11 14.7h11M11 20h11"/></symbol>
+<symbol id="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="align-left" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></symbol>
+<symbol id="align-center" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M5.5 18h13"/></symbol>
+<symbol id="align-right" viewBox="0 0 24 24"><path d="M4 6h16M10 12h10M7 18h13"/></symbol>
+<symbol id="align-justify" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
 <symbol id="format-clear" viewBox="0 0 24 24"><path d="M4 5h13M11 5l-4 14M4 19h6M15 15l5 5m0-5-5 5"/></symbol>
 </svg>

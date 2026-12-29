@@ -18,10 +18,22 @@ const menuButtons = [...bar.querySelectorAll('[data-menu]')];
 const choices = {
   paragraph: [['p', 'Text'], ['h1', 'Heading 1'], ['h2', 'Heading 2'], ['h3', 'Heading 3']],
   fontSize: [['', 'Default size'], ...[8, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72].map(size => [String(size), size + ' pt'])],
+  spacing: [0, 2, 4, 6, 8, 10, 12, 16, 20, 24].map(size => [String(size), size + ' pt']),
   align: [['left', 'Left'], ['center', 'Center'], ['right', 'Right'], ['justify', 'Justify']],
   color: [['#eceefb', 'White'], ['#a2aac9', 'Gray'], ['#fb7f93', 'Red'], ['#f6c04f', 'Amber'], ['#5fdc92', 'Green'], ['#4fd6cf', 'Teal'], ['#6cabff', 'Blue'], ['#b08cff', 'Purple']],
   highlight: [['#80611a', 'Amber'], ['#742c42', 'Red'], ['#23614a', 'Green'], ['#1f5a66', 'Teal'], ['#28508a', 'Blue'], ['#553a96', 'Purple'], ['#444a68', 'Gray']],
 };
+const spacingKey = 'atlas:note-spacing';
+let spacing = '8';
+try {
+  const saved = localStorage.getItem(spacingKey);
+  if (choices.spacing.some(([value]) => value === saved)) spacing = saved;
+} catch {
+  // The usual spacing is used when browser storage is unavailable.
+}
+// Only changes how notes look on this device.
+const showSpacing = () => element('formatted').style.setProperty('--note-gap', spacing + 'pt');
+showSpacing();
 let editor;
 let linkRange;
 let menu;
@@ -87,7 +99,17 @@ function addChoices(action) {
 }
 
 function choose(action, value) {
-  editor.apply(action, value);
+  if (action === 'spacing') {
+    spacing = value;
+    showSpacing();
+    try {
+      localStorage.setItem(spacingKey, value);
+    } catch {
+      // It still applies until the app is closed.
+    }
+  } else {
+    editor.apply(action, value);
+  }
   followSelection();
 }
 
@@ -98,7 +120,7 @@ function followSelection() {
     button.setAttribute('aria-pressed', String(state.pressed(button.dataset.format)));
   }
   for (const button of options.querySelectorAll('button')) {
-    const current = state[button.dataset.action];
+    const current = button.dataset.action === 'spacing' ? spacing : state[button.dataset.action];
     if (current !== undefined) button.setAttribute('aria-pressed', String(button.dataset.value === current));
   }
   keepCaretVisible();

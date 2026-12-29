@@ -13,6 +13,8 @@
   const alignment = document.getElementById("note-alignment");
   const spacing = document.getElementById("note-spacing");
   const attachButton = document.getElementById("note-attach");
+  const insertButton = document.getElementById("note-insert");
+  const insertMenu = document.getElementById("note-insert-menu");
   const attachmentPicker = document.getElementById("note-attachment-picker");
   const attachmentStatus = document.getElementById("note-attachment-status");
   const photoMenu = document.getElementById("note-photo-menu");
@@ -23,13 +25,15 @@
   const spacingKey = "atlas:note-spacing";
   // Only changes how notes look here. Set first, because photos are placed by where the text is.
   function showSpacing() {
-    editor.style.setProperty("--note-gap", spacing.value + "em");
+    editor.style.setProperty("--note-gap", spacing.value + "pt");
   }
   try {
-    const saved = localStorage.getItem(spacingKey);
+    const stored = localStorage.getItem(spacingKey);
+    // The first version had names instead of sizes.
+    const saved = { "0.35": "4", "1": "10", "1.6": "16" }[stored] ?? stored;
     if ([...spacing.options].some(option => option.value === saved)) spacing.value = saved;
   } catch {
-    // Normal spacing is used when browser storage is unavailable.
+    // The usual spacing is used when browser storage is unavailable.
   }
   showSpacing();
   const attachmentEndpoint = "/notes/attachments";
@@ -455,7 +459,13 @@
     applyCommand("fontSize", "7");
   });
   paragraph.addEventListener("change", () => applyCommand("formatBlock", paragraph.value));
-  alignment.addEventListener("change", () => applyCommand("justify" + alignment.value, null));
+  function showAlignment() {
+    alignment.parentElement.querySelector("use").setAttribute("href", "/assets/icons.svg#align-" + alignment.value);
+  }
+  alignment.addEventListener("change", () => {
+    showAlignment();
+    applyCommand("justify" + alignment.value, null);
+  });
   spacing.addEventListener("change", () => {
     showSpacing();
     updatePhotoLayout();
@@ -483,6 +493,7 @@
     const block = element.closest("p,h1,h2,h3,div,li");
     const align = block ? getComputedStyle(block).textAlign : "";
     alignment.value = ["center", "right", "justify"].includes(align) ? align : "left";
+    showAlignment();
     for (const button of shell.querySelectorAll("[data-note-format][aria-pressed]")) {
       button.setAttribute("aria-pressed", String(document.queryCommandState(commands[button.dataset.noteFormat][0])));
     }
@@ -513,6 +524,37 @@
       queueSave();
     });
   });
+
+  const insertChoices = [...insertMenu.querySelectorAll("button")];
+  let insertWasOpen = false;
+  // Pressing the button closes the open menu before the click arrives.
+  insertButton.addEventListener("pointerdown", () => { insertWasOpen = insertMenu.matches(":popover-open"); });
+  insertButton.addEventListener("mousedown", event => event.preventDefault());
+  insertButton.addEventListener("click", event => {
+    const byKeyboard = event.detail === 0;
+    if (insertWasOpen && !byKeyboard) {
+      insertWasOpen = false;
+      insertMenu.hidePopover();
+      return;
+    }
+    insertMenu.showPopover();
+    const bounds = insertButton.getBoundingClientRect();
+    insertMenu.style.left = Math.max(4, Math.min(bounds.left, innerWidth - insertMenu.offsetWidth - 4)) + "px";
+    insertMenu.style.top = Math.max(4, Math.min(bounds.bottom + 4, innerHeight - insertMenu.offsetHeight - 4)) + "px";
+    if (byKeyboard) insertChoices[0].focus();
+  });
+  insertMenu.addEventListener("toggle", event => insertButton.setAttribute("aria-expanded", String(event.newState === "open")));
+  // Closes first, so the choice then works on the page's own selection.
+  insertMenu.addEventListener("click", () => insertMenu.hidePopover(), true);
+  insertMenu.addEventListener("keydown", event => {
+    const index = insertChoices.indexOf(document.activeElement);
+    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: -1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    insertChoices.at(next % insertChoices.length).focus();
+  });
+  window.addEventListener("scroll", () => insertMenu.hidePopover(), { passive: true });
+  window.addEventListener("resize", () => insertMenu.hidePopover());
 
   const linkInput = linkDialog.querySelector("input");
   linkInput.addEventListener("input", () => linkInput.setCustomValidity(""));
@@ -1405,7 +1447,7 @@
   /** Whether replacing the text now would interrupt something. */
   function busy() {
     return dirty() || Boolean(saving || flushing || uploading || draggingPhoto || movingPhoto || resizingPhoto) ||
-      composing || editor.inert || linkDialog.open || !photoMenu.hidden;
+      composing || editor.inert || linkDialog.open || !photoMenu.hidden || insertMenu.matches(":popover-open");
   }
 
   /** The selection as text positions, which still mean something after the text is replaced. */
